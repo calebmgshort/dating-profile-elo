@@ -1,0 +1,32 @@
+import uuid
+from datetime import datetime, timezone
+
+from sqlmodel import Field, SQLModel
+
+from app.elo import STARTING_ELO
+
+
+def _new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Player(SQLModel, table=True):
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    elo: float = STARTING_ELO
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class Match(SQLModel, table=True):
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    winner_id: str = Field(foreign_key="player.id")
+    loser_id: str = Field(foreign_key="player.id")
+    winner_elo_before: float
+    loser_elo_before: float
+    winner_elo_after: float
+    loser_elo_after: float
+    k_factor: int
+    created_at: datetime = Field(default_factory=_utcnow)
