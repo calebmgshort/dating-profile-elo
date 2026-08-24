@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from sqlmodel import Session, SQLModel, col, select
 
 from app.db import get_session, init_db
-from app.elo import K_FACTOR, update_ratings
+from app.elo import k_factor_for, update_ratings
 from app.models import Match, Player
 
 
@@ -66,7 +66,11 @@ def create_match(match_in: MatchCreate, session: Session = Depends(get_session))
     if winner is None or loser is None:
         raise HTTPException(status_code=404, detail="Player not found")
 
-    new_winner_elo, new_loser_elo = update_ratings(winner.elo, loser.elo)
+    winner_k = k_factor_for(winner.games_played)
+    loser_k = k_factor_for(loser.games_played)
+    new_winner_elo, new_loser_elo = update_ratings(
+        winner.elo, loser.elo, winner_k, loser_k
+    )
 
     match = Match(
         winner_id=winner.id,
@@ -75,11 +79,14 @@ def create_match(match_in: MatchCreate, session: Session = Depends(get_session))
         loser_elo_before=loser.elo,
         winner_elo_after=new_winner_elo,
         loser_elo_after=new_loser_elo,
-        k_factor=K_FACTOR,
+        winner_k_factor=winner_k,
+        loser_k_factor=loser_k,
     )
 
     winner.elo = new_winner_elo
+    winner.games_played += 1
     loser.elo = new_loser_elo
+    loser.games_played += 1
 
     session.add(winner)
     session.add(loser)

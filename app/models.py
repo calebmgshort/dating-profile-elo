@@ -17,6 +17,7 @@ def _utcnow() -> datetime:
 class Player(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
     elo: float = STARTING_ELO
+    games_played: int = 0
     created_at: datetime = Field(default_factory=_utcnow)
 
 
@@ -28,5 +29,6 @@ class Match(SQLModel, table=True):
     loser_elo_before: float
     winner_elo_after: float
     loser_elo_after: float
-    k_factor: int
+    winner_k_factor: int
+    loser_k_factor: int
     created_at: datetime = Field(default_factory=_utcnow)
