@@ -9,6 +9,7 @@ import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 
 import { photoImageUrl, listPhotos } from "../api";
+import ConfidenceBar from "../ConfidenceBar";
 import { type RankedPhoto, rankPhotos } from "../ranking";
 
 const CONFIDENCE_INTERVAL_STD_DEVS = 1.96; // standard deviations covering ~95% of a normal distribution
@@ -49,9 +50,11 @@ export default function GalleryPage() {
               sx={{ height: 240, objectFit: "contain", backgroundColor: "black" }}
             />
             <CardContent>
-              <Typography variant="h6">
-                {Math.round(photo.elo)} ± {Math.round(CONFIDENCE_INTERVAL_STD_DEVS * photo.rating_deviation)}
-              </Typography>
+              <Typography variant="h6">{Math.round(photo.elo)}</Typography>
+              <ConfidenceBar
+                elo={photo.elo}
+                margin={CONFIDENCE_INTERVAL_STD_DEVS * photo.rating_deviation}
+              />
               <Typography variant="body2" color="text.secondary">
                 {photo.games_played} comparison{photo.games_played === 1 ? "" : "s"}
               </Typography>
