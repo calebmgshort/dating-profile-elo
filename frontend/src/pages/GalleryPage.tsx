@@ -43,7 +43,7 @@ export default function GalleryPage() {
               component="img"
               image={photoImageUrl(photo.id)}
               alt="Uploaded photo"
-              sx={{ aspectRatio: "1 / 1", objectFit: "cover" }}
+              sx={{ height: 240, objectFit: "contain", backgroundColor: "black" }}
             />
             <CardContent>
               <Typography variant="h6">{Math.round(photo.elo)}</Typography>
