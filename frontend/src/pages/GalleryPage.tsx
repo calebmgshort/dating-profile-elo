@@ -8,16 +8,17 @@ import Grid from "@mui/material/Grid";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 
-import { type Photo, photoImageUrl, listPhotos } from "../api";
+import { photoImageUrl, listPhotos } from "../api";
+import { type RankedPhoto, rankPhotos } from "../ranking";
 
 export default function GalleryPage() {
-  const [photos, setPhotos] = useState<Photo[] | null>(null);
+  const [photos, setPhotos] = useState<RankedPhoto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     listPhotos()
       .then((result) => {
-        setPhotos([...result].sort((a, b) => b.elo - a.elo));
+        setPhotos(rankPhotos(result));
       })
       .catch(() => setError("Failed to load photos"));
   }, []);
@@ -50,6 +51,13 @@ export default function GalleryPage() {
               <Typography variant="body2" color="text.secondary">
                 {photo.games_played} comparison{photo.games_played === 1 ? "" : "s"}
               </Typography>
+              {photos.length > 1 && (
+                <Typography variant="body2" color="text.secondary">
+                  {photo.masked
+                    ? "Bottom 50%"
+                    : `Rank #${photo.rank} of ${photos.length} · Top ${photo.topPercent}%`}
+                </Typography>
+              )}
             </CardContent>
           </Card>
         </Grid>
