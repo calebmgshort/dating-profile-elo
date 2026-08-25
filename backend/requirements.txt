@@ -3,3 +3,4 @@ sqlmodel
 uvicorn
 pytest
 httpx
+python-multipart

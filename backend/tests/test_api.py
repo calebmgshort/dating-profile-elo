@@ -1,0 +1,196 @@
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel.pool import StaticPool
+
+from app.db import get_session
+from app.main import app
+
+
+# A minimal valid 1x1 red PNG, used as a stand-in upload file across tests.
+TINY_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108020000009077"
+    "53de0000000c4944415478da6360f8cf000001010001a7e6c8c0000000004"
+    "9454e44ae426082"
+)
+
+
+@pytest.fixture(name="client")
+def client_fixture(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    SQLModel.metadata.create_all(engine)
+
+    def get_session_override():
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_session] = get_session_override
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+def create_photo(client) -> dict:
+    response = client.post(
+        "/photos",
+        files={"file": ("photo.png", io.BytesIO(TINY_PNG), "image/png")},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_upload_photo_starts_at_1500(client):
+    photo = create_photo(client)
+    assert photo["elo"] == 1500.0
+    assert photo["games_played"] == 0
+
+
+def test_upload_photo_rejects_unsupported_type(client):
+    response = client.post(
+        "/photos",
+        files={"file": ("doc.txt", io.BytesIO(b"not an image"), "text/plain")},
+    )
+    assert response.status_code == 400
+
+
+def test_get_photo_image_returns_uploaded_bytes(client):
+    photo = create_photo(client)
+    response = client.get(f"/photos/{photo['id']}/image")
+    assert response.status_code == 200
+    assert response.content == TINY_PNG
+
+
+def test_list_photos_returns_all_created(client):
+    p1 = create_photo(client)
+    p2 = create_photo(client)
+
+    response = client.get("/photos")
+    assert response.status_code == 200
+    ids = {p["id"] for p in response.json()}
+    assert ids == {p1["id"], p2["id"]}
+
+
+def test_comparison_updates_both_elos_correctly(client):
+    # both photos are brand new (0 games played), so both are
+    # provisional and use K=40.
+    winner = create_photo(client)
+    loser = create_photo(client)
+
+    response = client.post(
+        "/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]}
+    )
+    assert response.status_code == 200
+    comparison = response.json()
+
+    assert comparison["winner_elo_before"] == 1500.0
+    assert comparison["loser_elo_before"] == 1500.0
+    assert comparison["winner_k_factor"] == 40
+    assert comparison["loser_k_factor"] == 40
+    assert comparison["winner_elo_after"] == 1520.0
+    assert comparison["loser_elo_after"] == 1480.0
+
+    winner_after = client.get(f"/photos/{winner['id']}").json()
+    loser_after = client.get(f"/photos/{loser['id']}").json()
+    assert winner_after["elo"] == 1520.0
+    assert loser_after["elo"] == 1480.0
+    assert winner_after["games_played"] == 1
+    assert loser_after["games_played"] == 1
+
+
+def test_established_photo_moves_less_than_provisional_photo(client):
+    veteran = create_photo(client)
+    for _ in range(30):
+        opponent = create_photo(client)
+        client.post(
+            "/comparisons", json={"winner_id": veteran["id"], "loser_id": opponent["id"]}
+        )
+
+    veteran = client.get(f"/photos/{veteran['id']}").json()
+    assert veteran["games_played"] == 30
+
+    newcomer = create_photo(client)
+    response = client.post(
+        "/comparisons", json={"winner_id": veteran["id"], "loser_id": newcomer["id"]}
+    )
+    comparison = response.json()
+
+    # veteran is established (K=16), newcomer is provisional (K=40)
+    assert comparison["winner_k_factor"] == 16
+    assert comparison["loser_k_factor"] == 40
+
+
+def test_comparison_log_appears_in_photo_history(client):
+    winner = create_photo(client)
+    loser = create_photo(client)
+    client.post("/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]})
+
+    winner_comparisons = client.get(f"/photos/{winner['id']}/comparisons").json()
+    loser_comparisons = client.get(f"/photos/{loser['id']}/comparisons").json()
+
+    assert len(winner_comparisons) == 1
+    assert len(loser_comparisons) == 1
+    assert winner_comparisons[0]["id"] == loser_comparisons[0]["id"]
+
+
+def test_cannot_compare_photo_against_itself(client):
+    photo = create_photo(client)
+    response = client.post(
+        "/comparisons", json={"winner_id": photo["id"], "loser_id": photo["id"]}
+    )
+    assert response.status_code == 400
+
+
+def test_comparison_with_unknown_photo_404s(client):
+    photo = create_photo(client)
+    response = client.post(
+        "/comparisons", json={"winner_id": photo["id"], "loser_id": "does-not-exist"}
+    )
+    assert response.status_code == 404
+
+
+def test_next_comparison_requires_two_photos(client):
+    response = client.get("/comparisons/next")
+    assert response.status_code == 404
+
+    create_photo(client)
+    response = client.get("/comparisons/next")
+    assert response.status_code == 404
+
+
+def test_next_comparison_returns_two_distinct_photos(client):
+    p1 = create_photo(client)
+    p2 = create_photo(client)
+
+    response = client.get("/comparisons/next")
+    assert response.status_code == 200
+    pair = response.json()
+    ids = {pair["photo_a"]["id"], pair["photo_b"]["id"]}
+    assert ids == {p1["id"], p2["id"]}
+
+
+def test_next_comparison_never_repeats_a_compared_pair(client):
+    photos = [create_photo(client) for _ in range(3)]
+    seen_pairs = set()
+
+    for _ in range(3):
+        response = client.get("/comparisons/next")
+        assert response.status_code == 200
+        pair = response.json()
+        a_id, b_id = pair["photo_a"]["id"], pair["photo_b"]["id"]
+        pair_key = frozenset({a_id, b_id})
+        assert pair_key not in seen_pairs
+        seen_pairs.add(pair_key)
+
+        client.post("/comparisons", json={"winner_id": a_id, "loser_id": b_id})
+
+    # all 3 possible pairs among 3 photos have now been compared
+    response = client.get("/comparisons/next")
+    assert response.status_code == 404

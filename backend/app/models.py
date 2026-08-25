@@ -14,17 +14,19 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class Player(SQLModel, table=True):
+class Photo(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
+    filename: str
+    content_type: str
     elo: float = STARTING_ELO
     games_played: int = 0
     created_at: datetime = Field(default_factory=_utcnow)
 
 
-class Match(SQLModel, table=True):
+class Comparison(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
-    winner_id: str = Field(foreign_key="player.id")
-    loser_id: str = Field(foreign_key="player.id")
+    winner_id: str = Field(foreign_key="photo.id")
+    loser_id: str = Field(foreign_key="photo.id")
     winner_elo_before: float
     loser_elo_before: float
     winner_elo_after: float
