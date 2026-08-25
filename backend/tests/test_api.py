@@ -50,6 +50,7 @@ def create_photo(client) -> dict:
 def test_upload_photo_starts_at_1500(client):
     photo = create_photo(client)
     assert photo["elo"] == 1500.0
+    assert photo["rating_deviation"] == 350.0
     assert photo["games_played"] == 0
 
 
@@ -78,9 +79,9 @@ def test_list_photos_returns_all_created(client):
     assert ids == {p1["id"], p2["id"]}
 
 
-def test_comparison_updates_both_elos_correctly(client):
-    # both photos are brand new (0 games played), so both are
-    # provisional and use K=40.
+def test_comparison_updates_both_elos_and_rds(client):
+    # both photos are brand new (rd=350), so this is a first-comparison
+    # update for both sides.
     winner = create_photo(client)
     loser = create_photo(client)
 
@@ -92,20 +93,24 @@ def test_comparison_updates_both_elos_correctly(client):
 
     assert comparison["winner_elo_before"] == 1500.0
     assert comparison["loser_elo_before"] == 1500.0
-    assert comparison["winner_k_factor"] == 40
-    assert comparison["loser_k_factor"] == 40
-    assert comparison["winner_elo_after"] == 1520.0
-    assert comparison["loser_elo_after"] == 1480.0
+    assert comparison["winner_rd_before"] == 350.0
+    assert comparison["loser_rd_before"] == 350.0
+    assert comparison["winner_elo_after"] > 1500.0
+    assert comparison["loser_elo_after"] < 1500.0
+    assert comparison["winner_rd_after"] < 350.0
+    assert comparison["loser_rd_after"] < 350.0
 
     winner_after = client.get(f"/photos/{winner['id']}").json()
     loser_after = client.get(f"/photos/{loser['id']}").json()
-    assert winner_after["elo"] == 1520.0
-    assert loser_after["elo"] == 1480.0
+    assert winner_after["elo"] == comparison["winner_elo_after"]
+    assert loser_after["elo"] == comparison["loser_elo_after"]
+    assert winner_after["rating_deviation"] == comparison["winner_rd_after"]
+    assert loser_after["rating_deviation"] == comparison["loser_rd_after"]
     assert winner_after["games_played"] == 1
     assert loser_after["games_played"] == 1
 
 
-def test_established_photo_moves_less_than_provisional_photo(client):
+def test_established_photo_moves_less_than_fresh_photo(client):
     veteran = create_photo(client)
     for _ in range(30):
         opponent = create_photo(client)
@@ -113,8 +118,9 @@ def test_established_photo_moves_less_than_provisional_photo(client):
             "/comparisons", json={"winner_id": veteran["id"], "loser_id": opponent["id"]}
         )
 
-    veteran = client.get(f"/photos/{veteran['id']}").json()
-    assert veteran["games_played"] == 30
+    veteran_before = client.get(f"/photos/{veteran['id']}").json()
+    assert veteran_before["games_played"] == 30
+    assert veteran_before["rating_deviation"] < 350.0
 
     newcomer = create_photo(client)
     response = client.post(
@@ -122,9 +128,11 @@ def test_established_photo_moves_less_than_provisional_photo(client):
     )
     comparison = response.json()
 
-    # veteran is established (K=16), newcomer is provisional (K=40)
-    assert comparison["winner_k_factor"] == 16
-    assert comparison["loser_k_factor"] == 40
+    # the established veteran (low RD) should move far less than the
+    # brand-new newcomer (RD still 350) for this identical result.
+    veteran_gain = comparison["winner_elo_after"] - comparison["winner_elo_before"]
+    newcomer_loss = comparison["loser_elo_before"] - comparison["loser_elo_after"]
+    assert veteran_gain < newcomer_loss
 
 
 def test_comparison_log_appears_in_photo_history(client):

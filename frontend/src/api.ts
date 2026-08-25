@@ -6,6 +6,7 @@ export interface Photo {
   filename: string;
   content_type: string;
   elo: number;
+  rating_deviation: number;
   games_played: number;
   created_at: string;
 }
@@ -18,8 +19,10 @@ export interface Comparison {
   loser_elo_before: number;
   winner_elo_after: number;
   loser_elo_after: number;
-  winner_k_factor: number;
-  loser_k_factor: number;
+  winner_rd_before: number;
+  loser_rd_before: number;
+  winner_rd_after: number;
+  loser_rd_after: number;
   created_at: string;
 }
 

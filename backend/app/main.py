@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from sqlmodel import Session, SQLModel, col, select
 
 from app.db import get_session, init_db
-from app.elo import k_factor_for, update_ratings
+from app.elo import update_ratings
 from app.models import Comparison, Photo
 from app.pairing import pick_uncompared_pair
 from app.storage import ALLOWED_CONTENT_TYPES, init_storage, photo_file_path, save_photo_file
@@ -115,10 +115,8 @@ def create_comparison(comparison_in: ComparisonCreate, session: Session = Depend
     if winner is None or loser is None:
         raise HTTPException(status_code=404, detail="Photo not found")
 
-    winner_k = k_factor_for(winner.games_played)
-    loser_k = k_factor_for(loser.games_played)
-    new_winner_elo, new_loser_elo = update_ratings(
-        winner.elo, loser.elo, winner_k, loser_k
+    new_winner_elo, new_winner_rd, new_loser_elo, new_loser_rd = update_ratings(
+        winner.elo, winner.rating_deviation, loser.elo, loser.rating_deviation
     )
 
     comparison = Comparison(
@@ -128,13 +126,17 @@ def create_comparison(comparison_in: ComparisonCreate, session: Session = Depend
         loser_elo_before=loser.elo,
         winner_elo_after=new_winner_elo,
         loser_elo_after=new_loser_elo,
-        winner_k_factor=winner_k,
-        loser_k_factor=loser_k,
+        winner_rd_before=winner.rating_deviation,
+        loser_rd_before=loser.rating_deviation,
+        winner_rd_after=new_winner_rd,
+        loser_rd_after=new_loser_rd,
     )
 
     winner.elo = new_winner_elo
+    winner.rating_deviation = new_winner_rd
     winner.games_played += 1
     loser.elo = new_loser_elo
+    loser.rating_deviation = new_loser_rd
     loser.games_played += 1
 
     session.add(winner)

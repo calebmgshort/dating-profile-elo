@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from sqlmodel import Field, SQLModel
 
-from app.elo import STARTING_ELO
+from app.elo import INITIAL_RATING_DEVIATION, STARTING_ELO
 
 
 def _new_id() -> str:
@@ -19,6 +19,7 @@ class Photo(SQLModel, table=True):
     filename: str
     content_type: str
     elo: float = STARTING_ELO
+    rating_deviation: float = INITIAL_RATING_DEVIATION
     games_played: int = 0
     created_at: datetime = Field(default_factory=_utcnow)
 
@@ -31,6 +32,8 @@ class Comparison(SQLModel, table=True):
     loser_elo_before: float
     winner_elo_after: float
     loser_elo_after: float
-    winner_k_factor: int
-    loser_k_factor: int
+    winner_rd_before: float
+    loser_rd_before: float
+    winner_rd_after: float
+    loser_rd_after: float
     created_at: datetime = Field(default_factory=_utcnow)
