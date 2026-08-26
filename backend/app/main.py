@@ -1,13 +1,20 @@
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from sqlmodel import Session, SQLModel, col, select
+from sqlmodel import Session, SQLModel, col, or_, select
 
+from app.auth import (
+    create_access_token,
+    get_current_user,
+    get_current_user_optional,
+    hash_password,
+    verify_password,
+)
 from app.db import get_session, init_db
 from app.elo import update_ratings
-from app.models import Comparison, Photo
+from app.models import Comparison, Photo, User
 from app.pairing import pick_uncompared_pair
 from app.storage import ALLOWED_CONTENT_TYPES, init_storage, photo_file_path, save_photo_file
 
@@ -23,20 +30,85 @@ app = FastAPI(title="Photo Elo Service", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origin_regex=r"http://localhost:\d+",
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+class UserCreate(SQLModel):
+    email: str
+    password: str
+
+
+class UserRead(SQLModel):
+    id: str
+    email: str
+
+
+class Token(SQLModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserRead
+
+
+def _normalize_email(email: str) -> str:
+    email = email.strip().lower()
+    if "@" not in email or email.startswith("@") or email.endswith("@"):
+        raise HTTPException(status_code=400, detail="Invalid email address")
+    return email
+
+
+@app.post("/auth/signup", response_model=Token)
+def signup(user_in: UserCreate, session: Session = Depends(get_session)):
+    email = _normalize_email(user_in.email)
+    if len(user_in.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    if len(user_in.password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=400, detail="Password must be at most 72 characters")
+
+    existing = session.exec(select(User).where(User.email == email)).first()
+    if existing is not None:
+        raise HTTPException(status_code=400, detail="An account with that email already exists")
+
+    user = User(email=email, password_hash=hash_password(user_in.password))
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+
+    token = create_access_token(user.id)
+    return Token(access_token=token, user=UserRead(id=user.id, email=user.email))
+
+
+@app.post("/auth/login", response_model=Token)
+def login(user_in: UserCreate, session: Session = Depends(get_session)):
+    email = _normalize_email(user_in.email)
+    user = session.exec(select(User).where(User.email == email)).first()
+    if user is None or not verify_password(user_in.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    token = create_access_token(user.id)
+    return Token(access_token=token, user=UserRead(id=user.id, email=user.email))
+
+
+@app.get("/auth/me", response_model=UserRead)
+def read_current_user(current_user: User = Depends(get_current_user)):
+    return UserRead(id=current_user.id, email=current_user.email)
+
+
 @app.post("/photos", response_model=Photo)
 async def upload_photo(
-    file: UploadFile = File(...), session: Session = Depends(get_session)
+    file: UploadFile = File(...),
+    is_public: bool = Form(True),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
 ):
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=400, detail="Unsupported image type")
 
-    photo = Photo(filename="", content_type=file.content_type)
+    photo = Photo(
+        filename="", content_type=file.content_type, owner_id=current_user.id, is_public=is_public
+    )
     data = await file.read()
     photo.filename = save_photo_file(photo.id, file.content_type, data)
 
@@ -47,15 +119,55 @@ async def upload_photo(
 
 
 @app.get("/photos", response_model=list[Photo])
-def list_photos(session: Session = Depends(get_session)):
-    return session.exec(select(Photo).order_by(col(Photo.created_at))).all()
+def list_photos(
+    session: Session = Depends(get_session),
+    current_user: User | None = Depends(get_current_user_optional),
+):
+    statement = select(Photo)
+    if current_user is None:
+        statement = statement.where(col(Photo.is_public))
+    else:
+        statement = statement.where(
+            or_(col(Photo.is_public), col(Photo.owner_id) == current_user.id)
+        )
+    return session.exec(statement.order_by(col(Photo.created_at))).all()
 
 
 @app.get("/photos/{photo_id}", response_model=Photo)
-def get_photo(photo_id: str, session: Session = Depends(get_session)):
+def get_photo(
+    photo_id: str,
+    session: Session = Depends(get_session),
+    current_user: User | None = Depends(get_current_user_optional),
+):
     photo = session.get(Photo, photo_id)
     if photo is None:
         raise HTTPException(status_code=404, detail="Photo not found")
+    if not photo.is_public and (current_user is None or current_user.id != photo.owner_id):
+        raise HTTPException(status_code=404, detail="Photo not found")
+    return photo
+
+
+class PhotoVisibilityUpdate(SQLModel):
+    is_public: bool
+
+
+@app.patch("/photos/{photo_id}", response_model=Photo)
+def update_photo_visibility(
+    photo_id: str,
+    update: PhotoVisibilityUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(status_code=404, detail="Photo not found")
+    if photo.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="You do not own this photo")
+
+    photo.is_public = update.is_public
+    session.add(photo)
+    session.commit()
+    session.refresh(photo)
     return photo
 
 
@@ -68,7 +180,11 @@ def get_photo_image(photo_id: str, session: Session = Depends(get_session)):
 
 
 @app.get("/photos/{photo_id}/comparisons", response_model=list[Comparison])
-def get_photo_comparisons(photo_id: str, session: Session = Depends(get_session)):
+def get_photo_comparisons(
+    photo_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
     photo = session.get(Photo, photo_id)
     if photo is None:
         raise HTTPException(status_code=404, detail="Photo not found")
@@ -85,7 +201,10 @@ class ComparisonPair(SQLModel):
 
 
 @app.get("/comparisons/next", response_model=ComparisonPair)
-def get_next_comparison(session: Session = Depends(get_session)):
+def get_next_comparison(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
     pair = pick_uncompared_pair(session)
     if pair is None:
         photos = session.exec(select(Photo)).all()
@@ -106,7 +225,11 @@ class ComparisonCreate(SQLModel):
 
 
 @app.post("/comparisons", response_model=Comparison)
-def create_comparison(comparison_in: ComparisonCreate, session: Session = Depends(get_session)):
+def create_comparison(
+    comparison_in: ComparisonCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
     if comparison_in.winner_id == comparison_in.loser_id:
         raise HTTPException(status_code=400, detail="winner_id and loser_id must differ")
 
@@ -148,5 +271,8 @@ def create_comparison(comparison_in: ComparisonCreate, session: Session = Depend
 
 
 @app.get("/comparisons", response_model=list[Comparison])
-def list_comparisons(session: Session = Depends(get_session)):
+def list_comparisons(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
     return session.exec(select(Comparison).order_by(col(Comparison.created_at))).all()

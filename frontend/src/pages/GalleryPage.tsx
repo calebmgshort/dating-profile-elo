@@ -3,72 +3,131 @@ import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import CardMedia from "@mui/material/CardMedia";
+import Checkbox from "@mui/material/Checkbox";
 import CircularProgress from "@mui/material/CircularProgress";
+import Divider from "@mui/material/Divider";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import Grid from "@mui/material/Grid";
+import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { photoImageUrl, listPhotos } from "../api";
+import { useAuth } from "../AuthContext";
+import { photoImageUrl, listPhotos, setPhotoVisibility } from "../api";
+import UploadForm from "../components/UploadForm";
 import ConfidenceBar from "../ConfidenceBar";
 import { type RankedPhoto, rankPhotos } from "../ranking";
 
 const CONFIDENCE_INTERVAL_STD_DEVS = 1.96; // standard deviations covering ~95% of a normal distribution
 
 export default function GalleryPage() {
+  const { user } = useAuth();
   const [photos, setPhotos] = useState<RankedPhoto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [onlyMine, setOnlyMine] = useState(false);
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     listPhotos()
-      .then((result) => {
-        setPhotos(rankPhotos(result));
-      })
+      .then((result) => setPhotos(rankPhotos(result)))
       .catch(() => setError("Failed to load photos"));
   }, []);
 
-  if (error) return <Alert severity="error">{error}</Alert>;
-  if (photos === null) {
-    return (
-      <Box display="flex" justifyContent="center" py={4}>
-        <CircularProgress />
-      </Box>
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const visiblePhotos = useMemo(() => {
+    if (!photos) return photos;
+    return onlyMine ? photos.filter((photo) => photo.owner_id === user?.id) : photos;
+  }, [photos, onlyMine, user]);
+
+  const handleToggleVisibility = async (photoId: string, nextIsPublic: boolean) => {
+    const updated = await setPhotoVisibility(photoId, nextIsPublic);
+    setPhotos((current) =>
+      current
+        ? current.map((photo) => (photo.id === photoId ? { ...photo, is_public: updated.is_public } : photo))
+        : current,
     );
-  }
-  if (photos.length === 0) {
-    return <Typography>No photos uploaded yet.</Typography>;
-  }
+  };
+
+  if (error) return <Alert severity="error">{error}</Alert>;
 
   return (
-    <Grid container spacing={2}>
-      {photos.map((photo) => (
-        <Grid key={photo.id} item xs={12} sm={6} md={4} lg={3}>
-          <Card>
-            <CardMedia
-              component="img"
-              image={photoImageUrl(photo.id)}
-              alt="Uploaded photo"
-              sx={{ height: 240, objectFit: "contain", backgroundColor: "black" }}
+    <Box>
+      {user && (
+        <>
+          <UploadForm onUploaded={refresh} />
+          <Divider sx={{ my: 3 }} />
+        </>
+      )}
+
+      {visiblePhotos === null ? (
+        <Box display="flex" justifyContent="center" py={4}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          {user && (
+            <FormControlLabel
+              control={
+                <Checkbox checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />
+              }
+              label="Only show my photos"
+              sx={{ mb: 2 }}
             />
-            <CardContent>
-              <Typography variant="h6">{Math.round(photo.elo)}</Typography>
-              <ConfidenceBar
-                elo={photo.elo}
-                margin={CONFIDENCE_INTERVAL_STD_DEVS * photo.rating_deviation}
-              />
-              <Typography variant="body2" color="text.secondary">
-                {photo.games_played} comparison{photo.games_played === 1 ? "" : "s"}
-              </Typography>
-              {photos.length > 1 && (
-                <Typography variant="body2" color="text.secondary">
-                  {photo.masked
-                    ? "Bottom 50%"
-                    : `Rank #${photo.rank} of ${photos.length} · Top ${photo.topPercent}%`}
-                </Typography>
-              )}
-            </CardContent>
-          </Card>
-        </Grid>
-      ))}
-    </Grid>
+          )}
+
+          {visiblePhotos.length === 0 ? (
+            <Typography>
+              {onlyMine ? "You haven't uploaded any photos yet." : "No photos uploaded yet."}
+            </Typography>
+          ) : (
+            <Grid container spacing={2}>
+              {visiblePhotos.map((photo) => (
+                <Grid key={photo.id} item xs={12} sm={6} md={4} lg={3}>
+                  <Card>
+                    <CardMedia
+                      component="img"
+                      image={photoImageUrl(photo.id)}
+                      alt="Uploaded photo"
+                      sx={{ height: 240, objectFit: "contain", backgroundColor: "black" }}
+                    />
+                    <CardContent>
+                      <Typography variant="h6">{Math.round(photo.elo)}</Typography>
+                      <ConfidenceBar
+                        elo={photo.elo}
+                        margin={CONFIDENCE_INTERVAL_STD_DEVS * photo.rating_deviation}
+                      />
+                      <Typography variant="body2" color="text.secondary">
+                        {photo.games_played} comparison{photo.games_played === 1 ? "" : "s"}
+                      </Typography>
+                      {photos && photos.length > 1 && (
+                        <Typography variant="body2" color="text.secondary">
+                          {photo.masked
+                            ? "Bottom 50%"
+                            : `Rank #${photo.rank} of ${photos.length} · Top ${photo.topPercent}%`}
+                        </Typography>
+                      )}
+                      {photo.owner_id === user?.id && (
+                        <FormControlLabel
+                          control={
+                            <Switch
+                              size="small"
+                              checked={photo.is_public}
+                              onChange={(e) => handleToggleVisibility(photo.id, e.target.checked)}
+                            />
+                          }
+                          label={photo.is_public ? "Public" : "Private"}
+                        />
+                      )}
+                    </CardContent>
+                  </Card>
+                </Grid>
+              ))}
+            </Grid>
+          )}
+        </>
+      )}
+    </Box>
   );
 }

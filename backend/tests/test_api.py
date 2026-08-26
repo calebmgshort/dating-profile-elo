@@ -34,6 +34,10 @@ def client_fixture(tmp_path, monkeypatch):
 
     app.dependency_overrides[get_session] = get_session_override
     with TestClient(app) as client:
+        signup = client.post(
+            "/auth/signup", json={"email": "test@example.com", "password": "password123"}
+        )
+        client.headers["Authorization"] = f"Bearer {signup.json()['access_token']}"
         yield client
     app.dependency_overrides.clear()
 
@@ -52,6 +56,7 @@ def test_upload_photo_starts_at_1500(client):
     assert photo["elo"] == 1500.0
     assert photo["rating_deviation"] == 350.0
     assert photo["games_played"] == 0
+    assert photo["is_public"] is True
 
 
 def test_upload_photo_rejects_unsupported_type(client):

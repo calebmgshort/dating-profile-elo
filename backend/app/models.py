@@ -14,10 +14,19 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class User(SQLModel, table=True):
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    email: str = Field(unique=True, index=True)
+    password_hash: str
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
 class Photo(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
     filename: str
     content_type: str
+    owner_id: str | None = Field(default=None, foreign_key="user.id", index=True)
+    is_public: bool = Field(default=True)
     elo: float = STARTING_ELO
     rating_deviation: float = INITIAL_RATING_DEVIATION
     games_played: int = 0

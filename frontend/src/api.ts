@@ -1,10 +1,40 @@
 export const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
 
+const TOKEN_STORAGE_KEY = "authToken";
+
+let authToken: string | null = localStorage.getItem(TOKEN_STORAGE_KEY);
+
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+  if (token) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+export interface User {
+  id: string;
+  email: string;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: string;
+  user: User;
+}
+
 export interface Photo {
   id: string;
   filename: string;
   content_type: string;
+  owner_id: string | null;
+  is_public: boolean;
   elo: number;
   rating_deviation: number;
   games_played: number;
@@ -41,7 +71,11 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, init);
+  const headers = new Headers(init?.headers);
+  if (authToken) {
+    headers.set("Authorization", `Bearer ${authToken}`);
+  }
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     const message =
@@ -57,10 +91,19 @@ export function photoImageUrl(photoId: string): string {
   return `${API_URL}/photos/${photoId}/image`;
 }
 
-export function uploadPhoto(file: File): Promise<Photo> {
+export function uploadPhoto(file: File, isPublic: boolean): Promise<Photo> {
   const formData = new FormData();
   formData.append("file", file);
+  formData.append("is_public", String(isPublic));
   return request<Photo>("/photos", { method: "POST", body: formData });
+}
+
+export function setPhotoVisibility(photoId: string, isPublic: boolean): Promise<Photo> {
+  return request<Photo>(`/photos/${photoId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ is_public: isPublic }),
+  });
 }
 
 export function listPhotos(): Promise<Photo[]> {
@@ -77,4 +120,24 @@ export function submitComparison(winnerId: string, loserId: string): Promise<Com
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ winner_id: winnerId, loser_id: loserId }),
   });
+}
+
+export function signup(email: string, password: string): Promise<AuthResponse> {
+  return request<AuthResponse>("/auth/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function login(email: string, password: string): Promise<AuthResponse> {
+  return request<AuthResponse>("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function getCurrentUser(): Promise<User> {
+  return request<User>("/auth/me");
 }
