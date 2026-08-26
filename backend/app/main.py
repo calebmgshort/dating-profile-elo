@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -118,11 +119,41 @@ async def upload_photo(
     return photo
 
 
-@app.get("/photos", response_model=list[Photo])
+class PhotoWithRank(SQLModel):
+    id: str
+    filename: str
+    content_type: str
+    owner_id: str | None
+    is_public: bool
+    elo: float
+    rating_deviation: float
+    games_played: int
+    created_at: datetime
+    rank: int
+    total_photos: int
+
+
+def _rank_by_elo(photos: list[Photo]) -> dict[str, int]:
+    """Rank photos by elo descending; tied elo values share the same rank."""
+    ordered = sorted(photos, key=lambda p: p.elo, reverse=True)
+    ranks: dict[str, int] = {}
+    for index, photo in enumerate(ordered):
+        if index > 0 and photo.elo == ordered[index - 1].elo:
+            ranks[photo.id] = ranks[ordered[index - 1].id]
+        else:
+            ranks[photo.id] = index + 1
+    return ranks
+
+
+@app.get("/photos", response_model=list[PhotoWithRank])
 def list_photos(
     session: Session = Depends(get_session),
     current_user: User | None = Depends(get_current_user_optional),
 ):
+    all_photos = session.exec(select(Photo)).all()
+    ranks = _rank_by_elo(all_photos)
+    total_photos = len(all_photos)
+
     statement = select(Photo)
     if current_user is None:
         statement = statement.where(col(Photo.is_public))
@@ -130,7 +161,14 @@ def list_photos(
         statement = statement.where(
             or_(col(Photo.is_public), col(Photo.owner_id) == current_user.id)
         )
-    return session.exec(statement.order_by(col(Photo.created_at))).all()
+    visible_photos = session.exec(statement.order_by(col(Photo.created_at))).all()
+
+    return [
+        PhotoWithRank(
+            **photo.model_dump(), rank=ranks[photo.id], total_photos=total_photos
+        )
+        for photo in visible_photos
+    ]
 
 
 @app.get("/photos/{photo_id}", response_model=Photo)

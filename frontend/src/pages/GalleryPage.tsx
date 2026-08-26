@@ -16,19 +16,19 @@ import { useAuth } from "../AuthContext";
 import { photoImageUrl, listPhotos, setPhotoVisibility } from "../api";
 import UploadForm from "../components/UploadForm";
 import ConfidenceBar from "../ConfidenceBar";
-import { type RankedPhoto, rankPhotos } from "../ranking";
+import { type DisplayPhoto, withDisplayRank } from "../ranking";
 
 const CONFIDENCE_INTERVAL_STD_DEVS = 1.96; // standard deviations covering ~95% of a normal distribution
 
 export default function GalleryPage() {
   const { user } = useAuth();
-  const [photos, setPhotos] = useState<RankedPhoto[] | null>(null);
+  const [photos, setPhotos] = useState<DisplayPhoto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [onlyMine, setOnlyMine] = useState(false);
 
   const refresh = useCallback(() => {
     listPhotos()
-      .then((result) => setPhotos(rankPhotos(result)))
+      .then((result) => setPhotos(withDisplayRank(result)))
       .catch(() => setError("Failed to load photos"));
   }, []);
 
@@ -38,7 +38,8 @@ export default function GalleryPage() {
 
   const visiblePhotos = useMemo(() => {
     if (!photos) return photos;
-    return onlyMine ? photos.filter((photo) => photo.owner_id === user?.id) : photos;
+    const filtered = onlyMine ? photos.filter((photo) => photo.owner_id === user?.id) : photos;
+    return [...filtered].sort((a, b) => a.rank - b.rank);
   }, [photos, onlyMine, user]);
 
   const handleToggleVisibility = async (photoId: string, nextIsPublic: boolean) => {
@@ -101,11 +102,11 @@ export default function GalleryPage() {
                       <Typography variant="body2" color="text.secondary">
                         {photo.games_played} comparison{photo.games_played === 1 ? "" : "s"}
                       </Typography>
-                      {photos && photos.length > 1 && (
+                      {photo.total_photos > 1 && (
                         <Typography variant="body2" color="text.secondary">
                           {photo.masked
                             ? "Bottom 50%"
-                            : `Rank #${photo.rank} of ${photos.length} · Top ${photo.topPercent}%`}
+                            : `Rank #${photo.rank} of ${photo.total_photos} · Top ${photo.topPercent}%`}
                         </Typography>
                       )}
                       {photo.owner_id === user?.id && (

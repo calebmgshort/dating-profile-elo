@@ -41,6 +41,11 @@ export interface Photo {
   created_at: string;
 }
 
+export interface RankedPhoto extends Photo {
+  rank: number;
+  total_photos: number;
+}
+
 export interface Comparison {
   id: string;
   winner_id: string;
@@ -107,8 +112,8 @@ export function setPhotoVisibility(photoId: string, isPublic: boolean): Promise<
   });
 }
 
-export function listPhotos(): Promise<Photo[]> {
-  return request<Photo[]>("/photos");
+export function listPhotos(): Promise<RankedPhoto[]> {
+  return request<RankedPhoto[]>("/photos");
 }
 
 export function getNextComparison(): Promise<ComparisonPair> {

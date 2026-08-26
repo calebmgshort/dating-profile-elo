@@ -115,3 +115,34 @@ def test_upload_defaults_to_public_when_unspecified(client):
     token = signup(client, "owner6@example.com")
     photo = upload(client, token)
     assert photo["is_public"] is True
+
+
+def test_private_photo_still_counts_toward_rank_of_public_photos(client):
+    token = signup(client, "owner7@example.com")
+    private_photo = upload(client, token, is_public=False)
+    public_photo_a = upload(client, token, is_public=True)
+    public_photo_b = upload(client, token, is_public=True)
+
+    # The private photo beats both public ones, so it has the highest elo of
+    # the three, but it should never be returned to an anonymous viewer.
+    for loser in (public_photo_a, public_photo_b):
+        response = client.post(
+            "/comparisons",
+            json={"winner_id": private_photo["id"], "loser_id": loser["id"]},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 200
+
+    response = client.get("/photos")
+    assert response.status_code == 200
+    photos = {p["id"]: p for p in response.json()}
+    assert set(photos) == {public_photo_a["id"], public_photo_b["id"]}
+
+    # total_photos reflects every photo in the system, including the hidden one.
+    assert photos[public_photo_a["id"]]["total_photos"] == 3
+    assert photos[public_photo_b["id"]]["total_photos"] == 3
+
+    # Neither visible photo can claim rank #1: the unseen private photo
+    # outranks both of them, so their displayed rank must account for it.
+    assert photos[public_photo_a["id"]]["rank"] > 1
+    assert photos[public_photo_b["id"]]["rank"] > 1
