@@ -4,6 +4,8 @@ const MASK_BELOW_TOP_PERCENT = 50;
 
 export interface DisplayPhoto extends RankedPhoto {
   topPercent: number;
+  topPercentBest: number;
+  topPercentWorst: number;
   masked: boolean;
 }
 
@@ -13,6 +15,14 @@ export interface DisplayPhoto extends RankedPhoto {
 export function withDisplayRank(photos: RankedPhoto[]): DisplayPhoto[] {
   return photos.map((photo) => {
     const topPercent = Math.ceil((photo.rank / photo.total_photos) * 100);
-    return { ...photo, topPercent, masked: topPercent > MASK_BELOW_TOP_PERCENT };
+    const topPercentBest = Math.ceil((photo.rank_best / photo.total_photos) * 100);
+    const topPercentWorst = Math.ceil((photo.rank_worst / photo.total_photos) * 100);
+    return {
+      ...photo,
+      topPercent,
+      topPercentBest,
+      topPercentWorst,
+      masked: topPercent > MASK_BELOW_TOP_PERCENT,
+    };
   });
 }

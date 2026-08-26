@@ -14,7 +14,7 @@ from app.auth import (
     verify_password,
 )
 from app.db import get_session, init_db
-from app.elo import update_ratings, update_ratings_draw
+from app.elo import confidence_margin, update_ratings, update_ratings_draw
 from app.models import Comparison, Photo, User
 from app.pairing import pick_uncompared_pair
 from app.storage import (
@@ -137,6 +137,8 @@ class PhotoWithRank(SQLModel):
     created_at: datetime
     rank: int
     total_photos: int
+    rank_best: int
+    rank_worst: int
 
 
 def _rank_by_elo(photos: list[Photo]) -> dict[str, int]:
@@ -151,6 +153,17 @@ def _rank_by_elo(photos: list[Photo]) -> dict[str, int]:
     return ranks
 
 
+def _rank_for_elo_value(all_elos: list[float], value: float) -> int:
+    """The rank a photo would have if its elo were exactly `value`: 1 plus
+    the count of other photos strictly above it. Used to translate the
+    Glicko confidence interval's endpoints into a best-/worst-case rank.
+    Capped at the population size, since `all_elos` includes the photo's own
+    (non-hypothetical) elo, which can itself count as "above" a hypothetical
+    value below its own rating."""
+    rank = sum(1 for elo in all_elos if elo > value) + 1
+    return min(rank, len(all_elos))
+
+
 @app.get("/photos", response_model=list[PhotoWithRank])
 def list_photos(
     session: Session = Depends(get_session),
@@ -158,6 +171,7 @@ def list_photos(
 ):
     all_photos = session.exec(select(Photo)).all()
     ranks = _rank_by_elo(all_photos)
+    all_elos = [photo.elo for photo in all_photos]
     total_photos = len(all_photos)
 
     statement = select(Photo)
@@ -169,12 +183,19 @@ def list_photos(
         )
     visible_photos = session.exec(statement.order_by(col(Photo.created_at))).all()
 
-    return [
-        PhotoWithRank(
-            **photo.model_dump(), rank=ranks[photo.id], total_photos=total_photos
+    result = []
+    for photo in visible_photos:
+        margin = confidence_margin(photo.rating_deviation)
+        result.append(
+            PhotoWithRank(
+                **photo.model_dump(),
+                rank=ranks[photo.id],
+                total_photos=total_photos,
+                rank_best=_rank_for_elo_value(all_elos, photo.elo + margin),
+                rank_worst=_rank_for_elo_value(all_elos, photo.elo - margin),
+            )
         )
-        for photo in visible_photos
-    ]
+    return result
 
 
 @app.get("/photos/{photo_id}", response_model=Photo)

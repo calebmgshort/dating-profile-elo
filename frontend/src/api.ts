@@ -44,6 +44,8 @@ export interface Photo {
 export interface RankedPhoto extends Photo {
   rank: number;
   total_photos: number;
+  rank_best: number;
+  rank_worst: number;
 }
 
 export interface Comparison {

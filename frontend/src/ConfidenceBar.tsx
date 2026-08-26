@@ -15,17 +15,23 @@ function toPercent(value: number): number {
 interface ConfidenceBarProps {
   elo: number;
   margin: number;
+  topPercentBest?: number;
+  topPercentWorst?: number;
 }
 
-export default function ConfidenceBar({ elo, margin }: ConfidenceBarProps) {
+export default function ConfidenceBar({ elo, margin, topPercentBest, topPercentWorst }: ConfidenceBarProps) {
   const low = elo - margin;
   const high = elo + margin;
   const lowPercent = toPercent(low);
   const highPercent = toPercent(high);
   const pointPercent = toPercent(elo);
 
+  const hasPercentiles = topPercentBest !== undefined && topPercentWorst !== undefined;
+  const lowLabel = hasPercentiles ? `${Math.round(low)} (top ${topPercentWorst}%)` : `${Math.round(low)}`;
+  const highLabel = hasPercentiles ? `${Math.round(high)} (top ${topPercentBest}%)` : `${Math.round(high)}`;
+
   return (
-    <Tooltip title={`Likely range: ${Math.round(low)} – ${Math.round(high)} (~95% confidence)`}>
+    <Tooltip title={`${lowLabel} – ${highLabel}`}>
       <Box
         sx={{
           position: "relative",
