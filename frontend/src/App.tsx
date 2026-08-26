@@ -42,7 +42,7 @@ function NavBar() {
     <AppBar position="static">
       <Toolbar>
         <Typography variant="h6" sx={{ mr: 4 }}>
-          Photo Elo
+          Attractiveness Ranking
         </Typography>
         <Tabs
           value={currentTab}

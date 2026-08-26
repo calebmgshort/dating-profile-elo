@@ -35,9 +35,9 @@ export default function WelcomePage() {
   return (
     <Stack spacing={6} alignItems="center" textAlign="center" sx={{ py: 6 }}>
       <Stack spacing={2} alignItems="center">
-        <Typography variant="h3">Photo Elo</Typography>
+        <Typography variant="h3">Attractiveness Ranking</Typography>
         <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 560 }}>
-          Rate photos head-to-head and watch a real rating emerge from the votes.
+          Vote on your photos head-to-head to find your most attractive shots for your dating or social media profile.
         </Typography>
         <Box>
           {user ? (
