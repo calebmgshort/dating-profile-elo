@@ -45,4 +45,5 @@ class Comparison(SQLModel, table=True):
     loser_rd_before: float
     winner_rd_after: float
     loser_rd_after: float
+    draw: bool = Field(default=False)
     created_at: datetime = Field(default_factory=_utcnow)

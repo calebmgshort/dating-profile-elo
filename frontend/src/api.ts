@@ -53,6 +53,7 @@ export interface Comparison {
   loser_rd_before: number;
   winner_rd_after: number;
   loser_rd_after: number;
+  draw: boolean;
   created_at: string;
 }
 
@@ -114,11 +115,15 @@ export function getNextComparison(): Promise<ComparisonPair> {
   return request<ComparisonPair>("/comparisons/next");
 }
 
-export function submitComparison(winnerId: string, loserId: string): Promise<Comparison> {
+export function submitComparison(
+  winnerId: string,
+  loserId: string,
+  draw = false,
+): Promise<Comparison> {
   return request<Comparison>("/comparisons", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ winner_id: winnerId, loser_id: loserId }),
+    body: JSON.stringify({ winner_id: winnerId, loser_id: loserId, draw }),
   });
 }
 

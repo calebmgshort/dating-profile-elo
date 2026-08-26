@@ -81,6 +81,21 @@ def update_ratings(
     return new_winner_rating, new_winner_rd, new_loser_rating, new_loser_rd
 
 
+def update_ratings_draw(
+    rating_a: float, rating_deviation_a: float,
+    rating_b: float, rating_deviation_b: float,
+) -> tuple[float, float, float, float]:
+    """Applies the Step 3 update above to both sides of a drawn comparison
+    (actual_score = 0.5 for both, rather than 1.0/0.0)."""
+    new_a_rating, new_a_rd = _update_one_side(
+        rating_a, rating_deviation_a, rating_b, rating_deviation_b, actual_score=0.5
+    )
+    new_b_rating, new_b_rd = _update_one_side(
+        rating_b, rating_deviation_b, rating_a, rating_deviation_a, actual_score=0.5
+    )
+    return new_a_rating, new_a_rd, new_b_rating, new_b_rd
+
+
 def confidence_margin(rating_deviation: float) -> float:
     """~95% confidence interval half-width: rating +/- (1.96 * RD).
 

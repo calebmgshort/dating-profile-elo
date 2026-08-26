@@ -115,6 +115,36 @@ def test_comparison_updates_both_elos_and_rds(client):
     assert loser_after["games_played"] == 1
 
 
+def test_draw_marks_comparison_and_pulls_ratings_together(client):
+    photo_a = create_photo(client)
+    photo_b = create_photo(client)
+
+    response = client.post(
+        "/comparisons",
+        json={"winner_id": photo_a["id"], "loser_id": photo_b["id"], "draw": True},
+    )
+    assert response.status_code == 200
+    comparison = response.json()
+    assert comparison["draw"] is True
+    # equal starting ratings, so a tie leaves both unchanged
+    assert comparison["winner_elo_after"] == pytest.approx(comparison["winner_elo_before"])
+    assert comparison["loser_elo_after"] == pytest.approx(comparison["loser_elo_before"])
+
+    a_after = client.get(f"/photos/{photo_a['id']}").json()
+    b_after = client.get(f"/photos/{photo_b['id']}").json()
+    assert a_after["games_played"] == 1
+    assert b_after["games_played"] == 1
+
+
+def test_non_draw_comparison_is_marked_as_such(client):
+    winner = create_photo(client)
+    loser = create_photo(client)
+    response = client.post(
+        "/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]}
+    )
+    assert response.json()["draw"] is False
+
+
 def test_established_photo_moves_less_than_fresh_photo(client):
     veteran = create_photo(client)
     for _ in range(30):

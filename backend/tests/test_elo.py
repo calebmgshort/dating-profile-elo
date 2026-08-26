@@ -6,6 +6,7 @@ from app.elo import (
     confidence_margin,
     expected_score,
     update_ratings,
+    update_ratings_draw,
 )
 
 
@@ -92,6 +93,37 @@ def test_rd_never_increases_across_a_long_sequence_of_games():
         assert rd <= previous_rd
         previous_rd = rd
     assert rd < INITIAL_RATING_DEVIATION
+
+
+# --- update_ratings_draw -----------------------------------------------------
+
+def test_draw_between_equal_ratings_leaves_ratings_unchanged():
+    new_a_elo, _, new_b_elo, _ = update_ratings_draw(1500, 200, 1500, 200)
+    assert new_a_elo == pytest.approx(1500)
+    assert new_b_elo == pytest.approx(1500)
+
+
+def test_draw_both_rds_strictly_shrink():
+    _, new_a_rd, _, new_b_rd = update_ratings_draw(1500, 350, 1500, 350)
+    assert new_a_rd < 350
+    assert new_b_rd < 350
+
+
+def test_draw_between_unequal_ratings_pulls_them_together():
+    # a draw is a worse-than-expected result for the favorite and a
+    # better-than-expected result for the underdog, so ratings converge.
+    new_a_elo, _, new_b_elo, _ = update_ratings_draw(1800, 200, 1200, 200)
+    assert new_a_elo < 1800
+    assert new_b_elo > 1200
+
+
+def test_draw_is_symmetric():
+    a_first_a, a_first_a_rd, a_first_b, a_first_b_rd = update_ratings_draw(1800, 150, 1200, 250)
+    b_first_b, b_first_b_rd, b_first_a, b_first_a_rd = update_ratings_draw(1200, 250, 1800, 150)
+    assert a_first_a == pytest.approx(b_first_a)
+    assert a_first_b == pytest.approx(b_first_b)
+    assert a_first_a_rd == pytest.approx(b_first_a_rd)
+    assert a_first_b_rd == pytest.approx(b_first_b_rd)
 
 
 # --- confidence_margin -------------------------------------------------------

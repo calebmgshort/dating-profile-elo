@@ -1,5 +1,6 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import CardMedia from "@mui/material/CardMedia";
@@ -37,10 +38,10 @@ export default function ComparePage() {
     loadNextPair();
   }, [loadNextPair]);
 
-  const handlePick = async (winnerId: string, loserId: string) => {
+  const handlePick = async (winnerId: string, loserId: string, draw = false) => {
     setSubmitting(true);
     try {
-      await submitComparison(winnerId, loserId);
+      await submitComparison(winnerId, loserId, draw);
       loadNextPair();
     } catch {
       setState({ status: "error", message: "Failed to submit your pick" });
@@ -90,6 +91,14 @@ export default function ComparePage() {
           );
         })}
       </Stack>
+      <Box display="flex" justifyContent="center">
+        <Button
+          disabled={submitting}
+          onClick={() => handlePick(photo_a.id, photo_b.id, true)}
+        >
+          Tie / can't decide
+        </Button>
+      </Box>
     </Stack>
   );
 }

@@ -13,7 +13,7 @@ from app.auth import (
     verify_password,
 )
 from app.db import get_session, init_db
-from app.elo import update_ratings
+from app.elo import update_ratings, update_ratings_draw
 from app.models import Comparison, Photo, User
 from app.pairing import pick_uncompared_pair
 from app.storage import ALLOWED_CONTENT_TYPES, init_storage, photo_file_path, save_photo_file
@@ -222,6 +222,9 @@ def get_next_comparison(
 class ComparisonCreate(SQLModel):
     winner_id: str
     loser_id: str
+    # When True, winner_id/loser_id are just the two photos compared (order
+    # doesn't matter) and both are scored as a tie rather than a win/loss.
+    draw: bool = False
 
 
 @app.post("/comparisons", response_model=Comparison)
@@ -238,9 +241,14 @@ def create_comparison(
     if winner is None or loser is None:
         raise HTTPException(status_code=404, detail="Photo not found")
 
-    new_winner_elo, new_winner_rd, new_loser_elo, new_loser_rd = update_ratings(
-        winner.elo, winner.rating_deviation, loser.elo, loser.rating_deviation
-    )
+    if comparison_in.draw:
+        new_winner_elo, new_winner_rd, new_loser_elo, new_loser_rd = update_ratings_draw(
+            winner.elo, winner.rating_deviation, loser.elo, loser.rating_deviation
+        )
+    else:
+        new_winner_elo, new_winner_rd, new_loser_elo, new_loser_rd = update_ratings(
+            winner.elo, winner.rating_deviation, loser.elo, loser.rating_deviation
+        )
 
     comparison = Comparison(
         winner_id=winner.id,
@@ -253,6 +261,7 @@ def create_comparison(
         loser_rd_before=loser.rating_deviation,
         winner_rd_after=new_winner_rd,
         loser_rd_after=new_loser_rd,
+        draw=comparison_in.draw,
     )
 
     winner.elo = new_winner_elo
