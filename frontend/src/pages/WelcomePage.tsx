@@ -18,7 +18,7 @@ const FEATURES = [
   },
   {
     icon: <CompareArrowsIcon fontSize="large" />,
-    title: "Compare",
+    title: "Vote",
     description: "Head-to-head matchups refine every photo's rating over time.",
   },
   {

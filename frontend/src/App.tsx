@@ -27,7 +27,7 @@ const PUBLIC_TABS = [
   { path: "/test", label: "Test", icon: <ScienceIcon /> },
 ];
 
-const AUTHENTICATED_TABS = [{ path: "/compare", label: "Compare", icon: <CompareArrowsIcon /> }];
+const AUTHENTICATED_TABS = [{ path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> }];
 
 function NavBar() {
   const location = useLocation();

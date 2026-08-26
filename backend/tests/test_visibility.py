@@ -146,3 +146,79 @@ def test_private_photo_still_counts_toward_rank_of_public_photos(client):
     # outranks both of them, so their displayed rank must account for it.
     assert photos[public_photo_a["id"]]["rank"] > 1
     assert photos[public_photo_b["id"]]["rank"] > 1
+
+
+def test_owner_can_delete_own_photo(client):
+    token = signup(client, "owner8@example.com")
+    photo = upload(client, token)
+
+    response = client.delete(
+        f"/photos/{photo['id']}", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 204
+
+    assert client.get(f"/photos/{photo['id']}").status_code == 404
+    assert client.get(f"/photos/{photo['id']}/image").status_code == 404
+
+
+def test_non_owner_cannot_delete_photo(client):
+    owner_token = signup(client, "owner9@example.com")
+    other_token = signup(client, "other9@example.com")
+    photo = upload(client, owner_token)
+
+    response = client.delete(
+        f"/photos/{photo['id']}", headers={"Authorization": f"Bearer {other_token}"}
+    )
+    assert response.status_code == 403
+    assert client.get(f"/photos/{photo['id']}").status_code == 200
+
+
+def test_deleting_photo_keeps_comparison_while_other_photo_still_exists(client):
+    token = signup(client, "owner10@example.com")
+    winner = upload(client, token)
+    loser = upload(client, token)
+    comparison = client.post(
+        "/comparisons",
+        json={"winner_id": winner["id"], "loser_id": loser["id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()
+
+    response = client.delete(
+        f"/photos/{winner['id']}", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 204
+
+    # loser is still around, so its comparison history (including the entry
+    # referencing the now-deleted winner) should be preserved.
+    remaining = client.get(
+        f"/photos/{loser['id']}/comparisons", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert [c["id"] for c in remaining.json()] == [comparison["id"]]
+
+
+def test_deleting_both_photos_in_a_comparison_removes_it(client):
+    token = signup(client, "owner12@example.com")
+    winner = upload(client, token)
+    loser = upload(client, token)
+    comparison = client.post(
+        "/comparisons",
+        json={"winner_id": winner["id"], "loser_id": loser["id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()
+
+    client.delete(f"/photos/{winner['id']}", headers={"Authorization": f"Bearer {token}"})
+    client.delete(f"/photos/{loser['id']}", headers={"Authorization": f"Bearer {token}"})
+
+    all_comparisons = client.get(
+        "/comparisons", headers={"Authorization": f"Bearer {token}"}
+    ).json()
+    assert comparison["id"] not in {c["id"] for c in all_comparisons}
+
+
+def test_anonymous_user_cannot_delete_photo(client):
+    token = signup(client, "owner11@example.com")
+    photo = upload(client, token)
+
+    response = client.delete(f"/photos/{photo['id']}")
+    assert response.status_code == 401
+    assert client.get(f"/photos/{photo['id']}").status_code == 200

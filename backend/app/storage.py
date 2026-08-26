@@ -19,3 +19,7 @@ def save_photo_file(photo_id: str, content_type: str, data: bytes) -> str:
 
 def photo_file_path(filename: str) -> Path:
     return PHOTOS_DIR / filename
+
+
+def delete_photo_file(filename: str) -> None:
+    photo_file_path(filename).unlink(missing_ok=True)

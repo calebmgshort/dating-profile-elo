@@ -90,6 +90,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         : null) ?? response.statusText;
     throw new ApiError(response.status, message);
   }
+  if (response.status === 204) {
+    return undefined as T;
+  }
   return response.json() as Promise<T>;
 }
 
@@ -110,6 +113,10 @@ export function setPhotoVisibility(photoId: string, isPublic: boolean): Promise<
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ is_public: isPublic }),
   });
+}
+
+export function deletePhoto(photoId: string): Promise<void> {
+  return request<void>(`/photos/${photoId}`, { method: "DELETE" });
 }
 
 export function listPhotos(): Promise<RankedPhoto[]> {

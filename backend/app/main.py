@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from sqlmodel import Session, SQLModel, col, or_, select
@@ -17,7 +17,13 @@ from app.db import get_session, init_db
 from app.elo import update_ratings, update_ratings_draw
 from app.models import Comparison, Photo, User
 from app.pairing import pick_uncompared_pair
-from app.storage import ALLOWED_CONTENT_TYPES, init_storage, photo_file_path, save_photo_file
+from app.storage import (
+    ALLOWED_CONTENT_TYPES,
+    delete_photo_file,
+    init_storage,
+    photo_file_path,
+    save_photo_file,
+)
 
 
 @asynccontextmanager
@@ -207,6 +213,37 @@ def update_photo_visibility(
     session.commit()
     session.refresh(photo)
     return photo
+
+
+@app.delete("/photos/{photo_id}", status_code=204)
+def delete_photo(
+    photo_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(status_code=404, detail="Photo not found")
+    if photo.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="You do not own this photo")
+
+    comparisons = session.exec(
+        select(Comparison).where(
+            or_(Comparison.winner_id == photo_id, Comparison.loser_id == photo_id)
+        )
+    ).all()
+    for comparison in comparisons:
+        other_id = comparison.loser_id if comparison.winner_id == photo_id else comparison.winner_id
+        # Keep the comparison around as history for the other photo unless
+        # it too has already been deleted, since it has nothing left to
+        # reference otherwise.
+        if session.get(Photo, other_id) is None:
+            session.delete(comparison)
+
+    delete_photo_file(photo.filename)
+    session.delete(photo)
+    session.commit()
+    return Response(status_code=204)
 
 
 @app.get("/photos/{photo_id}/image")

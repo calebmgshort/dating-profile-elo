@@ -29,7 +29,7 @@ export default function ComparePage() {
         if (error instanceof ApiError && error.status === 404) {
           setState({ status: "unavailable", message: error.message });
         } else {
-          setState({ status: "error", message: "Failed to load photos to compare" });
+          setState({ status: "error", message: "Failed to load photos to vote on" });
         }
       });
   }, []);
@@ -70,7 +70,7 @@ export default function ComparePage() {
 
   return (
     <Stack spacing={2}>
-      <Typography variant="h4">Which one is better?</Typography>
+      <Typography variant="h4">Which one is more attractive?</Typography>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
         {[photo_a, photo_b].map((photo, index) => {
           const other = index === 0 ? photo_b : photo_a;

@@ -1,19 +1,28 @@
+import DeleteIcon from "@mui/icons-material/Delete";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
+import CardActions from "@mui/material/CardActions";
 import CardContent from "@mui/material/CardContent";
 import CardMedia from "@mui/material/CardMedia";
 import Checkbox from "@mui/material/Checkbox";
 import CircularProgress from "@mui/material/CircularProgress";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Grid from "@mui/material/Grid";
+import IconButton from "@mui/material/IconButton";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../AuthContext";
-import { photoImageUrl, listPhotos, setPhotoVisibility } from "../api";
+import { deletePhoto, photoImageUrl, listPhotos, setPhotoVisibility } from "../api";
 import UploadForm from "../components/UploadForm";
 import ConfidenceBar from "../ConfidenceBar";
 import { type DisplayPhoto, withDisplayRank } from "../ranking";
@@ -25,6 +34,8 @@ export default function GalleryPage() {
   const [photos, setPhotos] = useState<DisplayPhoto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [onlyMine, setOnlyMine] = useState(false);
+  const [photoPendingDelete, setPhotoPendingDelete] = useState<DisplayPhoto | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const refresh = useCallback(() => {
     listPhotos()
@@ -49,6 +60,22 @@ export default function GalleryPage() {
         ? current.map((photo) => (photo.id === photoId ? { ...photo, is_public: updated.is_public } : photo))
         : current,
     );
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!photoPendingDelete) return;
+    setDeleting(true);
+    try {
+      await deletePhoto(photoPendingDelete.id);
+      setPhotos((current) =>
+        current ? current.filter((photo) => photo.id !== photoPendingDelete.id) : current,
+      );
+      setPhotoPendingDelete(null);
+    } catch {
+      setError("Failed to delete photo");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (error) return <Alert severity="error">{error}</Alert>;
@@ -100,7 +127,7 @@ export default function GalleryPage() {
                         margin={CONFIDENCE_INTERVAL_STD_DEVS * photo.rating_deviation}
                       />
                       <Typography variant="body2" color="text.secondary">
-                        {photo.games_played} comparison{photo.games_played === 1 ? "" : "s"}
+                        {photo.games_played} vote{photo.games_played === 1 ? "" : "s"}
                       </Typography>
                       {photo.total_photos > 1 && (
                         <Typography variant="body2" color="text.secondary">
@@ -122,6 +149,17 @@ export default function GalleryPage() {
                         />
                       )}
                     </CardContent>
+                    {photo.owner_id === user?.id && (
+                      <CardActions>
+                        <IconButton
+                          size="small"
+                          aria-label="Delete photo"
+                          onClick={() => setPhotoPendingDelete(photo)}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </CardActions>
+                    )}
                   </Card>
                 </Grid>
               ))}
@@ -129,6 +167,23 @@ export default function GalleryPage() {
           )}
         </>
       )}
+
+      <Dialog open={photoPendingDelete !== null} onClose={() => setPhotoPendingDelete(null)}>
+        <DialogTitle>Delete photo?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This will permanently delete this photo. This cannot be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPhotoPendingDelete(null)} disabled={deleting}>
+            Cancel
+          </Button>
+          <Button onClick={handleConfirmDelete} color="error" disabled={deleting}>
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
