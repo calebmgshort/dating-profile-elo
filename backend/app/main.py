@@ -311,15 +311,19 @@ def get_next_comparison(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    pair = pick_uncompared_pair(session)
+    pair = pick_uncompared_pair(session, voter_id=current_user.id)
     if pair is None:
-        photos = session.exec(select(Photo)).all()
-        if len(photos) < 2:
+        votable = [
+            photo
+            for photo in session.exec(select(Photo)).all()
+            if photo.owner_id != current_user.id
+        ]
+        if len(votable) < 2:
             raise HTTPException(
-                status_code=404, detail="Need at least 2 photos to compare"
+                status_code=404, detail="Need at least 2 photos from other people to compare"
             )
         raise HTTPException(
-            status_code=404, detail="All possible photo pairs have already been compared"
+            status_code=404, detail="You've already compared every available photo pair"
         )
     photo_a, photo_b = pair
     return ComparisonPair(photo_a=photo_a, photo_b=photo_b)
@@ -347,6 +351,9 @@ def create_comparison(
     if winner is None or loser is None:
         raise HTTPException(status_code=404, detail="Photo not found")
 
+    if current_user.id in (winner.owner_id, loser.owner_id):
+        raise HTTPException(status_code=403, detail="You can't vote on your own photo")
+
     if comparison_in.draw:
         new_winner_elo, new_winner_rd, new_loser_elo, new_loser_rd = update_ratings_draw(
             winner.elo, winner.rating_deviation, loser.elo, loser.rating_deviation
@@ -357,6 +364,7 @@ def create_comparison(
         )
 
     comparison = Comparison(
+        voter_id=current_user.id,
         winner_id=winner.id,
         loser_id=loser.id,
         winner_elo_before=winner.elo,

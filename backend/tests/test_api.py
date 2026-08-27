@@ -1,4 +1,5 @@
 import io
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,10 +43,25 @@ def client_fixture(tmp_path, monkeypatch):
     app.dependency_overrides.clear()
 
 
-def create_photo(client) -> dict:
+def _fresh_token(client) -> str:
+    response = client.post(
+        "/auth/signup",
+        json={"email": f"uploader-{uuid4().hex}@example.com", "password": "password123"},
+    )
+    assert response.status_code == 200
+    return response.json()["access_token"]
+
+
+def create_photo(client, *, token: str | None = None) -> dict:
+    # Photos are uploaded by a throwaway user by default, so the fixture's
+    # main user stays a pure voter - they're never blocked from comparing a
+    # pair by the "can't vote on your own photo" rule.
+    if token is None:
+        token = _fresh_token(client)
     response = client.post(
         "/photos",
         files={"file": ("photo.png", io.BytesIO(TINY_PNG), "image/png")},
+        headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 200
     return response.json()
@@ -236,4 +252,71 @@ def test_next_comparison_never_repeats_a_compared_pair(client):
 
     # all 3 possible pairs among 3 photos have now been compared
     response = client.get("/comparisons/next")
+    assert response.status_code == 404
+
+
+def test_cannot_vote_on_a_comparison_involving_your_own_photo(client):
+    my_token = _fresh_token(client)
+    mine = create_photo(client, token=my_token)
+    theirs = create_photo(client)
+
+    response = client.post(
+        "/comparisons",
+        json={"winner_id": mine["id"], "loser_id": theirs["id"]},
+        headers={"Authorization": f"Bearer {my_token}"},
+    )
+    assert response.status_code == 403
+
+    # ...and it doesn't matter which side of the pair the photo is on.
+    response = client.post(
+        "/comparisons",
+        json={"winner_id": theirs["id"], "loser_id": mine["id"]},
+        headers={"Authorization": f"Bearer {my_token}"},
+    )
+    assert response.status_code == 403
+
+
+def test_comparison_records_the_voter_who_cast_it(client):
+    voter = client.post(
+        "/auth/signup", json={"email": "voter@example.com", "password": "password123"}
+    ).json()
+    winner = create_photo(client)
+    loser = create_photo(client)
+
+    response = client.post(
+        "/comparisons",
+        json={"winner_id": winner["id"], "loser_id": loser["id"]},
+        headers={"Authorization": f"Bearer {voter['access_token']}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["voter_id"] == voter["user"]["id"]
+
+
+def test_next_comparison_never_offers_your_own_photo(client):
+    my_token = _fresh_token(client)
+    mine = create_photo(client, token=my_token)
+    theirs_a = create_photo(client)
+    theirs_b = create_photo(client)
+
+    seen_ids = set()
+    for _ in range(5):
+        response = client.get(
+            "/comparisons/next", headers={"Authorization": f"Bearer {my_token}"}
+        )
+        assert response.status_code == 200
+        pair = response.json()
+        seen_ids.update({pair["photo_a"]["id"], pair["photo_b"]["id"]})
+
+    assert mine["id"] not in seen_ids
+    assert seen_ids == {theirs_a["id"], theirs_b["id"]}
+
+
+def test_next_comparison_404s_when_only_your_own_photos_remain(client):
+    my_token = _fresh_token(client)
+    create_photo(client, token=my_token)
+    create_photo(client, token=my_token)
+
+    response = client.get(
+        "/comparisons/next", headers={"Authorization": f"Bearer {my_token}"}
+    )
     assert response.status_code == 404

@@ -5,8 +5,15 @@ from sqlmodel import Session, select
 from app.models import Comparison, Photo
 
 
-def pick_uncompared_pair(session: Session) -> tuple[Photo, Photo] | None:
-    photos = session.exec(select(Photo)).all()
+def pick_uncompared_pair(session: Session, voter_id: str) -> tuple[Photo, Photo] | None:
+    # Voting always requires a logged-in user, so there is always a voter to
+    # exclude here - a voter is never shown their own photos, since they can't
+    # vote on a pair that includes one.
+    photos = [
+        photo
+        for photo in session.exec(select(Photo)).all()
+        if photo.owner_id != voter_id
+    ]
     if len(photos) < 2:
         return None
 

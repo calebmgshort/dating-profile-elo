@@ -10,8 +10,9 @@ photos.
   **public** (shown on the shared gallery/leaderboard) or **private** (visible
   only to them).
 - **Compare**: logged-in users are shown two photos at a time (drawn from all
-  photos in the system, public or private) and pick the better one. Every
-  pair of photos is only compared once.
+  photos in the system, public or private) and pick the better one. You are
+  never shown a pair that includes one of your own photos — you can't vote on
+  yourself. Every pair of photos is only compared once.
 - **Rating**: each photo has a rating (starting at 1500, same scale as Elo)
   and a rating deviation (RD) — a measure of how uncertain that rating still
   is. Both update after every comparison using the
@@ -103,5 +104,5 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `PATCH /photos/{id}` | required, owner only | `{is_public}` — toggle visibility |
 | `GET /photos/{id}/image` | — | raw image bytes (unauthenticated, since `<img>` tags can't send tokens) |
 | `GET /comparisons/next` | required | next unseen pair to vote on |
-| `POST /comparisons` | required | `{winner_id, loser_id}` — records a vote and updates ratings |
+| `POST /comparisons` | required | `{winner_id, loser_id}` — records a vote (attributed to the logged-in voter) and updates ratings; 403 if either photo is your own |
 | `GET /photos/{id}/comparisons` | required | a photo's comparison history |

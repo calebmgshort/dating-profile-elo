@@ -123,13 +123,15 @@ def test_private_photo_still_counts_toward_rank_of_public_photos(client):
     public_photo_a = upload(client, token, is_public=True)
     public_photo_b = upload(client, token, is_public=True)
 
+    voter_token = signup(client, "voter7@example.com")
+
     # The private photo beats both public ones, so it has the highest elo of
     # the three, but it should never be returned to an anonymous viewer.
     for loser in (public_photo_a, public_photo_b):
         response = client.post(
             "/comparisons",
             json={"winner_id": private_photo["id"], "loser_id": loser["id"]},
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {voter_token}"},
         )
         assert response.status_code == 200
 
@@ -180,7 +182,7 @@ def test_deleting_photo_keeps_comparison_while_other_photo_still_exists(client):
     comparison = client.post(
         "/comparisons",
         json={"winner_id": winner["id"], "loser_id": loser["id"]},
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {signup(client, 'voter10@example.com')}"},
     ).json()
 
     response = client.delete(
@@ -203,7 +205,7 @@ def test_deleting_both_photos_in_a_comparison_removes_it(client):
     comparison = client.post(
         "/comparisons",
         json={"winner_id": winner["id"], "loser_id": loser["id"]},
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {signup(client, 'voter12@example.com')}"},
     ).json()
 
     client.delete(f"/photos/{winner['id']}", headers={"Authorization": f"Bearer {token}"})

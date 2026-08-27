@@ -35,6 +35,9 @@ class Photo(SQLModel, table=True):
 
 class Comparison(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
+    # Who cast this vote. Every vote is tied to a logged-in user; anonymous
+    # users can't vote.
+    voter_id: str = Field(foreign_key="user.id", index=True)
     winner_id: str = Field(foreign_key="photo.id")
     loser_id: str = Field(foreign_key="photo.id")
     winner_elo_before: float
