@@ -1,6 +1,5 @@
 import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
 import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
-import ScienceIcon from "@mui/icons-material/Science";
 import WavingHandIcon from "@mui/icons-material/WavingHand";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
@@ -18,13 +17,11 @@ import { AuthProvider, useAuth } from "./AuthContext";
 import ComparePage from "./pages/ComparePage";
 import GalleryPage from "./pages/GalleryPage";
 import LoginPage from "./pages/LoginPage";
-import TestPage from "./pages/TestPage";
 import WelcomePage from "./pages/WelcomePage";
 
 const PUBLIC_TABS = [
   { path: "/welcome", label: "Welcome", icon: <WavingHandIcon /> },
   { path: "/gallery", label: "Gallery", icon: <PhotoLibraryIcon /> },
-  { path: "/test", label: "Test", icon: <ScienceIcon /> },
 ];
 
 const AUTHENTICATED_TABS = [{ path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> }];
@@ -117,7 +114,6 @@ function AppShell() {
             <Route path="/" element={<DefaultRoute />} />
             <Route path="/welcome" element={<WelcomePage />} />
             <Route path="/gallery" element={<GalleryPage />} />
-            <Route path="/test" element={<TestPage />} />
             <Route
               path="/login"
               element={

@@ -1,34 +1,64 @@
 import Box from "@mui/material/Box";
 import Tooltip from "@mui/material/Tooltip";
 
-// Fixed scale shared by every bar, so band widths are directly comparable
-// across cards. Bounds comfortably contain a brand-new photo's full
-// uncertainty range (1500 +/- ~686 at the initial rating deviation of 350).
-const SCALE_MIN = 800;
-const SCALE_MAX = 2200;
+// Used only when the caller's scale is degenerate (every photo tied, or a
+// single photo with no rivals yet) and there's no real range to calibrate
+// against. Bounds comfortably contain a brand-new photo's full uncertainty
+// range (1500 +/- ~686 at the initial rating deviation of 350).
+const FALLBACK_SCALE_MIN = 800;
+const FALLBACK_SCALE_MAX = 2200;
 
-function toPercent(value: number): number {
-  const clamped = Math.min(SCALE_MAX, Math.max(SCALE_MIN, value));
-  return ((clamped - SCALE_MIN) / (SCALE_MAX - SCALE_MIN)) * 100;
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function toPercent(value: number, scaleMin: number, scaleMax: number): number {
+  const clamped = clamp(value, scaleMin, scaleMax);
+  return ((clamped - scaleMin) / (scaleMax - scaleMin)) * 100;
 }
 
 interface ConfidenceBarProps {
   elo: number;
   margin: number;
+  // The top- and bottom-ranked photo's elo in the current view, so every
+  // bar is calibrated to the actual spread of ratings on screen rather than
+  // a fixed scale.
+  scaleMin: number;
+  scaleMax: number;
   topPercentBest?: number;
   topPercentWorst?: number;
 }
 
-export default function ConfidenceBar({ elo, margin, topPercentBest, topPercentWorst }: ConfidenceBarProps) {
+export default function ConfidenceBar({
+  elo,
+  margin,
+  scaleMin,
+  scaleMax,
+  topPercentBest,
+  topPercentWorst,
+}: ConfidenceBarProps) {
+  const [effectiveMin, effectiveMax] =
+    scaleMax > scaleMin ? [scaleMin, scaleMax] : [FALLBACK_SCALE_MIN, FALLBACK_SCALE_MAX];
   const low = elo - margin;
   const high = elo + margin;
-  const lowPercent = toPercent(low);
-  const highPercent = toPercent(high);
-  const pointPercent = toPercent(elo);
+  const lowPercent = toPercent(low, effectiveMin, effectiveMax);
+  const highPercent = toPercent(high, effectiveMin, effectiveMax);
+  const pointPercent = toPercent(elo, effectiveMin, effectiveMax);
+
+  // Clamped to the same scale the bar is drawn against, so the tooltip's
+  // numbers never claim a range wider than the chart: the lowest-ranked
+  // photo's elo is the lowest number that can appear here, and the
+  // highest-ranked photo's elo is the highest.
+  const clampedLow = clamp(low, effectiveMin, effectiveMax);
+  const clampedHigh = clamp(high, effectiveMin, effectiveMax);
 
   const hasPercentiles = topPercentBest !== undefined && topPercentWorst !== undefined;
-  const lowLabel = hasPercentiles ? `${Math.round(low)} (top ${topPercentWorst}%)` : `${Math.round(low)}`;
-  const highLabel = hasPercentiles ? `${Math.round(high)} (top ${topPercentBest}%)` : `${Math.round(high)}`;
+  const lowLabel = hasPercentiles
+    ? `${Math.round(clampedLow)} (top ${topPercentWorst}%)`
+    : `${Math.round(clampedLow)}`;
+  const highLabel = hasPercentiles
+    ? `${Math.round(clampedHigh)} (top ${topPercentBest}%)`
+    : `${Math.round(clampedHigh)}`;
 
   return (
     <Tooltip title={`${lowLabel} – ${highLabel}`}>

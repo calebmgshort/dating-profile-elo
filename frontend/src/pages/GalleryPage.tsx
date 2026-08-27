@@ -1,11 +1,6 @@
-import DeleteIcon from "@mui/icons-material/Delete";
-import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
-import CardMedia from "@mui/material/CardMedia";
 import Checkbox from "@mui/material/Checkbox";
 import CircularProgress from "@mui/material/CircularProgress";
 import Dialog from "@mui/material/Dialog";
@@ -16,16 +11,14 @@ import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Grid from "@mui/material/Grid";
-import IconButton from "@mui/material/IconButton";
 import Switch from "@mui/material/Switch";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../AuthContext";
 import { deletePhoto, photoImageUrl, listPhotos, setPhotoVisibility } from "../api";
+import PhotoCard from "../components/PhotoCard";
 import UploadForm from "../components/UploadForm";
-import ConfidenceBar from "../ConfidenceBar";
 import { type DisplayPhoto, withDisplayRank } from "../ranking";
 
 const CONFIDENCE_INTERVAL_STD_DEVS = 1.96; // standard deviations covering ~95% of a normal distribution
@@ -53,6 +46,13 @@ export default function GalleryPage() {
     const filtered = onlyMine ? photos.filter((photo) => photo.owner_id === user?.id) : photos;
     return [...filtered].sort((a, b) => a.rank - b.rank);
   }, [photos, onlyMine, user]);
+
+  // The backend computes these across every photo in the system (including
+  // ones this viewer can't see), so the scale reflects the true global
+  // top/bottom rating rather than just what's visible or what the "Only
+  // show my photos" filter currently renders.
+  const scaleMin = photos?.length ? photos[0].global_min_elo : 800;
+  const scaleMax = photos?.length ? photos[0].global_max_elo : 2200;
 
   const handleToggleVisibility = async (photoId: string, nextIsPublic: boolean) => {
     const updated = await setPhotoVisibility(photoId, nextIsPublic);
@@ -114,41 +114,24 @@ export default function GalleryPage() {
             <Grid container spacing={2}>
               {visiblePhotos.map((photo) => (
                 <Grid key={photo.id} item xs={12} sm={6} md={4} lg={3}>
-                  <Card sx={{ position: "relative" }}>
-                    <CardMedia
-                      component="img"
-                      image={photoImageUrl(photo.id)}
-                      alt="Uploaded photo"
-                      sx={{ height: 240, objectFit: "contain", backgroundColor: "black" }}
-                    />
-                    <CardContent>
-                      <Typography variant="h6">{Math.round(photo.elo)}</Typography>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                        <Box sx={{ flexGrow: 1 }}>
-                          <ConfidenceBar
-                            elo={photo.elo}
-                            margin={CONFIDENCE_INTERVAL_STD_DEVS * photo.rating_deviation}
-                            topPercentBest={photo.total_photos > 1 ? photo.topPercentBest : undefined}
-                            topPercentWorst={photo.total_photos > 1 ? photo.topPercentWorst : undefined}
-                          />
-                        </Box>
-                        <Tooltip title="The shaded band and percentile show a ~95% confidence range for this photo's rating — it narrows as the photo receives more votes.">
-                          <IconButton size="small" aria-label="What does the confidence range mean?">
-                            <HelpOutlineIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Box>
-                      <Typography variant="body2" color="text.secondary">
-                        {photo.games_played} vote{photo.games_played === 1 ? "" : "s"}
-                      </Typography>
-                      {photo.total_photos > 1 && (
-                        <Typography variant="body2" color="text.secondary">
-                          {photo.masked
-                            ? "Bottom 50%"
-                            : `Rank #${photo.rank} of ${photo.total_photos} · Top ${photo.topPercent}%`}
-                        </Typography>
-                      )}
-                      {photo.owner_id === user?.id && (
+                  <PhotoCard
+                    imageUrl={photoImageUrl(photo.id)}
+                    elo={photo.elo}
+                    margin={CONFIDENCE_INTERVAL_STD_DEVS * photo.rating_deviation}
+                    scaleMin={scaleMin}
+                    scaleMax={scaleMax}
+                    topPercentBest={photo.total_photos > 1 ? photo.topPercentBest : undefined}
+                    topPercentWorst={photo.total_photos > 1 ? photo.topPercentWorst : undefined}
+                    gamesPlayed={photo.games_played}
+                    rankLabel={
+                      photo.total_photos > 1
+                        ? photo.masked
+                          ? "Bottom 50%"
+                          : `Rank #${photo.rank} of ${photo.total_photos} · Top ${photo.topPercent}%`
+                        : undefined
+                    }
+                    extraControl={
+                      photo.owner_id === user?.id ? (
                         <FormControlLabel
                           control={
                             <Switch
@@ -159,19 +142,10 @@ export default function GalleryPage() {
                           }
                           label={photo.is_public ? "Public" : "Private"}
                         />
-                      )}
-                    </CardContent>
-                    {photo.owner_id === user?.id && (
-                      <IconButton
-                        size="small"
-                        aria-label="Delete photo"
-                        onClick={() => setPhotoPendingDelete(photo)}
-                        sx={{ position: "absolute", bottom: 4, right: 4 }}
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    )}
-                  </Card>
+                      ) : undefined
+                    }
+                    onDelete={photo.owner_id === user?.id ? () => setPhotoPendingDelete(photo) : undefined}
+                  />
                 </Grid>
               ))}
             </Grid>

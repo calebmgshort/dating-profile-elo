@@ -46,6 +46,8 @@ export interface RankedPhoto extends Photo {
   total_photos: number;
   rank_best: number;
   rank_worst: number;
+  global_min_elo: number;
+  global_max_elo: number;
 }
 
 export interface Comparison {

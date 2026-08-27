@@ -14,7 +14,7 @@ from app.auth import (
     verify_password,
 )
 from app.db import get_session, init_db
-from app.elo import confidence_margin, update_ratings, update_ratings_draw
+from app.elo import STARTING_ELO, confidence_margin, update_ratings, update_ratings_draw
 from app.models import Comparison, Photo, User
 from app.pairing import pick_uncompared_pair
 from app.storage import (
@@ -139,6 +139,12 @@ class PhotoWithRank(SQLModel):
     total_photos: int
     rank_best: int
     rank_worst: int
+    # The system-wide min/max elo, over every photo (public or private, any
+    # owner) - not just the ones returned in this response. Lets clients
+    # calibrate a rating scale correctly even when the top- or bottom-rated
+    # photo isn't one they're allowed to see.
+    global_min_elo: float
+    global_max_elo: float
 
 
 def _rank_by_elo(photos: list[Photo]) -> dict[str, int]:
@@ -173,6 +179,8 @@ def list_photos(
     ranks = _rank_by_elo(all_photos)
     all_elos = [photo.elo for photo in all_photos]
     total_photos = len(all_photos)
+    global_min_elo = min(all_elos) if all_elos else STARTING_ELO
+    global_max_elo = max(all_elos) if all_elos else STARTING_ELO
 
     statement = select(Photo)
     if current_user is None:
@@ -193,6 +201,8 @@ def list_photos(
                 total_photos=total_photos,
                 rank_best=_rank_for_elo_value(all_elos, photo.elo + margin),
                 rank_worst=_rank_for_elo_value(all_elos, photo.elo - margin),
+                global_min_elo=global_min_elo,
+                global_max_elo=global_max_elo,
             )
         )
     return result
