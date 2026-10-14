@@ -4,6 +4,7 @@
     python -m sim.run --scenario heavy_voter --seeds 50
     python -m sim.run --scenario crowd,heavy_voter --tau 0,75,150,300
     python -m sim.run --pairing per_voter
+    python -m sim.run --system current_glicko,voter_aware --system-tau 100
 """
 import argparse
 import math
@@ -13,7 +14,7 @@ from dataclasses import dataclass, fields
 from sim.metrics import Metrics, measure
 from sim.pairing import POLICIES
 from sim.scenarios import SCENARIOS, Scenario
-from sim.systems import SYSTEMS
+from sim.systems import SYSTEMS, make_system
 from sim.world import build_world
 
 
@@ -24,7 +25,9 @@ class CheckpointResult:
     metrics: Metrics
 
 
-def run_once(scenario: Scenario, system_name: str, pairing_name: str, seed: int) -> list[CheckpointResult]:
+def run_once(
+    scenario: Scenario, system_name: str, pairing_name: str, seed: int, system_tau: float | None = None
+) -> list[CheckpointResult]:
     rng = random.Random(seed)
     world = build_world(
         rng,
@@ -34,7 +37,7 @@ def run_once(scenario: Scenario, system_name: str, pairing_name: str, seed: int)
         taste_spread=scenario.taste_spread,
         activity_weights=list(scenario.activity),
     )
-    system = SYSTEMS[system_name](world.photo_ids)
+    system = make_system(system_name, world.photo_ids, system_tau)
     pairing = POLICIES[pairing_name](world.photo_ids)
 
     results = []
@@ -75,11 +78,11 @@ def _summarize(values: list[float]) -> Summary:
 
 
 def run_scenario(
-    scenario: Scenario, system_name: str, pairing_name: str, seeds: int
+    scenario: Scenario, system_name: str, pairing_name: str, seeds: int, system_tau: float | None = None
 ) -> list[tuple[int, float, dict[str, Summary]]]:
     """For each checkpoint: (target votes, mean votes actually cast,
     {metric name: Summary across seeds})."""
-    runs = [run_once(scenario, system_name, pairing_name, seed) for seed in range(seeds)]
+    runs = [run_once(scenario, system_name, pairing_name, seed, system_tau) for seed in range(seeds)]
     rows = []
     for index, target in enumerate(scenario.checkpoints):
         at_checkpoint = [run[index] for run in runs]
@@ -102,16 +105,19 @@ _COLUMNS = [
 ]
 
 
-def _print_table(scenario: Scenario, system_name: str, pairing_name: str, seeds: int) -> None:
+def _print_table(
+    scenario: Scenario, system_name: str, pairing_name: str, seeds: int, system_tau: float | None
+) -> None:
     print(f"\n== {scenario.name}: {scenario.description}")
     print(
-        f"   system={system_name} pairing={pairing_name} seeds={seeds} "
+        f"   system={system_name}{'' if system_tau is None else f'(tau={system_tau:g})'} "
+        f"pairing={pairing_name} seeds={seeds} "
         f"photos={scenario.n_photos} voters={scenario.n_voters} tau={scenario.taste_spread:g}"
     )
     header = f"{'votes':>6} {'cast':>6} " + " ".join(f"{label:>13}" for _, label, _ in _COLUMNS)
     print(header)
     print("-" * len(header))
-    for target, votes_cast, summaries in run_scenario(scenario, system_name, pairing_name, seeds):
+    for target, votes_cast, summaries in run_scenario(scenario, system_name, pairing_name, seeds, system_tau):
         cells = " ".join(f"{summaries[key].format(decimals):>13}" for key, _, decimals in _COLUMNS)
         print(f"{target:>6} {votes_cast:>6.0f} {cells}")
 
@@ -119,7 +125,11 @@ def _print_table(scenario: Scenario, system_name: str, pairing_name: str, seeds:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scenario", default="all", help=f"comma-separated, or 'all': {', '.join(SCENARIOS)}")
-    parser.add_argument("--system", default="current_glicko", choices=sorted(SYSTEMS))
+    parser.add_argument("--system", default="current_glicko", help=f"comma-separated: {', '.join(SYSTEMS)}")
+    parser.add_argument(
+        "--system-tau", type=float, default=None,
+        help="the taste spread voter-aware systems assume (default 150), separate from the world's real one",
+    )
     parser.add_argument("--pairing", default="global", choices=sorted(POLICIES))
     parser.add_argument("--seeds", type=int, default=50)
     parser.add_argument("--tau", default=None, help="comma-separated taste spreads to override each scenario's")
@@ -132,7 +142,8 @@ def main() -> None:
 
     print("Good values: 95% cover ~0.95, z rms ~1.00, rank cover ~0.95, spearman near 1, abs err low.")
     for scenario in scenarios:
-        _print_table(scenario, args.system, args.pairing, args.seeds)
+        for system_name in args.system.split(","):
+            _print_table(scenario, system_name, args.pairing, args.seeds, args.system_tau)
 
 
 if __name__ == "__main__":
