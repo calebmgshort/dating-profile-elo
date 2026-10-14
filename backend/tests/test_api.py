@@ -320,3 +320,40 @@ def test_next_comparison_404s_when_only_your_own_photos_remain(client):
         "/comparisons/next", headers={"Authorization": f"Bearer {my_token}"}
     )
     assert response.status_code == 404
+
+
+def test_another_voter_is_still_offered_a_pair_someone_else_compared(client):
+    p1 = create_photo(client)
+    p2 = create_photo(client)
+    client.post("/comparisons", json={"winner_id": p1["id"], "loser_id": p2["id"]})
+    assert client.get("/comparisons/next").status_code == 404
+
+    other_voter = _fresh_token(client)
+    response = client.get(
+        "/comparisons/next", headers={"Authorization": f"Bearer {other_voter}"}
+    )
+    assert response.status_code == 200
+    pair = response.json()
+    assert {pair["photo_a"]["id"], pair["photo_b"]["id"]} == {p1["id"], p2["id"]}
+
+
+def test_votes_from_many_voters_shrink_rd_more_than_one_voter_repeating(client):
+    # Ten wins from one voter tell us mostly about that voter's taste; ten
+    # wins from ten different voters tell us about the crowd's.
+    one_voter_photo = create_photo(client)
+    many_voters_photo = create_photo(client)
+    for _ in range(10):
+        client.post(
+            "/comparisons",
+            json={"winner_id": one_voter_photo["id"], "loser_id": create_photo(client)["id"]},
+        )
+        client.post(
+            "/comparisons",
+            json={"winner_id": many_voters_photo["id"], "loser_id": create_photo(client)["id"]},
+            headers={"Authorization": f"Bearer {_fresh_token(client)}"},
+        )
+
+    one_voter_after = client.get(f"/photos/{one_voter_photo['id']}").json()
+    many_voters_after = client.get(f"/photos/{many_voters_photo['id']}").json()
+    assert many_voters_after["rating_deviation"] < one_voter_after["rating_deviation"]
+    assert many_voters_after["elo"] > one_voter_after["elo"]

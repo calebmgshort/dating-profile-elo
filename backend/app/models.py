@@ -50,3 +50,13 @@ class Comparison(SQLModel, table=True):
     loser_rd_after: float
     draw: bool = Field(default=False)
     created_at: datetime = Field(default_factory=_utcnow)
+
+
+class VoterPhotoInformation(SQLModel, table=True):
+    """How much one voter's votes have told us about one photo: the running
+    sum of 1/d^2 over their votes on it (voter_information in app.elo's
+    update_ratings_voter_aware). It caps how far one voter can move a photo."""
+
+    photo_id: str = Field(foreign_key="photo.id", primary_key=True)
+    voter_id: str = Field(foreign_key="user.id", primary_key=True)
+    information: float = 0.0

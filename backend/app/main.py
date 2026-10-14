@@ -14,8 +14,8 @@ from app.auth import (
     verify_password,
 )
 from app.db import get_session, init_db
-from app.elo import STARTING_ELO, confidence_margin, update_ratings, update_ratings_draw
-from app.models import Comparison, Photo, User
+from app.elo import STARTING_ELO, VoterAwareSide, confidence_margin, update_ratings_voter_aware
+from app.models import Comparison, Photo, User, VoterPhotoInformation
 from app.pairing import pick_uncompared_pair
 from app.storage import (
     ALLOWED_CONTENT_TYPES,
@@ -271,6 +271,11 @@ def delete_photo(
         if session.get(Photo, other_id) is None:
             session.delete(comparison)
 
+    for row in session.exec(
+        select(VoterPhotoInformation).where(VoterPhotoInformation.photo_id == photo_id)
+    ).all():
+        session.delete(row)
+
     delete_photo_file(photo.filename)
     session.delete(photo)
     session.commit()
@@ -337,6 +342,11 @@ class ComparisonCreate(SQLModel):
     draw: bool = False
 
 
+def _voter_information(session: Session, photo_id: str, voter_id: str) -> VoterPhotoInformation:
+    row = session.get(VoterPhotoInformation, (photo_id, voter_id))
+    return row if row is not None else VoterPhotoInformation(photo_id=photo_id, voter_id=voter_id)
+
+
 @app.post("/comparisons", response_model=Comparison)
 def create_comparison(
     comparison_in: ComparisonCreate,
@@ -354,14 +364,13 @@ def create_comparison(
     if current_user.id in (winner.owner_id, loser.owner_id):
         raise HTTPException(status_code=403, detail="You can't vote on your own photo")
 
-    if comparison_in.draw:
-        new_winner_elo, new_winner_rd, new_loser_elo, new_loser_rd = update_ratings_draw(
-            winner.elo, winner.rating_deviation, loser.elo, loser.rating_deviation
-        )
-    else:
-        new_winner_elo, new_winner_rd, new_loser_elo, new_loser_rd = update_ratings(
-            winner.elo, winner.rating_deviation, loser.elo, loser.rating_deviation
-        )
+    winner_information = _voter_information(session, winner.id, current_user.id)
+    loser_information = _voter_information(session, loser.id, current_user.id)
+    new_winner, new_loser = update_ratings_voter_aware(
+        VoterAwareSide(winner.elo, winner.rating_deviation, winner_information.information),
+        VoterAwareSide(loser.elo, loser.rating_deviation, loser_information.information),
+        score_a=0.5 if comparison_in.draw else 1.0,
+    )
 
     comparison = Comparison(
         voter_id=current_user.id,
@@ -369,22 +378,26 @@ def create_comparison(
         loser_id=loser.id,
         winner_elo_before=winner.elo,
         loser_elo_before=loser.elo,
-        winner_elo_after=new_winner_elo,
-        loser_elo_after=new_loser_elo,
+        winner_elo_after=new_winner.rating,
+        loser_elo_after=new_loser.rating,
         winner_rd_before=winner.rating_deviation,
         loser_rd_before=loser.rating_deviation,
-        winner_rd_after=new_winner_rd,
-        loser_rd_after=new_loser_rd,
+        winner_rd_after=new_winner.rating_deviation,
+        loser_rd_after=new_loser.rating_deviation,
         draw=comparison_in.draw,
     )
 
-    winner.elo = new_winner_elo
-    winner.rating_deviation = new_winner_rd
+    winner.elo = new_winner.rating
+    winner.rating_deviation = new_winner.rating_deviation
     winner.games_played += 1
-    loser.elo = new_loser_elo
-    loser.rating_deviation = new_loser_rd
+    winner_information.information = new_winner.voter_information
+    loser.elo = new_loser.rating
+    loser.rating_deviation = new_loser.rating_deviation
     loser.games_played += 1
+    loser_information.information = new_loser.voter_information
 
+    session.add(winner_information)
+    session.add(loser_information)
     session.add(winner)
     session.add(loser)
     session.add(comparison)

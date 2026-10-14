@@ -12,13 +12,17 @@ photos.
 - **Compare**: logged-in users are shown two photos at a time (drawn from all
   photos in the system, public or private) and pick the better one. You are
   never shown a pair that includes one of your own photos — you can't vote on
-  yourself. Every pair of photos is only compared once.
+  yourself. You're never shown the same pair twice, but other voters can
+  still be shown a pair you've compared.
 - **Rating**: each photo has a rating (starting at 1500, same scale as Elo)
   and a rating deviation (RD) — a measure of how uncertain that rating still
   is. Both update after every comparison using the
   [Glicko-1](http://www.glicko.net/glicko/glicko.pdf) system: a photo with
   few comparisons (high RD) moves a lot on a single result; an established
-  photo with many comparisons (low RD) barely moves. See
+  photo with many comparisons (low RD) barely moves. On top of Glicko, each
+  voter's combined influence on a photo is capped, because people's tastes
+  differ: repeat votes from the same person count less and less, so a photo
+  only becomes certain once *many different people* have judged it. See
   [backend/app/elo.py](backend/app/elo.py) for the full implementation, with
   each function's docstring cross-referenced to the paper's equations.
 - **Gallery**: a leaderboard of every *public* photo, ranked by rating, with
@@ -82,6 +86,14 @@ cd backend
 .venv/bin/python -m sim.run --scenario heavy_voter --seeds 50
 ```
 
+After changing `VOTER_TASTE_SPREAD` in `backend/app/elo.py` (or the rating
+math generally), recompute every photo's rating from the stored votes:
+
+```bash
+cd backend
+.venv/bin/python -m app.replay
+```
+
 ### Frontend
 
 ```bash
@@ -113,6 +125,6 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `GET /photos/{id}` | optional | 404s for a private photo you don't own |
 | `PATCH /photos/{id}` | required, owner only | `{is_public}` — toggle visibility |
 | `GET /photos/{id}/image` | — | raw image bytes (unauthenticated, since `<img>` tags can't send tokens) |
-| `GET /comparisons/next` | required | next unseen pair to vote on |
+| `GET /comparisons/next` | required | next pair this voter hasn't compared yet |
 | `POST /comparisons` | required | `{winner_id, loser_id}` — records a vote (attributed to the logged-in voter) and updates ratings; 403 if either photo is your own |
 | `GET /photos/{id}/comparisons` | required | a photo's comparison history |

@@ -1,5 +1,7 @@
-// Mirrors backend/app/elo.py (Glicko-1). Keep the two in sync — this copy
-// exists only so the welcome-page demo can rank photos without a server.
+// Mirrors the plain Glicko-1 part of backend/app/elo.py. Keep the two in
+// sync — this copy exists only so the welcome-page demo can rank photos
+// without a server. The demo has a single voter, so it doesn't need the
+// backend's voter-aware update (update_ratings_voter_aware).
 
 export const STARTING_ELO = 1500.0;
 export const INITIAL_RATING_DEVIATION = 350.0;
