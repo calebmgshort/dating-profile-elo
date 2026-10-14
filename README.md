@@ -72,6 +72,16 @@ cd backend
 .venv/bin/pytest
 ```
 
+`backend/sim/` is an offline simulator that checks the rating system's
+confidence ranges against a fake world with known true scores, where each
+voter has their own fixed taste. It prints a calibration table per scenario
+(see `python -m sim.run --help` for options):
+
+```bash
+cd backend
+.venv/bin/python -m sim.run --scenario heavy_voter --seeds 50
+```
+
 ### Frontend
 
 ```bash
