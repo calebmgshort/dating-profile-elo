@@ -1,3 +1,4 @@
+import CalculateIcon from "@mui/icons-material/Calculate";
 import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
 import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
 import WavingHandIcon from "@mui/icons-material/WavingHand";
@@ -16,12 +17,14 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import { AuthProvider, useAuth } from "./AuthContext";
 import ComparePage from "./pages/ComparePage";
 import GalleryPage from "./pages/GalleryPage";
+import HowItWorksPage from "./pages/HowItWorksPage";
 import LoginPage from "./pages/LoginPage";
 import WelcomePage from "./pages/WelcomePage";
 
 const PUBLIC_TABS = [
   { path: "/welcome", label: "Welcome", icon: <WavingHandIcon /> },
   { path: "/gallery", label: "Gallery", icon: <PhotoLibraryIcon /> },
+  { path: "/how-it-works", label: "How it works", icon: <CalculateIcon /> },
 ];
 
 const AUTHENTICATED_TABS = [{ path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> }];
@@ -114,6 +117,7 @@ function AppShell() {
             <Route path="/" element={<DefaultRoute />} />
             <Route path="/welcome" element={<WelcomePage />} />
             <Route path="/gallery" element={<GalleryPage />} />
+            <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route
               path="/login"
               element={

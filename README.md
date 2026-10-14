@@ -41,6 +41,7 @@ photos.
 | `/`         | anyone         | Redirects to `/gallery` if logged in, `/welcome` if not   |
 | `/welcome`  | anyone         | Marketing/landing page with "Log in" / "Try it out"       |
 | `/gallery`  | anyone         | The leaderboard; upload form and privacy controls appear only when logged in |
+| `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
 | `/test`     | anyone         | Placeholder page for future use                           |
 | `/login`    | anyone         | Combined log in / sign up form                            |
@@ -84,6 +85,15 @@ voter has their own fixed taste. It prints a calibration table per scenario
 ```bash
 cd backend
 .venv/bin/python -m sim.run --scenario heavy_voter --seeds 50
+```
+
+The How it works page shows the simulator's results from
+`frontend/src/simulationResults.json`. Regenerate it after changing the
+rating math or the scenarios:
+
+```bash
+cd backend
+.venv/bin/python -m sim.export
 ```
 
 After changing `VOTER_TASTE_SPREAD` in `backend/app/elo.py` (or the rating

@@ -79,6 +79,12 @@ export default function WelcomePage() {
             </Grid>
           ))}
         </Grid>
+        <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 4 }}>
+          Curious how ratings are calculated, and how we know they're accurate?{" "}
+          <Link component="button" variant="body2" onClick={() => navigate("/how-it-works")}>
+            See how it works
+          </Link>
+        </Typography>
       </Container>
 
       <Divider />
