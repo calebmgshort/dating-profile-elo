@@ -1,34 +1,14 @@
 import io
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlmodel import Session, SQLModel, create_engine
-from sqlmodel.pool import StaticPool
 
-from app.db import get_session
-from app.main import app
-from tests.test_api import TINY_PNG
+from tests.helpers import TINY_PNG
 
 
 @pytest.fixture(name="client")
-def client_fixture(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    SQLModel.metadata.create_all(engine)
-
-    def get_session_override():
-        with Session(engine) as session:
-            yield session
-
-    app.dependency_overrides[get_session] = get_session_override
-    with TestClient(app) as client:
-        yield client
-    app.dependency_overrides.clear()
+def client_fixture(anon_client):
+    # These tests manage their own login state.
+    return anon_client
 
 
 def test_signup_creates_account_and_returns_token(client):
@@ -125,17 +105,23 @@ def test_upload_without_token_is_unauthorized(client):
     assert response.status_code == 401
 
 
-def test_uploaded_photo_is_owned_by_uploader(client):
-    signup = client.post(
+def test_uploaded_photo_lands_in_the_uploaders_library_only(client):
+    owner = client.post(
         "/auth/signup", json={"email": "owner@example.com", "password": "password123"}
-    )
-    token = signup.json()["access_token"]
-    user_id = signup.json()["user"]["id"]
+    ).json()["access_token"]
+    other = client.post(
+        "/auth/signup", json={"email": "other@example.com", "password": "password123"}
+    ).json()["access_token"]
 
     response = client.post(
         "/photos",
         files={"file": ("photo.png", io.BytesIO(TINY_PNG), "image/png")},
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {owner}"},
     )
-    assert response.status_code == 200
-    assert response.json()["owner_id"] == user_id
+    assert response.status_code == 201
+    photo_id = response.json()["id"]
+
+    owner_library = client.get("/photos", headers={"Authorization": f"Bearer {owner}"}).json()
+    other_library = client.get("/photos", headers={"Authorization": f"Bearer {other}"}).json()
+    assert [p["id"] for p in owner_library] == [photo_id]
+    assert other_library == []

@@ -2,22 +2,26 @@ import random
 
 from sqlmodel import Session, select
 
-from app.models import Comparison, Photo
+from app.models import SUBMITTED, Comparison, Profile
 
 
-def pick_uncompared_pair(session: Session, voter_id: str) -> tuple[Photo, Photo] | None:
-    # Voting always requires a logged-in user, so there is always a voter to
-    # exclude here - a voter is never shown their own photos, since they can't
-    # vote on a pair that includes one.
-    photos = [
-        photo
-        for photo in session.exec(select(Photo)).all()
-        if photo.owner_id != voter_id
+def votable_profiles(session: Session, voter_id: str) -> list[Profile]:
+    """Submitted profiles that aren't the voter's own. Variants of the same
+    man are deliberately allowed to meet: that pair answers "which version of
+    him works better" directly."""
+    return [
+        profile
+        for profile in session.exec(select(Profile).where(Profile.status == SUBMITTED)).all()
+        if profile.owner_id != voter_id
     ]
-    if len(photos) < 2:
+
+
+def pick_uncompared_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None:
+    profiles = votable_profiles(session, voter_id)
+    if len(profiles) < 2:
         return None
 
-    by_id = {photo.id: photo for photo in photos}
+    by_id = {profile.id: profile for profile in profiles}
     candidates = list(by_id.keys())
     random.shuffle(candidates)
 

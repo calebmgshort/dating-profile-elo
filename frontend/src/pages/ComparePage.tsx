@@ -1,15 +1,13 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import CardActionArea from "@mui/material/CardActionArea";
-import CardMedia from "@mui/material/CardMedia";
 import CircularProgress from "@mui/material/CircularProgress";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useCallback, useEffect, useState } from "react";
 
-import { ApiError, type ComparisonPair, photoImageUrl, getNextComparison, submitComparison } from "../api";
+import { ApiError, type ComparisonPair, getNextComparison, submitComparison } from "../api";
+import ProfileCard from "../components/ProfileCard";
 
 type LoadState =
   | { status: "loading" }
@@ -29,7 +27,7 @@ export default function ComparePage() {
         if (error instanceof ApiError && error.status === 404) {
           setState({ status: "unavailable", message: error.message });
         } else {
-          setState({ status: "error", message: "Failed to load photos to vote on" });
+          setState({ status: "error", message: "Failed to load profiles to vote on" });
         }
       });
   }, []);
@@ -66,36 +64,47 @@ export default function ComparePage() {
     return <Alert severity="error">{state.message}</Alert>;
   }
 
-  const { photo_a, photo_b } = state.pair;
+  const { profile_a, profile_b } = state.pair;
 
   return (
-    <Stack spacing={2}>
-      <Typography variant="h4">Which one is more attractive?</Typography>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-        {[photo_a, photo_b].map((photo, index) => {
-          const other = index === 0 ? photo_b : photo_a;
+    <Stack spacing={3}>
+      <Box textAlign="center">
+        <Typography variant="h4">Which profile would you swipe right on?</Typography>
+        <Typography variant="body2" color="text.secondary">
+          Tap the left or right side of a photo to move through the album.
+        </Typography>
+      </Box>
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={4}
+        justifyContent="center"
+        alignItems={{ xs: "center", md: "flex-start" }}
+      >
+        {[profile_a, profile_b].map((profile, index) => {
+          const other = index === 0 ? profile_b : profile_a;
           return (
-            <Card key={photo.id} sx={{ flex: 1, opacity: submitting ? 0.6 : 1 }}>
-              <CardActionArea
+            <Stack
+              key={profile.id}
+              spacing={2}
+              alignItems="center"
+              sx={{ width: "100%", maxWidth: 380, opacity: submitting ? 0.6 : 1 }}
+            >
+              <ProfileCard profile={profile} />
+              <Button
+                variant="contained"
+                size="large"
+                fullWidth
                 disabled={submitting}
-                onClick={() => handlePick(photo.id, other.id)}
+                onClick={() => handlePick(profile.id, other.id)}
               >
-                <CardMedia
-                  component="img"
-                  image={photoImageUrl(photo.id)}
-                  alt="Candidate photo"
-                  sx={{ maxHeight: 480, objectFit: "contain", backgroundColor: "black" }}
-                />
-              </CardActionArea>
-            </Card>
+                Pick this profile
+              </Button>
+            </Stack>
           );
         })}
       </Stack>
       <Box display="flex" justifyContent="center">
-        <Button
-          disabled={submitting}
-          onClick={() => handlePick(photo_a.id, photo_b.id, true)}
-        >
+        <Button disabled={submitting} onClick={() => handlePick(profile_a.id, profile_b.id, true)}>
           Tie / can't decide
         </Button>
       </Box>

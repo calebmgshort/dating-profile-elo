@@ -1,0 +1,213 @@
+import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Card from "@mui/material/Card";
+import CardActionArea from "@mui/material/CardActionArea";
+import CardActions from "@mui/material/CardActions";
+import CardContent from "@mui/material/CardContent";
+import Chip from "@mui/material/Chip";
+import CircularProgress from "@mui/material/CircularProgress";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
+import { ApiError, STATUS_LABELS, type Profile, createProfile, duplicateProfile, listMyProfiles } from "../api";
+import AuthImage from "../components/AuthImage";
+import { rankLabel } from "../ranking";
+
+function ProfileRow({
+  profile,
+  duplicating,
+  onDuplicate,
+}: {
+  profile: Profile;
+  duplicating: boolean;
+  onDuplicate: () => void;
+}) {
+  const navigate = useNavigate();
+  const cover = profile.photos[0];
+  const rank = rankLabel(profile);
+
+  return (
+    <Card variant="outlined">
+      <CardActionArea onClick={() => navigate(`/profiles/${profile.id}`)}>
+        <Stack direction="row">
+          <Box sx={{ width: 96, height: 128, flexShrink: 0, bgcolor: "grey.100" }}>
+            {cover && <AuthImage photoId={cover.photo_id} sx={{ width: "100%", height: "100%" }} />}
+          </Box>
+          <CardContent sx={{ flex: 1 }}>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+              <Typography variant="h6">{profile.label}</Typography>
+              <Chip
+                size="small"
+                color={profile.status === "submitted" ? "primary" : "default"}
+                variant={profile.status === "draft" ? "outlined" : "filled"}
+                label={STATUS_LABELS[profile.status]}
+              />
+            </Stack>
+            <Typography variant="body2" color="text.secondary">
+              {profile.display_name || "No name"}
+              {profile.age ? `, ${profile.age}` : ""} · {profile.photos.length} photo
+              {profile.photos.length === 1 ? "" : "s"}
+            </Typography>
+            {profile.status === "draft" ? (
+              <Typography variant="caption" color="text.secondary">
+                Updated {new Date(profile.updated_at).toLocaleDateString()}
+              </Typography>
+            ) : (
+              <Typography variant="caption" color="text.secondary">
+                Rating {Math.round(profile.elo)} · {profile.games_played} vote
+                {profile.games_played === 1 ? "" : "s"}
+                {rank ? ` · ${rank}` : ""}
+              </Typography>
+            )}
+          </CardContent>
+        </Stack>
+      </CardActionArea>
+      <CardActions sx={{ justifyContent: "flex-end" }}>
+        <Button size="small" startIcon={<ContentCopyIcon />} disabled={duplicating} onClick={onDuplicate}>
+          {duplicating ? "Duplicating…" : "Duplicate"}
+        </Button>
+      </CardActions>
+    </Card>
+  );
+}
+
+export default function ProfilesPage() {
+  const navigate = useNavigate();
+  const [profiles, setProfiles] = useState<Profile[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [label, setLabel] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    listMyProfiles()
+      .then(setProfiles)
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load profiles"));
+  }, []);
+
+  const create = async () => {
+    setCreating(true);
+    setError(null);
+    try {
+      const profile = await createProfile(label.trim());
+      navigate(`/profiles/${profile.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not create profile");
+      setCreating(false);
+    }
+  };
+
+  const duplicate = async (id: string) => {
+    setDuplicatingId(id);
+    setError(null);
+    try {
+      const copy = await duplicateProfile(id);
+      navigate(`/profiles/${copy.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not duplicate profile");
+      setDuplicatingId(null);
+    }
+  };
+
+  if (!profiles && !error) {
+    return (
+      <Box sx={{ display: "flex", justifyContent: "center", mt: 8 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  const drafts = profiles?.filter((p) => p.status === "draft") ?? [];
+  const rated = profiles?.filter((p) => p.status !== "draft") ?? [];
+
+  const section = (title: string, items: Profile[], empty: string) => (
+    <Box>
+      <Typography variant="overline" color="text.secondary">
+        {title}
+      </Typography>
+      <Stack spacing={2} sx={{ mt: 1 }}>
+        {items.map((profile) => (
+          <ProfileRow
+            key={profile.id}
+            profile={profile}
+            duplicating={duplicatingId === profile.id}
+            onDuplicate={() => duplicate(profile.id)}
+          />
+        ))}
+        {items.length === 0 && <Typography color="text.secondary">{empty}</Typography>}
+      </Stack>
+    </Box>
+  );
+
+  return (
+    <Box sx={{ maxWidth: 720, mx: "auto" }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+        <Typography variant="h4">Your profiles</Typography>
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={() => {
+            setLabel("");
+            setDialogOpen(true);
+          }}
+        >
+          New profile
+        </Button>
+      </Stack>
+
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        Build a profile as a draft, then submit it for rating. Submitted profiles are locked so
+        every vote judges the same thing — to try a change, duplicate one into a new draft. Keep
+        several variants (different cover photo, different bio) and see which ranks higher.
+      </Typography>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Stack spacing={4}>
+        {section("Drafts", drafts, "No drafts. Create a new profile, or duplicate one to edit it.")}
+        {section("Submitted for rating", rated, "Nothing submitted for rating yet.")}
+      </Stack>
+
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="xs">
+        <DialogTitle>New profile</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Give it a private label so you can tell your variants apart. Only you see this.
+          </Typography>
+          <TextField
+            autoFocus
+            fullWidth
+            label="Label"
+            placeholder="e.g. outdoorsy photos first"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && label.trim()) create();
+            }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
+          <Button variant="contained" disabled={!label.trim() || creating} onClick={create}>
+            Create
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+}

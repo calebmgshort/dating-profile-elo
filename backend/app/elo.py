@@ -1,6 +1,6 @@
-"""Glicko-1 rating system: Elo plus a per-photo rating deviation (RD), a real
+"""Glicko-1 rating system: Elo plus a per-profile rating deviation (RD), a real
 measure of uncertainty that shrinks as comparisons accumulate - extended so
-that each voter's combined influence on a photo is capped, since voters'
+that each voter's combined influence on a profile is capped, since voters'
 tastes differ (update_ratings_voter_aware).
 
 Reference (the source of every formula below, using its own notation):
@@ -56,7 +56,7 @@ VOTER_TASTE_SPREAD = 150.0
 def _voter_precision(voter_information: float, taste_spread: float) -> float:
     """f(I) = I / (1 + tau^2 * I)
 
-    I is the information (sum of 1/d^2) one voter's votes on a photo carry
+    I is the information (sum of 1/d^2) one voter's votes on a profile carry
     about *their own* opinion of it. Their opinion differs from the crowd's
     by their taste (spread tau), so what it's really worth about the crowd's
     opinion is f(I): about I for a single vote, but never more than 1/tau^2
@@ -77,11 +77,11 @@ def _update_one_side(
 
     w is this vote's weight - our addition, not the paper's. It's the share
     of the vote's information 1/d^2 that's new, given how much this voter
-    has already told us about this photo (voter_information):
+    has already told us about this profile (voter_information):
 
         w = (f(I + 1/d^2) - f(I)) / (1/d^2)
 
-    A voter's first vote on a photo counts nearly fully, their repeats less
+    A voter's first vote on a profile counts nearly fully, their repeats less
     and less. With taste_spread = 0, w = 1 and this is exactly the paper's
     update. Returns (new rating, new RD, new voter_information).
     """
@@ -141,7 +141,7 @@ def update_ratings_draw(
 
 @dataclass(frozen=True)
 class VoterAwareSide:
-    """One photo's side of a vote: its rating and RD, plus voter_information -
+    """One profile's side of a vote: its rating and RD, plus voter_information -
     how much (sum of 1/d^2) *this voter* has already told us about it."""
 
     rating: float
@@ -158,7 +158,7 @@ def update_ratings_voter_aware(
     score_a is 1.0 if A won, 0.5 for a draw. Both sides are computed from the
     pre-vote state.
 
-    Summed over votes, a photo's precision (1/RD^2) is 1/350^2 plus f(I) for
+    Summed over votes, a profile's precision (1/RD^2) is 1/350^2 plus f(I) for
     each voter, so one voter alone can't shrink RD below ~tau, and n voters
     with many votes each shrink it to ~tau/sqrt(n). backend/sim checks that
     the resulting 95% ranges hold the truth ~95% of the time."""

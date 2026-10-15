@@ -29,25 +29,73 @@ export interface AuthResponse {
   user: User;
 }
 
-export interface Photo {
+export type ProfileStatus = "draft" | "submitted" | "retired";
+
+export const STATUS_LABELS: Record<ProfileStatus, string> = {
+  draft: "Draft",
+  submitted: "Submitted for rating",
+  retired: "Retired",
+};
+
+export interface LibraryPhoto {
   id: string;
-  filename: string;
-  content_type: string;
-  owner_id: string | null;
+  created_at: string;
+  // Every profile (any status) this photo is on.
+  profile_ids: string[];
+  // On a submitted or retired profile: deleting it then only archives it.
+  locked: boolean;
+}
+
+export interface ProfilePhoto {
+  photo_id: string;
+  position: number;
+  caption: string | null;
+}
+
+// The editable card content.
+export interface CardFields {
+  display_name: string;
+  age: number | null;
+  height_cm: number | null;
+  city: string | null;
+  relationship_intent: string | null;
+  drinking: string | null;
+  smoking: string | null;
+  kids: string | null;
+  religion: string | null;
+  politics: string | null;
+  bio: string;
+}
+
+// Exactly what appears on the card - all a voter is shown.
+export interface ProfileCardData extends CardFields {
+  id: string;
+  photos: ProfilePhoto[];
+}
+
+export interface Ranking {
+  rank: number;
+  total_profiles: number;
+  rank_best: number;
+  rank_worst: number;
+  global_min_elo: number;
+  global_max_elo: number;
+}
+
+export interface Profile extends ProfileCardData {
+  // Blank unless the viewer owns the profile.
+  label: string;
+  is_mine: boolean;
+  status: ProfileStatus;
+  submitted_at: string | null;
   is_public: boolean;
   elo: number;
   rating_deviation: number;
   games_played: number;
   created_at: string;
-}
-
-export interface RankedPhoto extends Photo {
-  rank: number;
-  total_photos: number;
-  rank_best: number;
-  rank_worst: number;
-  global_min_elo: number;
-  global_max_elo: number;
+  updated_at: string;
+  // null for drafts, which aren't rated.
+  ranking: Ranking | null;
 }
 
 export interface Comparison {
@@ -67,8 +115,8 @@ export interface Comparison {
 }
 
 export interface ComparisonPair {
-  photo_a: Photo;
-  photo_b: Photo;
+  profile_a: ProfileCardData;
+  profile_b: ProfileCardData;
 }
 
 export class ApiError extends Error {
@@ -100,32 +148,93 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function photoImageUrl(photoId: string): string {
-  return `${API_URL}/photos/${photoId}/image`;
+function jsonBody(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
 }
 
-export function uploadPhoto(file: File, isPublic: boolean): Promise<Photo> {
+// Images need the auth header (draft photos are private), so they're fetched
+// rather than pointed at with a plain <img src>.
+export async function fetchPhotoObjectUrl(photoId: string): Promise<string> {
+  const headers = new Headers();
+  if (authToken) {
+    headers.set("Authorization", `Bearer ${authToken}`);
+  }
+  const response = await fetch(`${API_URL}/photos/${photoId}/image`, { headers });
+  if (!response.ok) {
+    throw new ApiError(response.status, response.statusText);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+// ---- photo library ----
+
+export function uploadPhoto(file: File): Promise<LibraryPhoto> {
   const formData = new FormData();
   formData.append("file", file);
-  formData.append("is_public", String(isPublic));
-  return request<Photo>("/photos", { method: "POST", body: formData });
+  return request<LibraryPhoto>("/photos", { method: "POST", body: formData });
 }
 
-export function setPhotoVisibility(photoId: string, isPublic: boolean): Promise<Photo> {
-  return request<Photo>(`/photos/${photoId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_public: isPublic }),
-  });
+export function listLibrary(): Promise<LibraryPhoto[]> {
+  return request<LibraryPhoto[]>("/photos");
 }
 
 export function deletePhoto(photoId: string): Promise<void> {
   return request<void>(`/photos/${photoId}`, { method: "DELETE" });
 }
 
-export function listPhotos(): Promise<RankedPhoto[]> {
-  return request<RankedPhoto[]>("/photos");
+// ---- profiles ----
+
+export function listLeaderboard(): Promise<Profile[]> {
+  return request<Profile[]>("/profiles");
 }
+
+export function listMyProfiles(): Promise<Profile[]> {
+  return request<Profile[]>("/profiles/mine");
+}
+
+export function getProfile(profileId: string): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}`);
+}
+
+export function createProfile(label: string): Promise<Profile> {
+  return request<Profile>("/profiles", jsonBody("POST", { label }));
+}
+
+export function updateProfile(
+  profileId: string,
+  update: Partial<CardFields & { label: string; is_public: boolean }>,
+): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}`, jsonBody("PATCH", update));
+}
+
+export function setProfilePhotos(
+  profileId: string,
+  photos: { photo_id: string; caption: string | null }[],
+): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}/photos`, jsonBody("PUT", { photos }));
+}
+
+export function deleteProfile(profileId: string): Promise<void> {
+  return request<void>(`/profiles/${profileId}`, { method: "DELETE" });
+}
+
+export function duplicateProfile(profileId: string): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}/duplicate`, { method: "POST" });
+}
+
+export function submitProfile(profileId: string): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}/submit`, { method: "POST" });
+}
+
+export function retireProfile(profileId: string): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}/retire`, { method: "POST" });
+}
+
+// ---- comparisons ----
 
 export function getNextComparison(): Promise<ComparisonPair> {
   return request<ComparisonPair>("/comparisons/next");
@@ -136,12 +245,13 @@ export function submitComparison(
   loserId: string,
   draw = false,
 ): Promise<Comparison> {
-  return request<Comparison>("/comparisons", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ winner_id: winnerId, loser_id: loserId, draw }),
-  });
+  return request<Comparison>(
+    "/comparisons",
+    jsonBody("POST", { winner_id: winnerId, loser_id: loserId, draw }),
+  );
 }
+
+// ---- auth ----
 
 export function signup(email: string, password: string): Promise<AuthResponse> {
   return request<AuthResponse>("/auth/signup", {

@@ -1,5 +1,7 @@
 import CalculateIcon from "@mui/icons-material/Calculate";
 import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
+import LeaderboardIcon from "@mui/icons-material/Leaderboard";
+import PersonIcon from "@mui/icons-material/Person";
 import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
 import WavingHandIcon from "@mui/icons-material/WavingHand";
 import AppBar from "@mui/material/AppBar";
@@ -16,39 +18,49 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 
 import { AuthProvider, useAuth } from "./AuthContext";
 import ComparePage from "./pages/ComparePage";
-import GalleryPage from "./pages/GalleryPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
+import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
+import PhotosPage from "./pages/PhotosPage";
+import ProfileEditPage from "./pages/ProfileEditPage";
+import ProfilesPage from "./pages/ProfilesPage";
 import WelcomePage from "./pages/WelcomePage";
 
 const PUBLIC_TABS = [
   { path: "/welcome", label: "Welcome", icon: <WavingHandIcon /> },
-  { path: "/gallery", label: "Gallery", icon: <PhotoLibraryIcon /> },
+  { path: "/leaderboard", label: "Leaderboard", icon: <LeaderboardIcon /> },
   { path: "/how-it-works", label: "How it works", icon: <CalculateIcon /> },
 ];
 
-const AUTHENTICATED_TABS = [{ path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> }];
+const AUTHENTICATED_TABS = [
+  { path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> },
+  { path: "/profiles", label: "My profiles", icon: <PersonIcon /> },
+  { path: "/photos", label: "Photos", icon: <PhotoLibraryIcon /> },
+];
 
 function NavBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const tabs = user ? [...PUBLIC_TABS, ...AUTHENTICATED_TABS] : PUBLIC_TABS;
-  const currentTab = tabs.some((tab) => tab.path === location.pathname)
-    ? location.pathname
-    : false;
+  // A profile's own page (/profiles/:id) still highlights "My profiles".
+  const currentTab =
+    tabs.find((tab) => location.pathname === tab.path || location.pathname.startsWith(`${tab.path}/`))
+      ?.path ?? false;
 
   return (
     <AppBar position="static">
       <Toolbar>
-        <Typography variant="h6" sx={{ mr: 4 }}>
-          Attractiveness Ranking
+        <Typography variant="h6" noWrap sx={{ mr: 2, flexShrink: 0 }}>
+          Profile Ranking
         </Typography>
         <Tabs
           value={currentTab}
           onChange={(_, value: string) => navigate(value)}
           textColor="inherit"
           indicatorColor="secondary"
+          variant="scrollable"
+          scrollButtons="auto"
           sx={{ flexGrow: 1 }}
         >
           {tabs.map((tab) => (
@@ -57,15 +69,15 @@ function NavBar() {
         </Tabs>
         {user ? (
           <>
-            <Typography variant="body2" sx={{ mr: 2 }}>
+            <Typography variant="body2" sx={{ mr: 2, display: { xs: "none", lg: "block" } }}>
               {user.email}
             </Typography>
-            <Button color="inherit" onClick={logout}>
+            <Button color="inherit" onClick={logout} sx={{ flexShrink: 0, whiteSpace: "nowrap" }}>
               Log out
             </Button>
           </>
         ) : (
-          <Button color="inherit" onClick={() => navigate("/login")}>
+          <Button color="inherit" onClick={() => navigate("/login")} sx={{ flexShrink: 0 }}>
             Log in
           </Button>
         )}
@@ -101,7 +113,7 @@ function DefaultRoute() {
       </Box>
     );
   }
-  return <Navigate to={user ? "/gallery" : "/welcome"} replace />;
+  return <Navigate to={user ? "/profiles" : "/welcome"} replace />;
 }
 
 function AppShell() {
@@ -116,7 +128,7 @@ function AppShell() {
           <Routes>
             <Route path="/" element={<DefaultRoute />} />
             <Route path="/welcome" element={<WelcomePage />} />
-            <Route path="/gallery" element={<GalleryPage />} />
+            <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route
               path="/login"
@@ -129,6 +141,30 @@ function AppShell() {
               element={
                 <RequireAuth>
                   <ComparePage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/profiles"
+              element={
+                <RequireAuth>
+                  <ProfilesPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/profiles/:profileId"
+              element={
+                <RequireAuth>
+                  <ProfileEditPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/photos"
+              element={
+                <RequireAuth>
+                  <PhotosPage />
                 </RequireAuth>
               }
             />

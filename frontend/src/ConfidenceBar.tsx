@@ -1,9 +1,9 @@
 import Box from "@mui/material/Box";
 import Tooltip from "@mui/material/Tooltip";
 
-// Used only when the caller's scale is degenerate (every photo tied, or a
-// single photo with no rivals yet) and there's no real range to calibrate
-// against. Bounds comfortably contain a brand-new photo's full uncertainty
+// Used only when the caller's scale is degenerate (every profile tied, or a
+// single profile with no rivals yet) and there's no real range to calibrate
+// against. Bounds comfortably contain a brand-new profile's full uncertainty
 // range (1500 +/- ~686 at the initial rating deviation of 350).
 const FALLBACK_SCALE_MIN = 800;
 const FALLBACK_SCALE_MAX = 2200;
@@ -20,7 +20,7 @@ function toPercent(value: number, scaleMin: number, scaleMax: number): number {
 interface ConfidenceBarProps {
   elo: number;
   margin: number;
-  // The top- and bottom-ranked photo's elo in the current view, so every
+  // The top- and bottom-ranked profile's elo in the current view, so every
   // bar is calibrated to the actual spread of ratings on screen rather than
   // a fixed scale.
   scaleMin: number;
@@ -47,8 +47,8 @@ export default function ConfidenceBar({
 
   // Clamped to the same scale the bar is drawn against, so the tooltip's
   // numbers never claim a range wider than the chart: the lowest-ranked
-  // photo's elo is the lowest number that can appear here, and the
-  // highest-ranked photo's elo is the highest.
+  // profile's elo is the lowest number that can appear here, and the
+  // highest-ranked profile's elo is the highest.
   const clampedLow = clamp(low, effectiveMin, effectiveMax);
   const clampedHigh = clamp(high, effectiveMin, effectiveMax);
 

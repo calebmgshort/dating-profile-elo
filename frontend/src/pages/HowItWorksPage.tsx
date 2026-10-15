@@ -86,7 +86,7 @@ function WinProbabilityExplorer() {
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Typography variant="subtitle2" gutterBottom>
-        Try it: how often does the higher-rated photo win?
+        Try it: how often does the higher-rated profile win?
       </Typography>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={3} alignItems={{ sm: "center" }}>
         <Box sx={{ flexGrow: 1, px: 1 }}>
@@ -106,7 +106,7 @@ function WinProbabilityExplorer() {
         <Box sx={{ minWidth: 200 }}>
           <Typography variant="h4">{(winProbability(gap) * 100).toFixed(0)}%</Typography>
           <Typography variant="body2" color="text.secondary">
-            chance the higher-rated photo wins
+            chance the higher-rated profile wins
           </Typography>
         </Box>
       </Stack>
@@ -147,7 +147,7 @@ function percent(value: number): string {
 }
 
 function CoverageCell({ value }: { value: number }) {
-  // Within a few points of 95% is what calibration looks like with 50 photos.
+  // Within a few points of 95% is what calibration looks like with 50 profiles.
   const good = value >= 0.92 && value <= 0.99;
   return (
     <TableCell align="right" sx={{ fontWeight: good ? 600 : 400, color: good ? "text.primary" : "error.main" }}>
@@ -180,7 +180,7 @@ function SimulationResults() {
         ))}
       </ToggleButtonGroup>
       <Typography variant="body2" color="text.secondary">
-        {scenario.description}. {scenario.n_photos} photos, {scenario.n_voters} voters, taste spread{" "}
+        {scenario.description}. {scenario.n_photos} profiles, {scenario.n_voters} voters, taste spread{" "}
         {scenario.taste_spread} points. Averaged over {simulation.seeds} independent runs.
       </Typography>
       <LineChart
@@ -257,44 +257,44 @@ export default function HowItWorksPage() {
 
       <Section title="1. Each vote is a noisy measurement">
         <Body>
-          When someone picks between two photos, they aren't perfectly consistent: a slightly better photo won't win
-          every time. So we treat every vote as a probabilistic contest. Each photo has a hidden "true" score, and
-          the bigger the gap between two photos' scores, the more likely the better one wins. This is the same model
-          chess has used for decades (the Elo system), and it uses the same scale: photos start at{" "}
+          When someone picks between two profiles, they aren't perfectly consistent: a slightly better profile won't win
+          every time. So we treat every vote as a probabilistic contest. Each profile has a hidden "true" score, and
+          the bigger the gap between two profiles' scores, the more likely the better one wins. This is the same model
+          chess has used for decades (the Elo system), and it uses the same scale: profiles start at{" "}
           {STARTING_ELO.toFixed(0)}.
         </Body>
         <Formula>P(A beats B) = 1 / (1 + 10^(−(rating_A − rating_B) / 400))</Formula>
         <WinProbabilityExplorer />
         <Body>
-          A 400-point gap means the better photo wins about 10 times out of 11. A 0-point gap is a coin flip. Our job
-          is to work backwards: given who won which votes, estimate each photo's score.
+          A 400-point gap means the better profile wins about 10 times out of 11. A 0-point gap is a coin flip. Our job
+          is to work backwards: given who won which votes, estimate each profile's score.
         </Body>
       </Section>
 
       <Section title="2. A rating plus how sure we are (Glicko)">
         <Body>
-          Plain Elo gives each photo a single number. That hides something important: a photo with 3 votes and a
-          photo with 300 votes might have the same rating, but we should trust the second one far more. So we use{" "}
+          Plain Elo gives each profile a single number. That hides something important: a profile with 3 votes and a
+          profile with 300 votes might have the same rating, but we should trust the second one far more. So we use{" "}
           <Link href="http://www.glicko.net/glicko/glicko.pdf" target="_blank" rel="noopener">
             Glicko
           </Link>
-          , designed by statistician Mark Glickman, which tracks two numbers for every photo:
+          , designed by statistician Mark Glickman, which tracks two numbers for every profile:
         </Body>
         <Box component="ul" sx={{ my: 0, pl: 3 }}>
           <li>
             <Typography>
-              <strong>Rating (r)</strong>: our best estimate of the photo's score.
+              <strong>Rating (r)</strong>: our best estimate of the profile's score.
             </Typography>
           </li>
           <li>
             <Typography>
               <strong>Rating deviation (RD)</strong>: how uncertain that estimate is, as a standard deviation. Every
-              photo starts at RD {INITIAL_RATING_DEVIATION}, meaning "we have no idea yet", and RD shrinks with every
+              profile starts at RD {INITIAL_RATING_DEVIATION}, meaning "we have no idea yet", and RD shrinks with every
               vote.
             </Typography>
           </li>
         </Box>
-        <Body>After each vote, both photos are updated using the paper's formulas:</Body>
+        <Body>After each vote, both profiles are updated using the paper's formulas:</Body>
         <Formula>
           {`q    = ln(10) / 400
 g(RD) = 1 / √(1 + 3·q²·RD² / π²)          ← discount for an uncertain opponent
@@ -314,20 +314,20 @@ r'    = r + q · RD'² · g(RD_opp) · (result − E)`}
           </li>
           <li>
             <Typography>
-              <strong>Uncertain photos move more.</strong> The step size is scaled by RD'², so a brand-new photo finds
+              <strong>Uncertain profiles move more.</strong> The step size is scaled by RD'², so a brand-new profile finds
               its level quickly, while an established one is stable.
             </Typography>
           </li>
           <li>
             <Typography>
-              <strong>Uncertainty only goes down, by a known amount.</strong> 1/RD² is the photo's "precision", and
+              <strong>Uncertainty only goes down, by a known amount.</strong> 1/RD² is the profile's "precision", and
               each vote adds its information 1/d² to it. This is the standard way independent measurements combine.
               Close matchups (E near 50%) are the most informative; lopsided ones teach us little.
             </Typography>
           </li>
           <li>
             <Typography>
-              <strong>Uncertain opponents count for less.</strong> Beating a photo we know nothing about says less
+              <strong>Uncertain opponents count for less.</strong> Beating a profile we know nothing about says less
               than beating one we've pinned down, so g(RD) shrinks the effect.
             </Typography>
           </li>
@@ -336,16 +336,16 @@ r'    = r + q · RD'² · g(RD_opp) · (result − E)`}
 
       <Section title="3. Our addition: people disagree">
         <Body>
-          Glicko was built for chess, where a game's outcome depends only on the two players. Attractiveness is
-          different: tastes vary. If one person votes on a photo 50 times, plain Glicko treats that as 50 independent
+          Glicko was built for chess, where a game's outcome depends only on the two players. Dating appeal is
+          different: tastes vary. If one person votes on a profile 50 times, plain Glicko treats that as 50 independent
           measurements and becomes very confident. But it has really measured <em>one person's opinion</em> 50 times,
           and that person's taste may not match everyone else's.
         </Body>
         <Body>
           So we model each voter's taste as their own offset from the crowd's average, typically about τ ={" "}
-          {TASTE_SPREAD} rating points. However many times one voter judges a photo, their votes can only tell us
+          {TASTE_SPREAD} rating points. However many times one voter judges a profile, their votes can only tell us
           about the crowd's opinion to within about ±τ. In terms of precision, the information I that one voter's votes
-          carry about a photo is worth:
+          carry about a profile is worth:
         </Body>
         <Formula>
           {`f(I) = I / (1 + τ² · I)         ← about I for one vote, never more than 1/τ²
@@ -356,20 +356,27 @@ RD'  = √(1 / (1/RD² + w/d²))
 r'   = r + q · RD'² · g(RD_opp) · w · (result − E)`}
         </Formula>
         <Body>
-          Each vote is weighted by w: a voter's first vote on a photo counts almost fully (w ≈ 0.84 for an even matchup), and each repeat
+          Each vote is weighted by w: a voter's first vote on a profile counts almost fully (w ≈ 0.84 for an even matchup), and each repeat
           counts less and less. With τ = 0 (everyone agrees), w is exactly 1 and this is the original Glicko update.
           The combining rule f(I) isn't something we invented either: it's the textbook result for adding two
           independent sources of error (variances add: 1/I + τ²).
         </Body>
         <Body>
-          The effect: one person alone can never make a photo look certain. A photo's RD shrinks with the number of{" "}
+          The effect: one person alone can never make a profile look certain. A profile's RD shrinks with the number of{" "}
           <em>different people</em> who have judged it.
+        </Body>
+        <Body>
+          One known gap: the cap is per profile, not per person. Variants of the same man share his face and often
+          his photos, so a voter who has judged three of his variants has really formed one opinion of him three
+          times — but each variant counts it fresh. That makes ranges for men with many variants a little narrower
+          than they should be. We accept that for now, because pitting a man's variants against each other is the
+          most direct answer to "which version of my profile works better?"
         </Body>
         <Paper variant="outlined" sx={{ p: 2 }}>
           <LineChart
             ariaLabel="Rating deviation after n votes, for plain Glicko, n different voters, and one voter"
             series={rdCurves()}
-            xLabel="Number of votes on the photo"
+            xLabel="Number of votes on the profile"
             yLabel="Rating deviation (RD)"
             xTicks={[1, 10, 20, 30, 40, 50, 60]}
             yMin={0}
@@ -379,7 +386,7 @@ r'   = r + q · RD'² · g(RD_opp) · w · (result − E)`}
             reference={{ y: TASTE_SPREAD, label: `τ = ${TASTE_SPREAD}` }}
           />
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            Assumes every vote is an even matchup against a well-established photo. Plain Glicko and "many different
+            Assumes every vote is an even matchup against a well-established profile. Plain Glicko and "many different
             voters" shrink at almost the same rate; a single voter levels off around τ, however many times they vote.
           </Typography>
         </Paper>
@@ -387,7 +394,7 @@ r'   = r + q · RD'² · g(RD_opp) · w · (result − E)`}
 
       <Section title="4. From uncertainty to the ranges you see">
         <Body>
-          RD is a standard deviation, so the gallery shows each photo's rating ± {CONFIDENCE_INTERVAL_STD_DEVS} × RD.
+          RD is a standard deviation, so the leaderboard shows each profile's rating ± {CONFIDENCE_INTERVAL_STD_DEVS} × RD.
           For a normal distribution, that range contains the true value 95% of the time. We turn the ends of that
           range into a best and worst possible rank, which is where "top X%" ranges come from.
         </Body>
@@ -401,27 +408,27 @@ r'   = r + q · RD'² · g(RD_opp) · w · (result − E)`}
 
       <Section title="5. How we test it: a simulated world with a known answer">
         <Body>
-          With real votes we never get to see a photo's true score, so we can't check our answers directly. Instead
+          With real votes we never get to see a profile's true score, so we can't check our answers directly. Instead
           we built a simulator: a fake world where we <em>do</em> know the truth, which we then hide from the rating
           system and see how close it gets.
         </Body>
         <Box component="ol" sx={{ my: 0, pl: 3 }}>
           <li>
             <Typography>
-              <strong>Photos</strong> get random true scores, spread around 1500.
+              <strong>Profiles</strong> get random true scores, spread around 1500.
             </Typography>
           </li>
           <li>
             <Typography>
-              <strong>Voters</strong> each get their own fixed taste: a random personal offset for every photo. The
-              "truth" we're trying to recover is each photo's average score across all voters.
+              <strong>Voters</strong> each get their own fixed taste: a random personal offset for every profile. The
+              "truth" we're trying to recover is each profile's average score across all voters.
             </Typography>
           </li>
           <li>
             <Typography>
               <strong>Votes</strong> are cast one at a time: a voter is picked (some vote much more than others),
               shown a pair they haven't seen (the same pairing rule as the real app), and they pick a winner using the
-              probability curve from section 1, applied to <em>their</em> view of the two photos.
+              probability curve from section 1, applied to <em>their</em> view of the two profiles.
             </Typography>
           </li>
           <li>
@@ -441,13 +448,13 @@ r'   = r + q · RD'² · g(RD_opp) · w · (result − E)`}
         <Box component="ul" sx={{ my: 0, pl: 3 }}>
           <li>
             <Typography>
-              <strong>Coverage</strong>: what fraction of photos have their true score inside the 95% range. Should
+              <strong>Coverage</strong>: what fraction of profiles have their true score inside the 95% range. Should
               be about 95%. Much lower means we're overconfident; much higher means we're being needlessly cautious.
             </Typography>
           </li>
           <li>
             <Typography>
-              <strong>Rank coverage</strong>: the same check for the rank ranges in the gallery.
+              <strong>Rank coverage</strong>: the same check for the rank ranges on the leaderboard.
             </Typography>
           </li>
           <li>
@@ -506,7 +513,7 @@ r'   = r + q · RD'² · g(RD_opp) · w · (result − E)`}
         </Box>
         <Body>
           Every number in the results above comes straight from running the simulator on the same rating code that
-          scores the photos on this site. None of it is typed in by hand or rounded in our favor.
+          scores the profiles on this site. None of it is typed in by hand or rounded in our favor.
         </Body>
       </Section>
     </PageColumn>

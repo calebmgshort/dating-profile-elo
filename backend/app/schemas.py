@@ -1,0 +1,155 @@
+from datetime import datetime
+
+from sqlmodel import SQLModel
+
+# ---- auth ----
+
+
+class UserCreate(SQLModel):
+    email: str
+    password: str
+
+
+class UserRead(SQLModel):
+    id: str
+    email: str
+
+
+class Token(SQLModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserRead
+
+
+# ---- photo library ----
+
+
+class LibraryPhotoRead(SQLModel):
+    id: str
+    created_at: datetime
+    # Every profile (any status) this photo is on.
+    profile_ids: list[str]
+    # True once a submitted or retired profile uses it: deleting it then only
+    # archives it, since that profile is locked.
+    locked: bool
+
+
+# ---- profiles ----
+
+# All card fields are optional on write so the editor can save partial drafts.
+# `label` is required only when creating.
+
+
+class ProfileCreate(SQLModel):
+    label: str
+    display_name: str = ""
+    age: int | None = None
+    height_cm: int | None = None
+    city: str | None = None
+    relationship_intent: str | None = None
+    drinking: str | None = None
+    smoking: str | None = None
+    kids: str | None = None
+    religion: str | None = None
+    politics: str | None = None
+    bio: str = ""
+    is_public: bool = True
+
+
+class ProfileUpdate(SQLModel):
+    # Changeable at any time.
+    label: str | None = None
+    is_public: bool | None = None
+    # Card content: drafts only.
+    display_name: str | None = None
+    age: int | None = None
+    height_cm: int | None = None
+    city: str | None = None
+    relationship_intent: str | None = None
+    drinking: str | None = None
+    smoking: str | None = None
+    kids: str | None = None
+    religion: str | None = None
+    politics: str | None = None
+    bio: str | None = None
+
+
+class ProfilePhotoIn(SQLModel):
+    photo_id: str
+    caption: str | None = None
+
+
+class ProfilePhotosSet(SQLModel):
+    """The profile's complete photo list, in display order (first = cover)."""
+
+    photos: list[ProfilePhotoIn]
+
+
+class ProfilePhotoRead(SQLModel):
+    photo_id: str
+    position: int
+    caption: str | None
+
+
+class ProfileCardRead(SQLModel):
+    """Exactly what appears on the card, and nothing else: what a voter is
+    shown, so no rating, label or owner can sway the vote."""
+
+    id: str
+    display_name: str
+    age: int | None
+    height_cm: int | None
+    city: str | None
+    relationship_intent: str | None
+    drinking: str | None
+    smoking: str | None
+    kids: str | None
+    religion: str | None
+    politics: str | None
+    bio: str
+    photos: list[ProfilePhotoRead]
+
+
+class RankingRead(SQLModel):
+    rank: int
+    total_profiles: int
+    rank_best: int
+    rank_worst: int
+    # The min/max elo over every rated profile (public or private, any
+    # owner) - not just the ones returned in this response. Lets clients
+    # calibrate a rating scale correctly even when the top- or bottom-rated
+    # profile isn't one they're allowed to see.
+    global_min_elo: float
+    global_max_elo: float
+
+
+class ProfileRead(ProfileCardRead):
+    # Blank unless the viewer owns the profile.
+    label: str
+    is_mine: bool
+    status: str
+    submitted_at: datetime | None
+    is_public: bool
+    elo: float
+    rating_deviation: float
+    games_played: int
+    created_at: datetime
+    updated_at: datetime
+    # None for drafts, which aren't rated.
+    ranking: RankingRead | None
+
+
+# ---- comparisons ----
+
+
+class ComparisonPair(SQLModel):
+    profile_a: ProfileCardRead
+    profile_b: ProfileCardRead
+
+
+class ComparisonCreate(SQLModel):
+    winner_id: str
+    loser_id: str
+    # When True, winner_id/loser_id are just the two profiles compared (order
+    # doesn't matter) and both are scored as a tie rather than a win/loss.
+    draw: bool = False

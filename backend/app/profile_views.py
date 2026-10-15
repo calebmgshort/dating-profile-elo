@@ -1,0 +1,111 @@
+"""Turning Profile rows into what the API returns: the bare card a voter
+sees, and the fuller read (status, rating, rank) for leaderboards and owners."""
+from sqlmodel import Session, col, select
+
+from app.elo import STARTING_ELO, confidence_margin
+from app.models import DRAFT, Profile, ProfilePhoto, User
+from app.schemas import ProfileCardRead, ProfilePhotoRead, ProfileRead, RankingRead
+
+CARD_FIELDS = (
+    "display_name",
+    "age",
+    "height_cm",
+    "city",
+    "relationship_intent",
+    "drinking",
+    "smoking",
+    "kids",
+    "religion",
+    "politics",
+    "bio",
+)
+
+
+def ordered_photo_links(profile_id: str, session: Session) -> list[ProfilePhoto]:
+    return list(
+        session.exec(
+            select(ProfilePhoto)
+            .where(ProfilePhoto.profile_id == profile_id)
+            .order_by(col(ProfilePhoto.position))
+        ).all()
+    )
+
+
+def missing_for_submission(profile: Profile, session: Session) -> list[str]:
+    """What still stands between a draft and being submittable; empty when
+    it's ready. The bar is what a card needs to make sense to a voter."""
+    missing = []
+    if not profile.display_name.strip():
+        missing.append("a name")
+    if profile.age is None:
+        missing.append("an age")
+    elif profile.age < 18:
+        missing.append("an age of at least 18")
+    if not ordered_photo_links(profile.id, session):
+        missing.append("at least one photo")
+    return missing
+
+
+def to_card(profile: Profile, session: Session) -> ProfileCardRead:
+    return ProfileCardRead(
+        id=profile.id,
+        **{field: getattr(profile, field) for field in CARD_FIELDS},
+        photos=[
+            ProfilePhotoRead(photo_id=link.photo_id, position=link.position, caption=link.caption)
+            for link in ordered_photo_links(profile.id, session)
+        ],
+    )
+
+
+class RankContext:
+    """Every rated (non-draft) profile's elo, gathered once per request so
+    each profile in a response can be ranked against the whole population,
+    including profiles the viewer can't see."""
+
+    def __init__(self, session: Session):
+        rated = session.exec(select(Profile).where(Profile.status != DRAFT)).all()
+        self.elos = [profile.elo for profile in rated]
+        self.global_min = min(self.elos) if self.elos else STARTING_ELO
+        self.global_max = max(self.elos) if self.elos else STARTING_ELO
+
+    def _rank_for(self, value: float) -> int:
+        """The rank a profile would have if its elo were exactly `value`: 1
+        plus the count of profiles strictly above it - so tied elos share a
+        rank. Capped at the population size, since `elos` includes the
+        profile's own (non-hypothetical) elo, which can itself count as
+        "above" a hypothetical value below its own rating."""
+        return min(sum(1 for elo in self.elos if elo > value) + 1, len(self.elos))
+
+    def ranking(self, profile: Profile) -> RankingRead | None:
+        if profile.status == DRAFT:
+            return None
+        margin = confidence_margin(profile.rating_deviation)
+        return RankingRead(
+            rank=self._rank_for(profile.elo),
+            total_profiles=len(self.elos),
+            rank_best=self._rank_for(profile.elo + margin),
+            rank_worst=self._rank_for(profile.elo - margin),
+            global_min_elo=self.global_min,
+            global_max_elo=self.global_max,
+        )
+
+
+def to_read(
+    profile: Profile, session: Session, viewer: User | None, ranks: RankContext | None = None
+) -> ProfileRead:
+    is_mine = viewer is not None and viewer.id == profile.owner_id
+    ranks = ranks or RankContext(session)
+    return ProfileRead(
+        **to_card(profile, session).model_dump(),
+        label=profile.label if is_mine else "",
+        is_mine=is_mine,
+        status=profile.status,
+        submitted_at=profile.submitted_at,
+        is_public=profile.is_public,
+        elo=profile.elo,
+        rating_deviation=profile.rating_deviation,
+        games_played=profile.games_played,
+        created_at=profile.created_at,
+        updated_at=profile.updated_at,
+        ranking=ranks.ranking(profile),
+    )

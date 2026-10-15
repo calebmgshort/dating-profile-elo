@@ -1,57 +1,44 @@
 import pytest
-from sqlmodel import Session, SQLModel, create_engine, select
-from sqlmodel.pool import StaticPool
+from sqlmodel import select
 
 from app.elo import INITIAL_RATING_DEVIATION, STARTING_ELO
-from app.models import Comparison, Photo, User, VoterPhotoInformation
+from app.models import SUBMITTED, Comparison, Profile, User, VoterProfileInformation
 from app.replay import recompute_ratings
-from tests.test_api import client_fixture, create_photo, _fresh_token  # noqa: F401
-
-
-@pytest.fixture(name="session")
-def session_fixture():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine)
-    with Session(engine) as session:
-        yield session
+from tests.helpers import auth, create_profile, fresh_token
 
 
 def _snapshot(session):
-    photos = {p.id: (p.elo, p.rating_deviation, p.games_played) for p in session.exec(select(Photo)).all()}
+    profiles = {p.id: (p.elo, p.rating_deviation, p.games_played) for p in session.exec(select(Profile)).all()}
     information = {
-        (row.photo_id, row.voter_id): row.information
-        for row in session.exec(select(VoterPhotoInformation)).all()
+        (row.profile_id, row.voter_id): row.information
+        for row in session.exec(select(VoterProfileInformation)).all()
     }
-    return photos, information
+    return profiles, information
 
 
-def test_replay_reproduces_ratings_built_up_vote_by_vote(client):
-    from app.db import get_session
-    from app.main import app
-
-    photos = [create_photo(client) for _ in range(4)]
-    voters = [None, _fresh_token(client)]
+def test_replay_reproduces_ratings_built_up_vote_by_vote(client, session):
+    profiles = [create_profile(client) for _ in range(4)]
+    voters = [None, fresh_token(client)]
     for voter in voters:
-        headers = {} if voter is None else {"Authorization": f"Bearer {voter}"}
+        headers = {} if voter is None else auth(voter)
         for winner, loser in [(0, 1), (0, 2), (1, 2), (3, 0)]:
             client.post(
                 "/comparisons",
-                json={"winner_id": photos[winner]["id"], "loser_id": photos[loser]["id"]},
+                json={"winner_id": profiles[winner]["id"], "loser_id": profiles[loser]["id"]},
                 headers=headers,
             )
     client.post(
         "/comparisons",
-        json={"winner_id": photos[1]["id"], "loser_id": photos[3]["id"], "draw": True},
+        json={"winner_id": profiles[1]["id"], "loser_id": profiles[3]["id"], "draw": True},
     )
 
-    session = next(app.dependency_overrides[get_session]())
-    before_photos, before_information = _snapshot(session)
+    before_profiles, before_information = _snapshot(session)
 
     assert recompute_ratings(session) == 9
-    after_photos, after_information = _snapshot(session)
-    assert after_photos.keys() == before_photos.keys()
-    for photo_id, values in before_photos.items():
-        assert after_photos[photo_id] == pytest.approx(values)
+    after_profiles, after_information = _snapshot(session)
+    assert after_profiles.keys() == before_profiles.keys()
+    for profile_id, values in before_profiles.items():
+        assert after_profiles[profile_id] == pytest.approx(values)
     assert after_information.keys() == before_information.keys()
     for key, value in before_information.items():
         assert after_information[key] == pytest.approx(value)
@@ -59,10 +46,17 @@ def test_replay_reproduces_ratings_built_up_vote_by_vote(client):
 
 def test_replay_overwrites_stale_ratings_and_history(session):
     voter = User(email="v@example.com", password_hash="x")
-    winner = Photo(filename="a", content_type="image/png", elo=1234.0, rating_deviation=99.0, games_played=7)
-    loser = Photo(filename="b", content_type="image/png")
-    untouched = Photo(filename="c", content_type="image/png", elo=1800.0, rating_deviation=50.0, games_played=3)
-    session.add_all([voter, winner, loser, untouched])
+    owner = User(email="o@example.com", password_hash="x")
+    session.add_all([voter, owner])
+    session.commit()
+
+    def profile(**rating):
+        return Profile(owner_id=owner.id, label="p", status=SUBMITTED, **rating)
+
+    winner = profile(elo=1234.0, rating_deviation=99.0, games_played=7)
+    loser = profile()
+    untouched = profile(elo=1800.0, rating_deviation=50.0, games_played=3)
+    session.add_all([winner, loser, untouched])
     session.commit()
     session.add(Comparison(
         voter_id=voter.id, winner_id=winner.id, loser_id=loser.id,

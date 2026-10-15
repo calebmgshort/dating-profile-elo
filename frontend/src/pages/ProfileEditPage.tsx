@@ -1,0 +1,605 @@
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import FullscreenIcon from "@mui/icons-material/Fullscreen";
+import LockIcon from "@mui/icons-material/Lock";
+import SendIcon from "@mui/icons-material/Send";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import CircularProgress from "@mui/material/CircularProgress";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
+import Divider from "@mui/material/Divider";
+import Fab from "@mui/material/Fab";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import IconButton from "@mui/material/IconButton";
+import MenuItem from "@mui/material/MenuItem";
+import Paper from "@mui/material/Paper";
+import Snackbar from "@mui/material/Snackbar";
+import Stack from "@mui/material/Stack";
+import Switch from "@mui/material/Switch";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+
+import {
+  ApiError,
+  type CardFields,
+  type Profile,
+  STATUS_LABELS,
+  deleteProfile,
+  duplicateProfile,
+  getProfile,
+  retireProfile,
+  submitProfile,
+  updateProfile,
+} from "../api";
+import ProfileCard from "../components/ProfileCard";
+import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
+import ProfilePreviewDialog from "../components/ProfilePreviewDialog";
+import RatingSummary from "../components/RatingSummary";
+
+const INTENT = [
+  "Long-term partner",
+  "Long-term, open to short",
+  "Short-term, open to long",
+  "Short-term fun",
+  "Still figuring it out",
+];
+const FREQUENCY = ["Yes", "Sometimes", "No"];
+const KIDS = ["Have kids", "Want kids", "Don't want kids", "Open to kids", "Not sure"];
+const POLITICS = ["Liberal", "Moderate", "Conservative", "Apolitical", "Other"];
+
+type FormState = {
+  label: string;
+  display_name: string;
+  age: string;
+  height_cm: string;
+  city: string;
+  relationship_intent: string;
+  drinking: string;
+  smoking: string;
+  kids: string;
+  religion: string;
+  politics: string;
+  bio: string;
+};
+
+function toForm(p: Profile): FormState {
+  return {
+    label: p.label,
+    display_name: p.display_name,
+    age: p.age?.toString() ?? "",
+    height_cm: p.height_cm?.toString() ?? "",
+    city: p.city ?? "",
+    relationship_intent: p.relationship_intent ?? "",
+    drinking: p.drinking ?? "",
+    smoking: p.smoking ?? "",
+    kids: p.kids ?? "",
+    religion: p.religion ?? "",
+    politics: p.politics ?? "",
+    bio: p.bio,
+  };
+}
+
+function toFields(f: FormState): CardFields & { label: string } {
+  const num = (s: string) => {
+    const n = parseInt(s, 10);
+    return Number.isFinite(n) ? n : null;
+  };
+  const str = (s: string) => (s.trim() ? s.trim() : null);
+  return {
+    label: f.label.trim(),
+    display_name: f.display_name.trim(),
+    age: num(f.age),
+    height_cm: num(f.height_cm),
+    city: str(f.city),
+    relationship_intent: str(f.relationship_intent),
+    drinking: str(f.drinking),
+    smoking: str(f.smoking),
+    kids: str(f.kids),
+    religion: str(f.religion),
+    politics: str(f.politics),
+    bio: f.bio,
+  };
+}
+
+// Mirrors the backend's missing_for_submission, so the button can explain
+// itself before the user tries.
+function missingForSubmission(p: Profile): string[] {
+  const missing = [];
+  if (!p.display_name.trim()) missing.push("a name");
+  if (p.age == null) missing.push("an age");
+  else if (p.age < 18) missing.push("an age of at least 18");
+  if (p.photos.length === 0) missing.push("at least one photo");
+  return missing;
+}
+
+export default function ProfileEditPage() {
+  const { profileId } = useParams<{ profileId: string }>();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!profileId) return;
+    setProfile(null);
+    getProfile(profileId)
+      .then(setProfile)
+      .catch((err) => setLoadError(err instanceof ApiError ? err.message : "Could not load profile"));
+  }, [profileId]);
+
+  if (loadError) {
+    return (
+      <Box sx={{ maxWidth: 600, mx: "auto" }}>
+        <Alert severity="error">{loadError}</Alert>
+      </Box>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <Box sx={{ display: "flex", justifyContent: "center", mt: 8 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  return profile.status === "draft" ? (
+    <DraftEditor key={profile.id} profile={profile} onChange={setProfile} />
+  ) : (
+    <LockedProfile key={profile.id} profile={profile} onChange={setProfile} />
+  );
+}
+
+/** Title row, the two-column layout with the card on the right (sticky on
+ *  desktop, a full-screen preview button on mobile). */
+function ProfileLayout({
+  profile,
+  preview,
+  previewTitle,
+  children,
+}: {
+  profile: Profile;
+  preview: Profile;
+  previewTitle: string;
+  children: ReactNode;
+}) {
+  const navigate = useNavigate();
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  return (
+    <Box sx={{ maxWidth: 1100, mx: "auto" }}>
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 3 }}>
+        <IconButton onClick={() => navigate("/profiles")} aria-label="Back to your profiles">
+          <ArrowBackIcon />
+        </IconButton>
+        <Typography variant="h5" fontWeight={700}>
+          {profile.label}
+        </Typography>
+        <Chip
+          size="small"
+          color={profile.status === "submitted" ? "primary" : "default"}
+          variant={profile.status === "draft" ? "outlined" : "filled"}
+          icon={profile.status === "draft" ? undefined : <LockIcon />}
+          label={STATUS_LABELS[profile.status]}
+        />
+      </Stack>
+
+      <Box
+        sx={{
+          display: "grid",
+          gap: 3,
+          gridTemplateColumns: { xs: "1fr", md: "1fr 380px" },
+          alignItems: "start",
+        }}
+      >
+        <Stack spacing={3}>{children}</Stack>
+
+        {/* Sticky card - desktop only. On mobile it becomes the floating
+            button below, which opens the same full-screen view. */}
+        <Box
+          sx={{
+            position: { md: "sticky" },
+            top: 16,
+            display: { xs: "none", md: "flex" },
+            flexDirection: "column",
+            alignItems: "center",
+          }}
+        >
+          <Typography variant="overline" color="text.secondary">
+            {previewTitle}
+          </Typography>
+          <Divider flexItem sx={{ mb: 2 }} />
+          <Box sx={{ position: "relative", width: "100%", display: "flex", justifyContent: "center" }}>
+            <ProfileCard key={preview.photos.map((p) => p.photo_id).join()} profile={preview} />
+            <IconButton
+              onClick={() => setPreviewOpen(true)}
+              aria-label="Expand preview"
+              sx={{
+                position: "absolute",
+                top: 8,
+                right: 8,
+                bgcolor: "rgba(0,0,0,0.5)",
+                color: "common.white",
+                "&:hover": { bgcolor: "rgba(0,0,0,0.7)" },
+              }}
+            >
+              <FullscreenIcon />
+            </IconButton>
+          </Box>
+        </Box>
+      </Box>
+
+      <Fab
+        color="primary"
+        variant="extended"
+        onClick={() => setPreviewOpen(true)}
+        sx={{ display: { xs: "flex", md: "none" }, position: "fixed", bottom: 16, right: 16 }}
+      >
+        <FullscreenIcon sx={{ mr: 1 }} />
+        Preview
+      </Fab>
+
+      <ProfilePreviewDialog profile={preview} open={previewOpen} onClose={() => setPreviewOpen(false)} />
+    </Box>
+  );
+}
+
+function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Profile) => void }) {
+  const navigate = useNavigate();
+  const [form, setForm] = useState<FormState>(() => toForm(profile));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const dirty = useMemo(() => JSON.stringify(toForm(profile)) !== JSON.stringify(form), [profile, form]);
+
+  // Preview reflects unsaved text edits plus the always-current photos.
+  const preview: Profile = useMemo(() => ({ ...profile, ...toFields(form) }), [profile, form]);
+  const missing = missingForSubmission(profile);
+
+  const set = (key: keyof FormState) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+
+  const save = async () => {
+    if (!form.label.trim()) {
+      setError("Label cannot be empty");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await updateProfile(profile.id, toFields(form));
+      onChange(updated);
+      setForm(toForm(updated));
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not save");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submit = async () => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      onChange(await submitProfile(profile.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not submit");
+      setConfirmSubmit(false);
+      setSubmitting(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm(`Delete draft "${profile.label}"? This cannot be undone.`)) return;
+    try {
+      await deleteProfile(profile.id);
+      navigate("/profiles");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not delete");
+    }
+  };
+
+  const selectField = (key: keyof FormState, label: string, options: string[]) => (
+    <TextField select fullWidth label={label} value={form[key]} onChange={(e) => set(key)(e.target.value)}>
+      <MenuItem value="">
+        <em>Not set</em>
+      </MenuItem>
+      {options.map((o) => (
+        <MenuItem key={o} value={o}>
+          {o}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
+
+  return (
+    <ProfileLayout profile={profile} preview={preview} previewTitle="Live preview">
+      <Paper sx={{ p: 3 }}>
+        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          Basics
+        </Typography>
+        <Stack spacing={2}>
+          <TextField
+            label="Label (private)"
+            value={form.label}
+            onChange={(e) => set("label")(e.target.value)}
+            helperText="Only you see this — used to tell variants apart"
+          />
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            <TextField
+              label="Display name"
+              fullWidth
+              value={form.display_name}
+              onChange={(e) => set("display_name")(e.target.value)}
+            />
+            <TextField
+              label="Age"
+              type="number"
+              sx={{ width: { sm: 120 } }}
+              value={form.age}
+              onChange={(e) => set("age")(e.target.value)}
+            />
+          </Stack>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            <TextField label="City" fullWidth value={form.city} onChange={(e) => set("city")(e.target.value)} />
+            <TextField
+              label="Height (cm)"
+              type="number"
+              sx={{ width: { sm: 140 } }}
+              value={form.height_cm}
+              onChange={(e) => set("height_cm")(e.target.value)}
+            />
+          </Stack>
+          {selectField("relationship_intent", "Looking for", INTENT)}
+        </Stack>
+      </Paper>
+
+      <Paper sx={{ p: 3 }}>
+        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          Lifestyle (all optional)
+        </Typography>
+        <Stack spacing={2}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {selectField("drinking", "Drinking", FREQUENCY)}
+            {selectField("smoking", "Smoking", FREQUENCY)}
+          </Stack>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {selectField("kids", "Kids", KIDS)}
+            {selectField("politics", "Politics", POLITICS)}
+          </Stack>
+          <TextField label="Religion" value={form.religion} onChange={(e) => set("religion")(e.target.value)} />
+        </Stack>
+      </Paper>
+
+      <Paper sx={{ p: 3 }}>
+        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          Bio
+        </Typography>
+        <TextField
+          multiline
+          minRows={4}
+          fullWidth
+          placeholder="A few honest sentences about you."
+          value={form.bio}
+          onChange={(e) => set("bio")(e.target.value)}
+          inputProps={{ maxLength: 500 }}
+          helperText={`${form.bio.length}/500`}
+        />
+      </Paper>
+
+      <Paper sx={{ p: 3 }}>
+        <ProfilePhotoPicker profileId={profile.id} photos={profile.photos} onChange={onChange} />
+      </Paper>
+
+      {error && <Alert severity="error">{error}</Alert>}
+
+      <Stack direction="row" spacing={2} alignItems="center">
+        <Button variant="contained" size="large" disabled={!dirty || saving} onClick={save}>
+          {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
+        </Button>
+        <Box sx={{ flex: 1 }} />
+        <Button color="error" onClick={remove}>
+          Delete draft
+        </Button>
+      </Stack>
+
+      <Paper variant="outlined" sx={{ p: 3 }}>
+        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          Submit for rating
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Submitting puts this profile in front of voters, head-to-head against other profiles
+          (including your other variants), and starts its rating. It also locks the profile for
+          good, so every vote judges exactly the same thing.
+        </Typography>
+        {dirty ? (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Save your changes before submitting.
+          </Alert>
+        ) : (
+          missing.length > 0 && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Before submitting, add {missing.join(", ")}.
+            </Alert>
+          )
+        )}
+        <Button
+          variant="contained"
+          startIcon={<SendIcon />}
+          disabled={dirty || missing.length > 0}
+          onClick={() => setConfirmSubmit(true)}
+        >
+          Submit for rating
+        </Button>
+      </Paper>
+
+      <Dialog open={confirmSubmit} onClose={() => !submitting && setConfirmSubmit(false)}>
+        <DialogTitle>Submit "{profile.label}" for rating?</DialogTitle>
+        <DialogContent>
+          <DialogContentText gutterBottom>
+            Once submitted, this profile is <strong>locked permanently</strong>: its text and photos
+            can't be edited, and it can't be deleted — only retired from voting.
+          </DialogContentText>
+          <DialogContentText>
+            To try changes later, duplicate it into a new draft. The copy is a separate profile
+            and starts its own rating from scratch.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmSubmit(false)} disabled={submitting}>
+            Keep editing
+          </Button>
+          <Button variant="contained" onClick={submit} disabled={submitting}>
+            {submitting ? "Submitting…" : "Submit and lock"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={saved} autoHideDuration={2000} onClose={() => setSaved(false)} message="Profile saved" />
+    </ProfileLayout>
+  );
+}
+
+/** A submitted or retired profile: its card can't change any more, so this
+ *  is a view of how it's doing, plus the few things that can still change. */
+function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: Profile) => void }) {
+  const navigate = useNavigate();
+  const [label, setLabel] = useState(profile.label);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmRetire, setConfirmRetire] = useState(false);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveLabel = () =>
+    run(async () => {
+      if (!label.trim()) throw new ApiError(400, "Label cannot be empty");
+      onChange(await updateProfile(profile.id, { label: label.trim() }));
+    });
+
+  const duplicate = () =>
+    run(async () => {
+      const copy = await duplicateProfile(profile.id);
+      navigate(`/profiles/${copy.id}`);
+    });
+
+  const retire = () =>
+    run(async () => {
+      onChange(await retireProfile(profile.id));
+      setConfirmRetire(false);
+    });
+
+  return (
+    <ProfileLayout profile={profile} preview={profile} previewTitle="As voters see it">
+      <Paper sx={{ p: 3 }}>
+        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          Rating
+        </Typography>
+        <RatingSummary profile={profile} />
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+          {profile.status === "retired"
+            ? "Retired: no longer shown to voters. Its rating is final."
+            : `Submitted ${new Date(profile.submitted_at!).toLocaleDateString()}. ` +
+              "The range narrows as more people vote."}
+        </Typography>
+      </Paper>
+
+      <Paper sx={{ p: 3 }}>
+        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          Settings
+        </Typography>
+        <Stack spacing={2}>
+          <Stack direction="row" spacing={1} alignItems="flex-start">
+            <TextField
+              label="Label (private)"
+              fullWidth
+              size="small"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              helperText="Only you see this — used to tell variants apart"
+            />
+            <Button disabled={busy || label.trim() === profile.label} onClick={saveLabel}>
+              Save
+            </Button>
+          </Stack>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={profile.is_public}
+                disabled={busy}
+                onChange={(e) =>
+                  run(async () => onChange(await updateProfile(profile.id, { is_public: e.target.checked })))
+                }
+              />
+            }
+            label={profile.is_public ? "Shown on the public leaderboard" : "Hidden from the public leaderboard"}
+          />
+          <Typography variant="caption" color="text.secondary">
+            Either way, it's still shown to voters and rated — this only controls whether others
+            can see where it ranks.
+          </Typography>
+        </Stack>
+      </Paper>
+
+      <Paper sx={{ p: 3 }}>
+        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          Want to change something?
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          This profile is locked because it's been submitted for rating. Duplicate it into a new
+          draft to make changes; the copy starts its own rating, so you can see which version does
+          better.
+        </Typography>
+        <Stack direction="row" spacing={2}>
+          <Button variant="contained" startIcon={<ContentCopyIcon />} disabled={busy} onClick={duplicate}>
+            Duplicate as new draft
+          </Button>
+          {profile.status === "submitted" && (
+            <Button color="error" disabled={busy} onClick={() => setConfirmRetire(true)}>
+              Retire
+            </Button>
+          )}
+        </Stack>
+      </Paper>
+
+      {error && <Alert severity="error">{error}</Alert>}
+
+      <Dialog open={confirmRetire} onClose={() => !busy && setConfirmRetire(false)}>
+        <DialogTitle>Retire "{profile.label}"?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            It will stop being shown to voters, and its rating will stay where it is now. It stays
+            on the leaderboard, marked as retired. This can't be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmRetire(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button color="error" variant="contained" onClick={retire} disabled={busy}>
+            Retire
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </ProfileLayout>
+  );
+}

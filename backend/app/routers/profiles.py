@@ -1,0 +1,301 @@
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlmodel import Session, col, or_, select
+
+from app.auth import get_current_user, get_current_user_optional
+from app.db import get_session
+from app.models import DRAFT, RETIRED, SUBMITTED, Comparison, Photo, Profile, ProfilePhoto, User
+from app.profile_views import CARD_FIELDS, RankContext, missing_for_submission, ordered_photo_links, to_read
+from app.schemas import ProfileCreate, ProfilePhotosSet, ProfileRead, ProfileUpdate
+
+router = APIRouter(prefix="/profiles", tags=["profiles"])
+
+MAX_PHOTOS_PER_PROFILE = 6
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _get_owned_profile(profile_id: str, user: User, session: Session) -> Profile:
+    profile = session.get(Profile, profile_id)
+    if profile is None or profile.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return profile
+
+
+def _get_owned_draft(profile_id: str, user: User, session: Session) -> Profile:
+    profile = _get_owned_profile(profile_id, user, session)
+    if profile.status != DRAFT:
+        raise HTTPException(
+            status_code=409,
+            detail="This profile has been submitted for rating and can't be changed. "
+            "Duplicate it to make an editable copy.",
+        )
+    return profile
+
+
+def _get_viewable_profile(profile_id: str, user: User | None, session: Session) -> Profile:
+    """The owner sees any of their profiles; anyone else only a submitted or
+    retired public one - the same set the leaderboard shows them."""
+    profile = session.get(Profile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    if user is not None and user.id == profile.owner_id:
+        return profile
+    if profile.status == DRAFT or not profile.is_public:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return profile
+
+
+def _clean_label(label: str | None) -> str:
+    label = (label or "").strip()
+    if not label:
+        raise HTTPException(status_code=400, detail="Label is required")
+    return label
+
+
+@router.get("", response_model=list[ProfileRead])
+def list_leaderboard(
+    session: Session = Depends(get_session),
+    current_user: User | None = Depends(get_current_user_optional),
+):
+    """Every rated (submitted or retired) profile the viewer may see: all
+    public ones, plus their own private ones. Drafts never appear here."""
+    statement = select(Profile).where(Profile.status != DRAFT)
+    if current_user is None:
+        statement = statement.where(col(Profile.is_public))
+    else:
+        statement = statement.where(
+            or_(col(Profile.is_public), col(Profile.owner_id) == current_user.id)
+        )
+    ranks = RankContext(session)
+    profiles = session.exec(statement.order_by(col(Profile.elo).desc())).all()
+    return [to_read(profile, session, current_user, ranks) for profile in profiles]
+
+
+@router.get("/mine", response_model=list[ProfileRead])
+def list_my_profiles(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    ranks = RankContext(session)
+    profiles = session.exec(
+        select(Profile)
+        .where(Profile.owner_id == current_user.id)
+        .order_by(col(Profile.created_at))
+    ).all()
+    return [to_read(profile, session, current_user, ranks) for profile in profiles]
+
+
+@router.post("", response_model=ProfileRead, status_code=201)
+def create_profile(
+    profile_in: ProfileCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    profile = Profile(
+        **profile_in.model_dump(exclude={"label"}),
+        label=_clean_label(profile_in.label),
+        owner_id=current_user.id,
+    )
+    session.add(profile)
+    session.commit()
+    session.refresh(profile)
+    return to_read(profile, session, current_user)
+
+
+@router.get("/{profile_id}", response_model=ProfileRead)
+def get_profile(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User | None = Depends(get_current_user_optional),
+):
+    return to_read(_get_viewable_profile(profile_id, current_user, session), session, current_user)
+
+
+@router.patch("/{profile_id}", response_model=ProfileRead)
+def update_profile(
+    profile_id: str,
+    update: ProfileUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """The label (private) and public/private flag can change at any time.
+    Card content can only change while the profile is a draft."""
+    data = update.model_dump(exclude_unset=True)
+    if any(field in data for field in CARD_FIELDS):
+        profile = _get_owned_draft(profile_id, current_user, session)
+    else:
+        profile = _get_owned_profile(profile_id, current_user, session)
+
+    if "label" in data:
+        data["label"] = _clean_label(data["label"])
+    if data.get("is_public") is None:
+        data.pop("is_public", None)
+
+    for field, value in data.items():
+        setattr(profile, field, value)
+    profile.updated_at = _utcnow()
+
+    session.add(profile)
+    session.commit()
+    session.refresh(profile)
+    return to_read(profile, session, current_user)
+
+
+@router.put("/{profile_id}/photos", response_model=ProfileRead)
+def set_profile_photos(
+    profile_id: str,
+    body: ProfilePhotosSet,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Replace the draft's photo list in one go - adding, removing, reordering
+    and captioning are all just a new list. The first photo is the cover."""
+    profile = _get_owned_draft(profile_id, current_user, session)
+
+    if len(body.photos) > MAX_PHOTOS_PER_PROFILE:
+        raise HTTPException(
+            status_code=400, detail=f"A profile can have at most {MAX_PHOTOS_PER_PROFILE} photos"
+        )
+    photo_ids = [item.photo_id for item in body.photos]
+    if len(set(photo_ids)) != len(photo_ids):
+        raise HTTPException(status_code=400, detail="A photo can only appear once per profile")
+    for photo_id in photo_ids:
+        photo = session.get(Photo, photo_id)
+        if photo is None or photo.owner_id != current_user.id or photo.archived:
+            raise HTTPException(status_code=404, detail="Photo not found")
+
+    for link in ordered_photo_links(profile.id, session):
+        session.delete(link)
+    session.flush()
+    for position, item in enumerate(body.photos):
+        caption = (item.caption or "").strip() or None
+        session.add(
+            ProfilePhoto(
+                profile_id=profile.id, photo_id=item.photo_id, position=position, caption=caption
+            )
+        )
+
+    profile.updated_at = _utcnow()
+    session.add(profile)
+    session.commit()
+    session.refresh(profile)
+    return to_read(profile, session, current_user)
+
+
+@router.delete("/{profile_id}", status_code=204)
+def delete_profile(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Only drafts can be deleted. A submitted profile has been voted on, and
+    those votes are part of other profiles' ratings too - retire it instead."""
+    profile = _get_owned_profile(profile_id, current_user, session)
+    if profile.status != DRAFT:
+        raise HTTPException(
+            status_code=409, detail="Submitted profiles can't be deleted - retire it instead"
+        )
+    for link in ordered_photo_links(profile.id, session):
+        session.delete(link)
+    session.delete(profile)
+    session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/{profile_id}/duplicate", response_model=ProfileRead, status_code=201)
+def duplicate_profile(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """A new draft with the same card content and photos, in the same order.
+    This is how a submitted profile gets "edited": the copy is a separate
+    profile with its own fresh rating. Photos the owner has since deleted
+    (archived) aren't carried over."""
+    original = _get_owned_profile(profile_id, current_user, session)
+
+    copy = Profile(
+        **{field: getattr(original, field) for field in CARD_FIELDS},
+        label=f"{original.label} (copy)",
+        is_public=original.is_public,
+        owner_id=current_user.id,
+    )
+    session.add(copy)
+    session.flush()
+
+    position = 0
+    for link in ordered_photo_links(original.id, session):
+        photo = session.get(Photo, link.photo_id)
+        if photo is None or photo.archived:
+            continue
+        session.add(
+            ProfilePhoto(
+                profile_id=copy.id, photo_id=link.photo_id, position=position, caption=link.caption
+            )
+        )
+        position += 1
+
+    session.commit()
+    session.refresh(copy)
+    return to_read(copy, session, current_user)
+
+
+@router.post("/{profile_id}/submit", response_model=ProfileRead)
+def submit_profile(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Submit a draft for rating: it enters the comparison pool and is
+    locked for good, so every vote it gets is about the same profile."""
+    profile = _get_owned_draft(profile_id, current_user, session)
+    missing = missing_for_submission(profile, session)
+    if missing:
+        raise HTTPException(
+            status_code=400, detail=f"Before submitting, add {', '.join(missing)}"
+        )
+
+    profile.status = SUBMITTED
+    profile.submitted_at = profile.updated_at = _utcnow()
+    session.add(profile)
+    session.commit()
+    session.refresh(profile)
+    return to_read(profile, session, current_user)
+
+
+@router.post("/{profile_id}/retire", response_model=ProfileRead)
+def retire_profile(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Take a submitted profile out of the comparison pool. It keeps its
+    rating, history and place on the leaderboard. Retiring is one-way."""
+    profile = _get_owned_profile(profile_id, current_user, session)
+    if profile.status != SUBMITTED:
+        raise HTTPException(status_code=409, detail="Only a submitted profile can be retired")
+
+    profile.status = RETIRED
+    profile.updated_at = _utcnow()
+    session.add(profile)
+    session.commit()
+    session.refresh(profile)
+    return to_read(profile, session, current_user)
+
+
+@router.get("/{profile_id}/comparisons", response_model=list[Comparison])
+def get_profile_comparisons(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User | None = Depends(get_current_user_optional),
+):
+    profile = _get_viewable_profile(profile_id, current_user, session)
+    return session.exec(
+        select(Comparison)
+        .where((Comparison.winner_id == profile.id) | (Comparison.loser_id == profile.id))
+        .order_by(col(Comparison.created_at))
+    ).all()

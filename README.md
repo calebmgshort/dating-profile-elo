@@ -1,55 +1,76 @@
-# Photo Elo
+# Profile Elo
 
-Upload photos, compare them head-to-head, and watch a real, statistically
-meaningful rating emerge from the votes — like a chess rating, but for
-photos.
+Build dating profiles, submit them to be compared head-to-head, and watch a
+real, statistically meaningful rating emerge from the votes — like a chess
+rating, but for dating profiles. Keep several variants of your own profile
+and find out which one works best.
 
 ## How it works
 
-- **Upload**: any logged-in user can upload a photo and choose whether it's
-  **public** (shown on the shared gallery/leaderboard) or **private** (visible
-  only to them).
-- **Compare**: logged-in users are shown two photos at a time (drawn from all
-  photos in the system, public or private) and pick the better one. You are
-  never shown a pair that includes one of your own photos — you can't vote on
-  yourself. You're never shown the same pair twice, but other voters can
-  still be shown a pair you've compared.
-- **Rating**: each photo has a rating (starting at 1500, same scale as Elo)
+- **Photos**: each user has a private photo library. Upload a photo once and
+  use it on any number of your profiles. Uploads are re-encoded as JPEG with
+  all metadata (including EXIF location) stripped.
+- **Profiles**: a profile is a Tinder/Bumble-style card — ordered photos (the
+  first is the cover, up to 6), name, age, a few basics and a bio — plus a
+  private label only its owner sees, for telling variants apart. Every user
+  can have as many profiles as they like.
+- **Draft → submitted for rating → retired**: a new profile is a *draft*,
+  freely editable. **Submitting it for rating** puts it in the comparison pool
+  and locks it for good — its card content and photos can never change, so
+  every vote it receives is about the same profile. To try a change, duplicate
+  it into a new draft; the copy is a separate profile with its own fresh
+  rating. A submitted profile can't be deleted (its votes are part of other
+  profiles' ratings), only *retired*: it leaves the pool but keeps its rating
+  and its place on the leaderboard. A draft needs a name, an age of 18+ and at
+  least one photo before it can be submitted.
+- **Compare**: logged-in users are shown two submitted profiles at a time,
+  exactly as cards look on a dating app (tap a photo's left/right half to page
+  through the album), and pick one. You are never shown your own profiles, nor
+  the same pair twice; other voters can still be shown a pair you've compared.
+  Variants of the same man *can* be paired — that's the most direct answer to
+  "which version of my profile works better". Voters see only the card: no
+  rating, label or owner.
+- **Rating**: each profile has a rating (starting at 1500, same scale as Elo)
   and a rating deviation (RD) — a measure of how uncertain that rating still
   is. Both update after every comparison using the
-  [Glicko-1](http://www.glicko.net/glicko/glicko.pdf) system: a photo with
+  [Glicko-1](http://www.glicko.net/glicko/glicko.pdf) system: a profile with
   few comparisons (high RD) moves a lot on a single result; an established
-  photo with many comparisons (low RD) barely moves. On top of Glicko, each
-  voter's combined influence on a photo is capped, because people's tastes
-  differ: repeat votes from the same person count less and less, so a photo
-  only becomes certain once *many different people* have judged it. See
+  profile with many comparisons (low RD) barely moves. On top of Glicko, each
+  voter's combined influence on a profile is capped, because people's tastes
+  differ: repeat votes from the same person count less and less, so a profile
+  only becomes certain once *many different people* have judged it. (The cap
+  is per profile, not per man, so variants sharing a face are each counted
+  fresh — a known, accepted simplification.) See
   [backend/app/elo.py](backend/app/elo.py) for the full implementation, with
   each function's docstring cross-referenced to the paper's equations.
-- **Gallery**: a leaderboard of every *public* photo, ranked by rating, with
-  a `~95%` confidence range shown as a bar (`rating ± 1.96 × RD`). Logged-in
-  users additionally see their own private photos here (with a toggle to
-  flip a photo public/private) and can filter the view to just their own
-  uploads.
+- **Leaderboard**: every *public* submitted or retired profile, ranked by
+  rating, with a `~95%` confidence range shown as a bar
+  (`rating ± 1.96 × RD`). A profile can be switched private at any time: it's
+  still compared and rated, but only its owner sees where it ranks.
 - **Accounts**: just an email and a password. Auth is a JWT bearer token
   handed out on signup/login and sent as `Authorization: Bearer <token>` on
-  every subsequent request; the frontend stores it in `localStorage`.
+  every subsequent request; the frontend stores it in `localStorage`. Images
+  are fetched with the token too, since draft photos are private.
 
 ### Pages
 
 | Route       | Access         | What it is                                              |
 |-------------|----------------|----------------------------------------------------------|
-| `/`         | anyone         | Redirects to `/gallery` if logged in, `/welcome` if not   |
-| `/welcome`  | anyone         | Marketing/landing page with "Log in" / "Try it out"       |
-| `/gallery`  | anyone         | The leaderboard; upload form and privacy controls appear only when logged in |
+| `/`         | anyone         | Redirects to `/profiles` if logged in, `/welcome` if not  |
+| `/welcome`  | anyone         | Landing page                                              |
+| `/leaderboard` | anyone      | Ranked public profiles; click one to see its full card    |
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
-| `/test`     | anyone         | Placeholder page for future use                           |
+| `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
+| `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and retire |
+| `/photos`   | logged in only | Your photo library                                        |
 | `/login`    | anyone         | Combined log in / sign up form                            |
 
 ## Project layout
 
 ```
-backend/    FastAPI + SQLModel (SQLite) API
+backend/    FastAPI + SQLModel (SQLite) API: routers/ for auth, photos,
+            profiles, comparisons; elo.py for the rating math
 frontend/   React + Vite + MUI single-page app
 ```
 
@@ -97,7 +118,7 @@ cd backend
 ```
 
 After changing `VOTER_TASTE_SPREAD` in `backend/app/elo.py` (or the rating
-math generally), recompute every photo's rating from the stored votes:
+math generally), recompute every profile's rating from the stored votes:
 
 ```bash
 cd backend
@@ -130,11 +151,20 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `POST /auth/signup` | — | `{email, password}` → token + user |
 | `POST /auth/login` | — | `{email, password}` → token + user |
 | `GET /auth/me` | required | current user |
-| `POST /photos` | required | multipart upload; `is_public` form field (default `true`) |
-| `GET /photos` | optional | anonymous: public photos only; logged in: public + your own |
-| `GET /photos/{id}` | optional | 404s for a private photo you don't own |
-| `PATCH /photos/{id}` | required, owner only | `{is_public}` — toggle visibility |
-| `GET /photos/{id}/image` | — | raw image bytes (unauthenticated, since `<img>` tags can't send tokens) |
-| `GET /comparisons/next` | required | next pair this voter hasn't compared yet |
-| `POST /comparisons` | required | `{winner_id, loser_id}` — records a vote (attributed to the logged-in voter) and updates ratings; 403 if either photo is your own |
-| `GET /photos/{id}/comparisons` | required | a photo's comparison history |
+| `POST /photos` | required | multipart upload into your library |
+| `GET /photos` | required | your library (archived photos excluded) |
+| `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
+| `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public: anyone, private: logged-in voters) |
+| `GET /profiles` | optional | leaderboard: submitted/retired profiles that are public, plus your own private ones |
+| `GET /profiles/mine` | required | all your profiles, drafts included |
+| `POST /profiles` | required | `{label, ...card fields}` → new draft |
+| `GET /profiles/{id}` | optional | owner: any status; others: public submitted/retired only |
+| `PATCH /profiles/{id}` | required, owner only | `label`/`is_public` any time; card fields drafts only (409 otherwise) |
+| `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
+| `DELETE /profiles/{id}` | required, owner only | drafts only; retire a submitted profile instead |
+| `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos |
+| `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
+| `POST /profiles/{id}/retire` | required, owner only | submitted → retired: leaves the pool, keeps its rating |
+| `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
+| `GET /comparisons/next` | required | next pair of submitted profiles this voter hasn't compared yet (card content only) |
+| `POST /comparisons` | required | `{winner_id, loser_id, draw?}` — records a vote and updates ratings; 403 if either profile is your own, 409 unless both are submitted |
