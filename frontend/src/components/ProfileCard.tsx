@@ -11,13 +11,14 @@ import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 
 import type { ProfileCardData } from "../api";
+import { type HeightUnit, formatHeight, useHeightUnit } from "../height";
 import AuthImage, { preloadPhotos } from "./AuthImage";
 
-function infoChips(profile: ProfileCardData) {
+function infoChips(profile: ProfileCardData, heightUnit: HeightUnit) {
   const chips: { icon: React.ReactElement; label: string }[] = [];
   if (profile.city) chips.push({ icon: <LocationOnIcon />, label: profile.city });
   if (profile.height_cm)
-    chips.push({ icon: <HeightIcon />, label: `${profile.height_cm} cm` });
+    chips.push({ icon: <HeightIcon />, label: formatHeight(profile.height_cm, heightUnit) });
   if (profile.relationship_intent)
     chips.push({ icon: <FavoriteBorderIcon />, label: profile.relationship_intent });
   if (profile.drinking)
@@ -36,6 +37,7 @@ function infoChips(profile: ProfileCardData) {
 export default function ProfileCard({ profile }: { profile: ProfileCardData }) {
   const photos = profile.photos;
   const [index, setIndex] = useState(0);
+  const heightUnit = useHeightUnit();
   const current = photos[Math.min(index, Math.max(photos.length - 1, 0))];
 
   useEffect(() => {
@@ -47,6 +49,7 @@ export default function ProfileCard({ profile }: { profile: ProfileCardData }) {
     setIndex((i) => (i + delta + photos.length) % photos.length);
   };
 
+  const chips = infoChips(profile, heightUnit);
   const name = profile.display_name || "Unnamed";
   const heading = profile.age ? `${name}, ${profile.age}` : name;
 
@@ -139,9 +142,9 @@ export default function ProfileCard({ profile }: { profile: ProfileCardData }) {
       </Box>
 
       <Box sx={{ p: 2 }}>
-        {infoChips(profile).length > 0 && (
+        {chips.length > 0 && (
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
-            {infoChips(profile).map((chip, i) => (
+            {chips.map((chip, i) => (
               <Chip key={i} size="small" icon={chip.icon} label={chip.label} />
             ))}
           </Stack>

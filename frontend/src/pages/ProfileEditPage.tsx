@@ -23,6 +23,8 @@ import Snackbar from "@mui/material/Snackbar";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -39,6 +41,7 @@ import {
   submitProfile,
   updateProfile,
 } from "../api";
+import { cmToFeetInches, feetInchesToCm, setHeightUnit, useHeightUnit } from "../height";
 import ProfileCard from "../components/ProfileCard";
 import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
 import ProfilePreviewDialog from "../components/ProfilePreviewDialog";
@@ -60,6 +63,9 @@ type FormState = {
   display_name: string;
   age: string;
   height_cm: string;
+  // Imperial entry boxes; height_cm stays the source of truth.
+  height_ft: string;
+  height_in: string;
   city: string;
   relationship_intent: string;
   drinking: string;
@@ -76,6 +82,7 @@ function toForm(p: Profile): FormState {
     display_name: p.display_name,
     age: p.age?.toString() ?? "",
     height_cm: p.height_cm?.toString() ?? "",
+    ...feetInchesFields(p.height_cm),
     city: p.city ?? "",
     relationship_intent: p.relationship_intent ?? "",
     drinking: p.drinking ?? "",
@@ -85,6 +92,12 @@ function toForm(p: Profile): FormState {
     politics: p.politics ?? "",
     bio: p.bio,
   };
+}
+
+function feetInchesFields(cm: number | null): { height_ft: string; height_in: string } {
+  if (cm == null) return { height_ft: "", height_in: "" };
+  const { feet, inches } = cmToFeetInches(cm);
+  return { height_ft: feet.toString(), height_in: inches.toString() };
 }
 
 function toFields(f: FormState): CardFields & { label: string } {
@@ -266,6 +279,21 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
   const missing = missingForSubmission(profile);
 
   const set = (key: keyof FormState) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const heightUnit = useHeightUnit();
+
+  const setCm = (value: string) => {
+    const cm = parseInt(value, 10);
+    setForm((f) => ({ ...f, height_cm: value, ...feetInchesFields(Number.isFinite(cm) ? cm : null) }));
+  };
+  const setFeetInches = (key: "height_ft" | "height_in") => (value: string) =>
+    setForm((f) => {
+      const next = { ...f, [key]: value };
+      const feet = parseInt(next.height_ft, 10);
+      const inches = parseInt(next.height_in, 10);
+      const empty = !Number.isFinite(feet) && !Number.isFinite(inches);
+      const cm = empty ? "" : feetInchesToCm(feet || 0, inches || 0).toString();
+      return { ...next, height_cm: cm };
+    });
 
   const save = async () => {
     if (!form.label.trim()) {
@@ -336,7 +364,7 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
           />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField
-              label="Display name"
+              label="Name"
               fullWidth
               value={form.display_name}
               onChange={(e) => set("display_name")(e.target.value)}
@@ -351,13 +379,44 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
           </Stack>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField label="City" fullWidth value={form.city} onChange={(e) => set("city")(e.target.value)} />
-            <TextField
-              label="Height (cm)"
-              type="number"
-              sx={{ width: { sm: 140 } }}
-              value={form.height_cm}
-              onChange={(e) => set("height_cm")(e.target.value)}
-            />
+          </Stack>
+          <Stack direction="row" spacing={2} alignItems="center">
+            {heightUnit === "cm" ? (
+              <TextField
+                label="Height (cm)"
+                type="number"
+                sx={{ width: 140 }}
+                value={form.height_cm}
+                onChange={(e) => setCm(e.target.value)}
+              />
+            ) : (
+              <>
+                <TextField
+                  label="Height (ft)"
+                  type="number"
+                  sx={{ width: 110 }}
+                  value={form.height_ft}
+                  onChange={(e) => setFeetInches("height_ft")(e.target.value)}
+                />
+                <TextField
+                  label="(in)"
+                  type="number"
+                  sx={{ width: 90 }}
+                  value={form.height_in}
+                  onChange={(e) => setFeetInches("height_in")(e.target.value)}
+                />
+              </>
+            )}
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={heightUnit}
+              onChange={(_, next) => next && setHeightUnit(next)}
+              aria-label="Height unit"
+            >
+              <ToggleButton value="cm">cm</ToggleButton>
+              <ToggleButton value="ftin">ft/in</ToggleButton>
+            </ToggleButtonGroup>
           </Stack>
           {selectField("relationship_intent", "Looking for", INTENT)}
         </Stack>

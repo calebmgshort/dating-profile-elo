@@ -3,10 +3,8 @@ import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import CardContent from "@mui/material/CardContent";
-import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import Grid from "@mui/material/Grid";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
@@ -22,7 +20,6 @@ export default function LeaderboardPage() {
   const { user } = useAuth();
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [onlyMine, setOnlyMine] = useState(false);
   const [previewing, setPreviewing] = useState<Profile | null>(null);
 
   useEffect(() => {
@@ -33,9 +30,8 @@ export default function LeaderboardPage() {
 
   const visibleProfiles = useMemo(() => {
     if (!profiles) return profiles;
-    const filtered = onlyMine ? profiles.filter((profile) => profile.is_mine) : profiles;
-    return [...filtered].sort((a, b) => a.ranking!.rank - b.ranking!.rank);
-  }, [profiles, onlyMine]);
+    return [...profiles].sort((a, b) => a.ranking!.rank - b.ranking!.rank);
+  }, [profiles]);
 
   if (error) return <Alert severity="error">{error}</Alert>;
 
@@ -52,20 +48,9 @@ export default function LeaderboardPage() {
       <Typography variant="h4" gutterBottom>
         Leaderboard
       </Typography>
-      {user && (
-        <FormControlLabel
-          control={<Checkbox checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />}
-          label="Only show my profiles"
-          sx={{ mb: 2 }}
-        />
-      )}
 
       {visibleProfiles.length === 0 ? (
-        <Typography>
-          {onlyMine
-            ? "You haven't submitted any profiles for rating yet."
-            : "No profiles have been submitted for rating yet."}
-        </Typography>
+        <Typography>No profiles have been submitted for rating yet.</Typography>
       ) : (
         <Grid container spacing={2}>
           {visibleProfiles.map((profile) => {

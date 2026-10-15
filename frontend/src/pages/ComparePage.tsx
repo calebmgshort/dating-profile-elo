@@ -69,7 +69,7 @@ export default function ComparePage() {
   return (
     <Stack spacing={3}>
       <Box textAlign="center">
-        <Typography variant="h4">Which profile would you swipe right on?</Typography>
+        <Typography variant="h4">Which profile do you prefer?</Typography>
         <Typography variant="body2" color="text.secondary">
           Tap the left or right side of a photo to move through the album.
         </Typography>
