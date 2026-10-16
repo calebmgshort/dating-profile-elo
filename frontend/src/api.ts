@@ -315,3 +315,8 @@ export function login(email: string, password: string): Promise<AuthResponse> {
 export function getCurrentUser(): Promise<User> {
   return request<User>("/auth/me");
 }
+
+// Permanent. The password is asked for again as a safeguard.
+export function deleteAccount(password: string): Promise<void> {
+  return request<void>("/auth/me", jsonBody("DELETE", { password }));
+}

@@ -19,6 +19,11 @@ class SignupRequest(LoginRequest):
     birth_date: date
 
 
+class AccountDelete(SQLModel):
+    # Asked for again, so a stolen or left-open session can't delete the account.
+    password: str
+
+
 class UserRead(SQLModel):
     id: str
     email: str

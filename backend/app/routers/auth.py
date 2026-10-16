@@ -1,12 +1,14 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, select
 
+from app.account_deletion import delete_account
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.db import get_session
 from app.models import MINIMUM_AGE, User, age_on
-from app.schemas import LoginRequest, SignupRequest, Token, UserRead
+from app.schemas import AccountDelete, LoginRequest, SignupRequest, Token, UserRead
+from app.storage import delete_photo_file
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -70,3 +72,19 @@ def login(user_in: LoginRequest, session: Session = Depends(get_session)):
 @router.get("/me", response_model=UserRead)
 def read_current_user(current_user: User = Depends(get_current_user)):
     return _user_read(current_user)
+
+
+@router.delete("/me", status_code=204)
+def delete_current_user(
+    body: AccountDelete,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Delete the account for good (see app.account_deletion)."""
+    if not verify_password(body.password, current_user.password_hash):
+        raise HTTPException(status_code=403, detail="Incorrect password")
+    filenames = delete_account(session, current_user)
+    session.commit()
+    for filename in filenames:
+        delete_photo_file(filename)
+    return Response(status_code=204)

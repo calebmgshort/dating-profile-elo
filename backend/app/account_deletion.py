@@ -1,0 +1,70 @@
+"""Deleting an account: everything personal goes, but the rows votes point
+at stay, so other profiles' ratings and the vote history still add up and
+votes can still be split by who voted on whom."""
+from datetime import datetime, timezone
+
+from sqlmodel import Session, select
+
+from app.models import DRAFT, RETIRED, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
+
+# What a deleted user's rated profiles keep: enough to analyse votes by who
+# was on the card, little enough not to say who they were.
+KEPT_PROFILE_FIELDS = ("gender", "age", "height_cm")
+
+# Everything else is reset to these.
+_CLEARED_PROFILE_FIELDS = {
+    "label": "",
+    "display_name": "",
+    "city": None,
+    "relationship_intent": None,
+    "drinking": None,
+    "smoking": None,
+    "kids": None,
+    "religion": None,
+    "politics": None,
+    "bio": "",
+}
+
+
+def delete_account(session: Session, user: User) -> list[str]:
+    """Strip the account and everything it owns, without committing.
+    Returns the photo files to delete once the commit succeeds - deleting
+    them first could leave a profile pointing at a missing file if the
+    commit failed."""
+    now = datetime.now(timezone.utc)
+
+    for profile in session.exec(select(Profile).where(Profile.owner_id == user.id)).all():
+        for link in session.exec(select(ProfilePhoto).where(ProfilePhoto.profile_id == profile.id)).all():
+            session.delete(link)
+        if profile.status == DRAFT:
+            # Never voted on, so nothing points at it.
+            session.delete(profile)
+            continue
+        for field, value in _CLEARED_PROFILE_FIELDS.items():
+            setattr(profile, field, value)
+        profile.status = RETIRED
+        profile.is_public = False
+        profile.is_active = False
+        profile.updated_at = now
+        session.add(profile)
+    session.flush()
+
+    filenames = []
+    for photo in session.exec(select(Photo).where(Photo.owner_id == user.id)).all():
+        filenames.append(photo.filename)
+        session.delete(photo)
+
+    # Only there to cap how far this voter moves a profile, and they can't
+    # vote again.
+    for row in session.exec(
+        select(VoterProfileInformation).where(VoterProfileInformation.voter_id == user.id)
+    ).all():
+        session.delete(row)
+
+    user.email = None
+    user.password_hash = None
+    user.birth_date = user.birth_date.replace(day=1)
+    user.karma = 0
+    user.deleted_at = now
+    session.add(user)
+    return filenames

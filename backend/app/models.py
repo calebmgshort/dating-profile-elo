@@ -48,15 +48,20 @@ STARTING_KARMA = 5
 
 class User(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
-    email: str = Field(unique=True, index=True)
-    password_hash: str
+    # Both None once the account is deleted (app.account_deletion): nobody
+    # can log in as it, and the email is free to sign up with again.
+    email: str | None = Field(default=None, unique=True, index=True)
+    password_hash: str | None = None
     # Both required at signup, which turns away anyone under MINIMUM_AGE.
+    # Kept after deletion, the birth date cut to its month, so the votes
+    # this user cast can still be split by who cast them.
     gender: str
     birth_date: date
     # Earned 1 per vote cast; spent 1 per vote one of this user's active
     # profiles receives as the subject (see app.matchmaking). Never negative.
     karma: int = Field(default=STARTING_KARMA)
     created_at: datetime = Field(default_factory=_utcnow)
+    deleted_at: datetime | None = None
 
 
 class Photo(SQLModel, table=True):

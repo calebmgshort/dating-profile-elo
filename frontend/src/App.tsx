@@ -1,3 +1,4 @@
+import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import CalculateIcon from "@mui/icons-material/Calculate";
 import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
 import LeaderboardIcon from "@mui/icons-material/Leaderboard";
@@ -10,6 +11,7 @@ import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Container from "@mui/material/Container";
+import IconButton from "@mui/material/IconButton";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Toolbar from "@mui/material/Toolbar";
@@ -19,6 +21,7 @@ import type { ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./AuthContext";
+import AccountPage from "./pages/AccountPage";
 import ComparePage from "./pages/ComparePage";
 import HowItWorksPage from "./pages/HowItWorksPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
@@ -82,6 +85,11 @@ function NavBar() {
             <Typography variant="body2" sx={{ mr: 2, display: { xs: "none", lg: "block" } }}>
               {user.email}
             </Typography>
+            <Tooltip title="Account">
+              <IconButton color="inherit" onClick={() => navigate("/account")} aria-label="Account">
+                <AccountCircleIcon />
+              </IconButton>
+            </Tooltip>
             <Button color="inherit" onClick={logout} sx={{ flexShrink: 0, whiteSpace: "nowrap" }}>
               Log out
             </Button>
@@ -175,6 +183,14 @@ function AppShell() {
               element={
                 <RequireAuth>
                   <PhotosPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/account"
+              element={
+                <RequireAuth>
+                  <AccountPage />
                 </RequireAuth>
               }
             />

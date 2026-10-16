@@ -40,7 +40,9 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def verify_password(password: str, password_hash: str) -> bool:
+def verify_password(password: str, password_hash: str | None) -> bool:
+    if password_hash is None:  # a deleted account
+        return False
     # bcrypt raises rather than truncating past 72 bytes; a real account's
     # password can never be longer (signup rejects it), so this can only be
     # a wrong/oversized guess and should fail closed instead of 500ing.
@@ -61,7 +63,11 @@ def _decode_user(credentials: HTTPAuthorizationCredentials | None, session: Sess
         payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.PyJWTError:
         return None
-    return session.get(User, payload.get("sub"))
+    user = session.get(User, payload.get("sub"))
+    # A deleted account's tokens stop working at once, not when they expire.
+    if user is None or user.deleted_at is not None:
+        return None
+    return user
 
 
 def get_current_user(

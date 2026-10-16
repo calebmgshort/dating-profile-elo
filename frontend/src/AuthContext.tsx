@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useS
 import {
   type SignupDetails,
   type User,
+  deleteAccount as apiDeleteAccount,
   getAuthToken,
   getCurrentUser,
   login as apiLogin,
@@ -16,6 +17,8 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   signup: (details: SignupDetails) => Promise<void>;
   logout: () => void;
+  // Deletes the account for good, then logs out.
+  deleteAccount: (password: string) => Promise<void>;
   // Re-reads the user (e.g. their karma, which other people's votes spend).
   refreshUser: () => Promise<void>;
   setKarma: (karma: number) => void;
@@ -55,6 +58,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
+  const deleteAccount = async (password: string) => {
+    await apiDeleteAccount(password);
+    logout();
+  };
+
   const refreshUser = useCallback(async () => {
     setUser(await getCurrentUser());
   }, []);
@@ -64,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout, refreshUser, setKarma }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, logout, deleteAccount, refreshUser, setKarma }}>
       {children}
     </AuthContext.Provider>
   );
