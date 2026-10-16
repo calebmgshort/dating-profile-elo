@@ -10,17 +10,10 @@ import Typography from "@mui/material/Typography";
 import { type FormEvent, useState } from "react";
 
 import { useAuth } from "../AuthContext";
+import { ageOn } from "../age";
 import { ApiError, GENDER_LABELS, type Gender } from "../api";
 
 const MINIMUM_AGE = 18;
-
-// Mirrors the backend's age_on.
-function ageOn(birthDate: string, today: Date): number {
-  const [year, month, day] = birthDate.split("-").map(Number);
-  const beforeBirthday =
-    today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day);
-  return today.getFullYear() - year - (beforeBirthday ? 1 : 0);
-}
 
 export default function LoginPage() {
   const { login, signup } = useAuth();

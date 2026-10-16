@@ -224,8 +224,8 @@ export function getProfile(profileId: string): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}`);
 }
 
-export function createProfile(label: string): Promise<Profile> {
-  return request<Profile>("/profiles", jsonBody("POST", { label }));
+export function createProfile(label: string, fields: Partial<CardFields> = {}): Promise<Profile> {
+  return request<Profile>("/profiles", jsonBody("POST", { label, ...fields }));
 }
 
 export function updateProfile(

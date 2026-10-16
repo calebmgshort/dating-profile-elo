@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
+import { ageOn } from "../age";
 import {
   ApiError,
   STATUS_LABELS,
@@ -152,7 +153,9 @@ export default function ProfilesPage() {
     setCreating(true);
     setError(null);
     try {
-      const profile = await createProfile(label.trim());
+      // Start from the user's own age; they can change it in the editor.
+      const age = user ? ageOn(user.birth_date, new Date()) : null;
+      const profile = await createProfile(label.trim(), { age });
       navigate(`/profiles/${profile.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not create profile");
