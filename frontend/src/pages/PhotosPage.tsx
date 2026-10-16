@@ -70,11 +70,14 @@ export default function PhotosPage() {
           Upload photos
         </PhotoUploadButton>
       </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Upload once, then use any photo on as many profiles as you like. Only you see this
         library; a photo is shown to others only once a profile using it is submitted for
         rating. Location data is stripped on upload. Only upload photos of yourself.
       </Typography>
+      <Alert severity="warning" sx={{ mb: 3 }}>
+        Photos containing nudity or children are not allowed.
+      </Alert>
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>

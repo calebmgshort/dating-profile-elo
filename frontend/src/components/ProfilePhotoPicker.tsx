@@ -195,7 +195,8 @@ function LibraryDialog({
       <DialogContent>
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
           <Typography variant="body2" color="text.secondary">
-            Pick up to {room} more. They're added in the order you pick them.
+            Pick up to {room} more. They're added in the order you pick them. Nudity and
+            children are prohibited.
           </Typography>
           <PhotoUploadButton
             size="small"
