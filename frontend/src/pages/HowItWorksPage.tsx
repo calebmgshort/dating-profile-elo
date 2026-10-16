@@ -208,9 +208,8 @@ function SimulationResults() {
               <TableCell>Scenario</TableCell>
               <TableCell align="right">95% range holds truth (ours)</TableCell>
               <TableCell align="right">95% range holds truth (plain Glicko)</TableCell>
-              <TableCell align="right">Rank range holds true rank (ours)</TableCell>
-              <TableCell align="right">Rank agreement (ours)</TableCell>
               <TableCell align="right">Avg. error (ours)</TableCell>
+              <TableCell align="right">Avg. error (plain Glicko)</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -222,9 +221,8 @@ function SimulationResults() {
                   <TableCell>{SCENARIO_TITLES[s.name] ?? s.name}</TableCell>
                   <CoverageCell value={ours.coverage_95} />
                   <CoverageCell value={plain.coverage_95} />
-                  <CoverageCell value={ours.rank_coverage} />
-                  <TableCell align="right">{ours.spearman.toFixed(2)}</TableCell>
                   <TableCell align="right">±{Math.round(ours.mean_abs_error)} pts</TableCell>
+                  <TableCell align="right">±{Math.round(plain.mean_abs_error)} pts</TableCell>
                 </TableRow>
               );
             })}
@@ -232,8 +230,7 @@ function SimulationResults() {
         </Table>
       </TableContainer>
       <Typography variant="body2" color="text.secondary">
-        Coverage within 92–99% is shown in bold; anything outside it in red. "Rank agreement" is the Spearman
-        correlation between our ranking and the true one (1.00 would be perfect).
+        Coverage within 92–99% is shown in bold; anything outside it in red.
       </Typography>
     </Stack>
   );
@@ -454,13 +451,7 @@ r'   = r + q · RD'² · g(RD_opp) · w · (result − E)`}
           </li>
           <li>
             <Typography>
-              <strong>Rank coverage</strong>: the same check for the rank ranges on the leaderboard.
-            </Typography>
-          </li>
-          <li>
-            <Typography>
-              <strong>Rank agreement</strong> and <strong>average error</strong>: how close the ranking and the
-              ratings themselves are to the truth.
+              <strong>Average error</strong>: how far the ratings themselves are from the truth.
             </Typography>
           </li>
         </Box>
