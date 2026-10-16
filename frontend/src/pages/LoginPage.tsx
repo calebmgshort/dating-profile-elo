@@ -3,19 +3,32 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Container from "@mui/material/Container";
 import Link from "@mui/material/Link";
+import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { type FormEvent, useState } from "react";
 
 import { useAuth } from "../AuthContext";
-import { ApiError } from "../api";
+import { ApiError, GENDER_LABELS, type Gender } from "../api";
+
+const MINIMUM_AGE = 18;
+
+// Mirrors the backend's age_on.
+function ageOn(birthDate: string, today: Date): number {
+  const [year, month, day] = birthDate.split("-").map(Number);
+  const beforeBirthday =
+    today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day);
+  return today.getFullYear() - year - (beforeBirthday ? 1 : 0);
+}
 
 export default function LoginPage() {
   const { login, signup } = useAuth();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [gender, setGender] = useState<Gender | "">("");
+  const [birthDate, setBirthDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -27,7 +40,11 @@ export default function LoginPage() {
       if (mode === "login") {
         await login(email, password);
       } else {
-        await signup(email, password);
+        if (!gender) throw new ApiError(400, "Please choose a gender");
+        if (ageOn(birthDate, new Date()) < MINIMUM_AGE) {
+          throw new ApiError(403, `You must be at least ${MINIMUM_AGE} to sign up`);
+        }
+        await signup({ email, password, gender, birth_date: birthDate });
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
@@ -63,6 +80,33 @@ export default function LoginPage() {
             helperText={mode === "signup" ? "At least 8 characters" : undefined}
             required
           />
+          {mode === "signup" && (
+            <>
+              <TextField
+                select
+                label="Gender"
+                value={gender}
+                onChange={(e) => setGender(e.target.value as Gender)}
+                required
+              >
+                {(Object.keys(GENDER_LABELS) as Gender[]).map((g) => (
+                  <MenuItem key={g} value={g}>
+                    {GENDER_LABELS[g]}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                label="Birth date"
+                type="date"
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                autoComplete="bday"
+                helperText={`You must be at least ${MINIMUM_AGE}`}
+                InputLabelProps={{ shrink: true }}
+                required
+              />
+            </>
+          )}
 
           <Button type="submit" variant="contained" disabled={submitting}>
             {mode === "login" ? "Log in" : "Sign up"}

@@ -96,7 +96,8 @@ def create_profile(
     current_user: User = Depends(get_current_user),
 ):
     profile = Profile(
-        **profile_in.model_dump(exclude={"label"}),
+        **profile_in.model_dump(exclude={"label", "gender"}),
+        gender=profile_in.gender or current_user.gender,
         label=_clean_label(profile_in.label),
         owner_id=current_user.id,
     )

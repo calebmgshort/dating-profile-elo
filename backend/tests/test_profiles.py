@@ -121,6 +121,40 @@ def test_submit_requires_an_adult_age(client):
     assert response.status_code == 400
 
 
+def test_new_profile_takes_its_owners_gender_unless_given_one(client):
+    token = fresh_token(client)  # signs up as male
+    default = client.post("/profiles", json={"label": "a"}, headers=auth(token)).json()
+    explicit = client.post(
+        "/profiles", json={"label": "b", "gender": "female"}, headers=auth(token)
+    ).json()
+    assert default["gender"] == "male"
+    assert explicit["gender"] == "female"
+
+
+def test_profile_gender_must_be_a_known_value(client):
+    token = fresh_token(client)
+    response = client.post(
+        "/profiles", json={"label": "a", "gender": "other"}, headers=auth(token)
+    )
+    assert response.status_code == 422
+
+
+def test_submit_requires_a_gender(client):
+    token = fresh_token(client)
+    draft = create_draft(client, token)
+    client.patch(f"/profiles/{draft['id']}", json={"gender": None}, headers=auth(token))
+    response = client.post(f"/profiles/{draft['id']}/submit", headers=auth(token))
+    assert response.status_code == 400
+    assert "a gender" in response.json()["detail"]
+
+
+def test_duplicate_keeps_gender(client):
+    token = fresh_token(client)
+    profile = create_profile(client, token=token, gender="non-binary")
+    copy = client.post(f"/profiles/{profile['id']}/duplicate", headers=auth(token)).json()
+    assert copy["gender"] == "non-binary"
+
+
 def test_submitted_profile_is_locked(client):
     token = fresh_token(client)
     profile = create_profile(client, token=token)

@@ -14,6 +14,14 @@ def _tiny_png() -> bytes:
 TINY_PNG = _tiny_png()
 
 
+# The demographics every signup needs, for tests that don't care about them.
+SIGNUP_DEMOGRAPHICS = {"gender": "male", "birth_date": "1995-06-15"}
+
+
+def signup_body(email: str, password: str = "password123", **overrides) -> dict:
+    return {"email": email, "password": password, **SIGNUP_DEMOGRAPHICS, **overrides}
+
+
 def auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
@@ -21,7 +29,7 @@ def auth(token: str) -> dict:
 def fresh_token(client) -> str:
     response = client.post(
         "/auth/signup",
-        json={"email": f"user-{uuid4().hex}@example.com", "password": "password123"},
+        json=signup_body(f"user-{uuid4().hex}@example.com"),
     )
     assert response.status_code == 200
     return response.json()["access_token"]

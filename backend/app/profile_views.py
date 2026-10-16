@@ -3,11 +3,12 @@ sees, and the fuller read (status, rating, rank) for leaderboards and owners."""
 from sqlmodel import Session, col, select
 
 from app.elo import STARTING_ELO, confidence_margin
-from app.models import DRAFT, Profile, ProfilePhoto, User
+from app.models import DRAFT, MINIMUM_AGE, Profile, ProfilePhoto, User
 from app.schemas import ProfileCardRead, ProfilePhotoRead, ProfileRead, RankingRead
 
 CARD_FIELDS = (
     "display_name",
+    "gender",
     "age",
     "height_cm",
     "city",
@@ -37,10 +38,12 @@ def missing_for_submission(profile: Profile, session: Session) -> list[str]:
     missing = []
     if not profile.display_name.strip():
         missing.append("a name")
+    if profile.gender is None:
+        missing.append("a gender")
     if profile.age is None:
         missing.append("an age")
-    elif profile.age < 18:
-        missing.append("an age of at least 18")
+    elif profile.age < MINIMUM_AGE:
+        missing.append(f"an age of at least {MINIMUM_AGE}")
     if not ordered_photo_links(profile.id, session):
         missing.append("at least one photo")
     return missing

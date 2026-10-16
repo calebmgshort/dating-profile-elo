@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlmodel import Field, SQLModel
 
@@ -23,6 +23,24 @@ DRAFT = "draft"
 SUBMITTED = "submitted"
 RETIRED = "retired"
 
+# Gender values, for both a user (who they are, as a voter) and a profile
+# (who's on the card). A vote's voter_id, winner_id and loser_id lead to both
+# sides' gender and age, so ratings can later be split by who voted on whom.
+MALE = "male"
+FEMALE = "female"
+NON_BINARY = "non-binary"
+GENDERS = (MALE, FEMALE, NON_BINARY)
+
+# Nobody younger can sign up, and a profile can't claim a younger age.
+MINIMUM_AGE = 18
+
+
+def age_on(birth_date: date, today: date) -> int:
+    """Whole years from birth_date to today."""
+    before_birthday = (today.month, today.day) < (birth_date.month, birth_date.day)
+    return today.year - birth_date.year - before_birthday
+
+
 # Karma a new account starts with, so its first profile gets a few votes
 # before its owner has voted much themselves.
 STARTING_KARMA = 5
@@ -32,6 +50,9 @@ class User(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
     email: str = Field(unique=True, index=True)
     password_hash: str
+    # Both required at signup, which turns away anyone under MINIMUM_AGE.
+    gender: str
+    birth_date: date
     # Earned 1 per vote cast; spent 1 per vote one of this user's active
     # profiles receives as the subject (see app.matchmaking). Never negative.
     karma: int = Field(default=STARTING_KARMA)
@@ -67,6 +88,8 @@ class Profile(SQLModel, table=True):
 
     # Card content - locked once the profile is submitted.
     display_name: str = ""
+    # One of GENDERS. Defaults to the owner's own gender on creation.
+    gender: str | None = None
     age: int | None = None
     height_cm: int | None = None
     city: str | None = None

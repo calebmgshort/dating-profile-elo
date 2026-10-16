@@ -1,6 +1,6 @@
 import pytest
 
-from tests.helpers import auth, create_draft, create_profile, fresh_token
+from tests.helpers import auth, create_draft, create_profile, fresh_token, signup_body
 
 
 def _get(client, profile: dict) -> dict:
@@ -233,7 +233,7 @@ def test_cannot_vote_on_a_comparison_involving_your_own_profile(client):
 
 def test_comparison_records_the_voter_who_cast_it(client):
     voter = client.post(
-        "/auth/signup", json={"email": "voter@example.com", "password": "password123"}
+        "/auth/signup", json=signup_body("voter@example.com")
     ).json()
     winner = create_profile(client)
     loser = create_profile(client)

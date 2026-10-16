@@ -3,6 +3,7 @@ import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import HeightIcon from "@mui/icons-material/Height";
 import LocalBarIcon from "@mui/icons-material/LocalBar";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
+import PersonIcon from "@mui/icons-material/Person";
 import SmokingRoomsIcon from "@mui/icons-material/SmokingRooms";
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
@@ -10,12 +11,13 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 
-import type { ProfileCardData } from "../api";
+import { GENDER_LABELS, type ProfileCardData } from "../api";
 import { type HeightUnit, formatHeight, useHeightUnit } from "../height";
 import AuthImage, { preloadPhotos } from "./AuthImage";
 
 function infoChips(profile: ProfileCardData, heightUnit: HeightUnit) {
   const chips: { icon: React.ReactElement; label: string }[] = [];
+  if (profile.gender) chips.push({ icon: <PersonIcon />, label: GENDER_LABELS[profile.gender] });
   if (profile.city) chips.push({ icon: <LocationOnIcon />, label: profile.city });
   if (profile.height_cm)
     chips.push({ icon: <HeightIcon />, label: formatHeight(profile.height_cm, heightUnit) });

@@ -1,18 +1,29 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
 from sqlmodel import SQLModel
+
+# Mirrors app.models.GENDERS; validated by pydantic on the way in.
+Gender = Literal["male", "female", "non-binary"]
 
 # ---- auth ----
 
 
-class UserCreate(SQLModel):
+class LoginRequest(SQLModel):
     email: str
     password: str
+
+
+class SignupRequest(LoginRequest):
+    gender: Gender
+    birth_date: date
 
 
 class UserRead(SQLModel):
     id: str
     email: str
+    gender: str
+    birth_date: date
     karma: int
 
 
@@ -44,6 +55,8 @@ class LibraryPhotoRead(SQLModel):
 class ProfileCreate(SQLModel):
     label: str
     display_name: str = ""
+    # Omitted: the owner's own gender.
+    gender: Gender | None = None
     age: int | None = None
     height_cm: int | None = None
     city: str | None = None
@@ -64,6 +77,7 @@ class ProfileUpdate(SQLModel):
     is_active: bool | None = None
     # Card content: drafts only.
     display_name: str | None = None
+    gender: Gender | None = None
     age: int | None = None
     height_cm: int | None = None
     city: str | None = None
@@ -99,6 +113,7 @@ class ProfileCardRead(SQLModel):
 
     id: str
     display_name: str
+    gender: str | None
     age: int | None
     height_cm: int | None
     city: str | None

@@ -5,6 +5,7 @@ from sqlmodel.pool import StaticPool
 
 from app.db import get_session
 from app.main import app
+from tests.helpers import signup_body
 
 
 @pytest.fixture(name="engine")
@@ -35,7 +36,7 @@ def anon_client_fixture(engine):
 def client_fixture(anon_client):
     """A client logged in as a user who owns nothing - a pure voter."""
     signup = anon_client.post(
-        "/auth/signup", json={"email": "test@example.com", "password": "password123"}
+        "/auth/signup", json=signup_body("test@example.com")
     )
     anon_client.headers["Authorization"] = f"Bearer {signup.json()['access_token']}"
     return anon_client

@@ -1,10 +1,12 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.db import get_session
-from app.models import User
-from app.schemas import Token, UserCreate, UserRead
+from app.models import MINIMUM_AGE, User, age_on
+from app.schemas import LoginRequest, SignupRequest, Token, UserRead
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -16,38 +18,55 @@ def _normalize_email(email: str) -> str:
     return email
 
 
+def _user_read(user: User) -> UserRead:
+    return UserRead(
+        id=user.id, email=user.email, gender=user.gender, birth_date=user.birth_date, karma=user.karma
+    )
+
+
 @router.post("/signup", response_model=Token)
-def signup(user_in: UserCreate, session: Session = Depends(get_session)):
+def signup(user_in: SignupRequest, session: Session = Depends(get_session)):
     email = _normalize_email(user_in.email)
     if len(user_in.password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
     if len(user_in.password.encode("utf-8")) > 72:
         raise HTTPException(status_code=400, detail="Password must be at most 72 characters")
+    if user_in.birth_date > date.today():
+        raise HTTPException(status_code=400, detail="Birth date can't be in the future")
+    if age_on(user_in.birth_date, date.today()) < MINIMUM_AGE:
+        raise HTTPException(
+            status_code=403, detail=f"You must be at least {MINIMUM_AGE} to sign up"
+        )
 
     existing = session.exec(select(User).where(User.email == email)).first()
     if existing is not None:
         raise HTTPException(status_code=400, detail="An account with that email already exists")
 
-    user = User(email=email, password_hash=hash_password(user_in.password))
+    user = User(
+        email=email,
+        password_hash=hash_password(user_in.password),
+        gender=user_in.gender,
+        birth_date=user_in.birth_date,
+    )
     session.add(user)
     session.commit()
     session.refresh(user)
 
     token = create_access_token(user.id)
-    return Token(access_token=token, user=UserRead(id=user.id, email=user.email, karma=user.karma))
+    return Token(access_token=token, user=_user_read(user))
 
 
 @router.post("/login", response_model=Token)
-def login(user_in: UserCreate, session: Session = Depends(get_session)):
+def login(user_in: LoginRequest, session: Session = Depends(get_session)):
     email = _normalize_email(user_in.email)
     user = session.exec(select(User).where(User.email == email)).first()
     if user is None or not verify_password(user_in.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     token = create_access_token(user.id)
-    return Token(access_token=token, user=UserRead(id=user.id, email=user.email, karma=user.karma))
+    return Token(access_token=token, user=_user_read(user))
 
 
 @router.get("/me", response_model=UserRead)
 def read_current_user(current_user: User = Depends(get_current_user)):
-    return UserRead(id=current_user.id, email=current_user.email, karma=current_user.karma)
+    return _user_read(current_user)

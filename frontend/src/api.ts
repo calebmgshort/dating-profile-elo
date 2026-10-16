@@ -18,9 +18,20 @@ export function setAuthToken(token: string | null): void {
   }
 }
 
+export type Gender = "male" | "female" | "non-binary";
+
+export const GENDER_LABELS: Record<Gender, string> = {
+  male: "Male",
+  female: "Female",
+  "non-binary": "Non-binary",
+};
+
 export interface User {
   id: string;
   email: string;
+  gender: Gender;
+  // ISO date, e.g. "1995-06-15".
+  birth_date: string;
   // Earned 1 per vote cast; spent 1 per vote an active profile receives.
   karma: number;
 }
@@ -57,6 +68,7 @@ export interface ProfilePhoto {
 // The editable card content.
 export interface CardFields {
   display_name: string;
+  gender: Gender | null;
   age: number | null;
   height_cm: number | null;
   city: string | null;
@@ -280,12 +292,16 @@ export function submitComparison(
 
 // ---- auth ----
 
-export function signup(email: string, password: string): Promise<AuthResponse> {
-  return request<AuthResponse>("/auth/signup", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
+export interface SignupDetails {
+  email: string;
+  password: string;
+  gender: Gender;
+  // ISO date, e.g. "1995-06-15".
+  birth_date: string;
+}
+
+export function signup(details: SignupDetails): Promise<AuthResponse> {
+  return request<AuthResponse>("/auth/signup", jsonBody("POST", details));
 }
 
 export function login(email: string, password: string): Promise<AuthResponse> {

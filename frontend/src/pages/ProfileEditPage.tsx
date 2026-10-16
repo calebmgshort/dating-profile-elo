@@ -32,6 +32,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   ApiError,
   type CardFields,
+  GENDER_LABELS,
+  type Gender,
   type Profile,
   STATUS_LABELS,
   deleteProfile,
@@ -61,6 +63,7 @@ const POLITICS = ["Liberal", "Moderate", "Conservative", "Apolitical", "Other"];
 type FormState = {
   label: string;
   display_name: string;
+  gender: Gender | "";
   age: string;
   height_cm: string;
   // Imperial entry boxes; height_cm stays the source of truth.
@@ -80,6 +83,7 @@ function toForm(p: Profile): FormState {
   return {
     label: p.label,
     display_name: p.display_name,
+    gender: p.gender ?? "",
     age: p.age?.toString() ?? "",
     height_cm: p.height_cm?.toString() ?? "",
     ...feetInchesFields(p.height_cm),
@@ -109,6 +113,7 @@ function toFields(f: FormState): CardFields & { label: string } {
   return {
     label: f.label.trim(),
     display_name: f.display_name.trim(),
+    gender: f.gender || null,
     age: num(f.age),
     height_cm: num(f.height_cm),
     city: str(f.city),
@@ -127,6 +132,7 @@ function toFields(f: FormState): CardFields & { label: string } {
 function missingForSubmission(p: Profile): string[] {
   const missing = [];
   if (!p.display_name.trim()) missing.push("a name");
+  if (p.gender == null) missing.push("a gender");
   if (p.age == null) missing.push("an age");
   else if (p.age < 18) missing.push("an age of at least 18");
   if (p.photos.length === 0) missing.push("at least one photo");
@@ -370,9 +376,22 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
               onChange={(e) => set("display_name")(e.target.value)}
             />
             <TextField
+              select
+              label="Gender"
+              sx={{ width: { sm: 160 }, flexShrink: 0 }}
+              value={form.gender}
+              onChange={(e) => set("gender")(e.target.value)}
+            >
+              {(Object.keys(GENDER_LABELS) as Gender[]).map((g) => (
+                <MenuItem key={g} value={g}>
+                  {GENDER_LABELS[g]}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
               label="Age"
               type="number"
-              sx={{ width: { sm: 120 } }}
+              sx={{ width: { sm: 120 }, flexShrink: 0 }}
               value={form.age}
               onChange={(e) => set("age")(e.target.value)}
             />

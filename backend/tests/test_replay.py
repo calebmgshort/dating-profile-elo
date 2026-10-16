@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from sqlmodel import select
 
@@ -45,8 +47,8 @@ def test_replay_reproduces_ratings_built_up_vote_by_vote(client, session):
 
 
 def test_replay_overwrites_stale_ratings_and_history(session):
-    voter = User(email="v@example.com", password_hash="x")
-    owner = User(email="o@example.com", password_hash="x")
+    voter = User(email="v@example.com", password_hash="x", gender="male", birth_date=date(1990, 1, 1))
+    owner = User(email="o@example.com", password_hash="x", gender="female", birth_date=date(1990, 1, 1))
     session.add_all([voter, owner])
     session.commit()
 

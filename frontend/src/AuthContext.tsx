@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
 import {
+  type SignupDetails,
   type User,
   getAuthToken,
   getCurrentUser,
@@ -13,7 +14,7 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string) => Promise<void>;
+  signup: (details: SignupDetails) => Promise<void>;
   logout: () => void;
   // Re-reads the user (e.g. their karma, which other people's votes spend).
   refreshUser: () => Promise<void>;
@@ -43,8 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(response.user);
   };
 
-  const signup = async (email: string, password: string) => {
-    const response = await apiSignup(email, password);
+  const signup = async (details: SignupDetails) => {
+    const response = await apiSignup(details);
     setAuthToken(response.access_token);
     setUser(response.user);
   };
