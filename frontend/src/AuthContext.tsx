@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
 import {
   type User,
@@ -15,6 +15,9 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  // Re-reads the user (e.g. their karma, which other people's votes spend).
+  refreshUser: () => Promise<void>;
+  setKarma: (karma: number) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -51,8 +54,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
+  const refreshUser = useCallback(async () => {
+    setUser(await getCurrentUser());
+  }, []);
+
+  const setKarma = useCallback((karma: number) => {
+    setUser((current) => (current ? { ...current, karma } : current));
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, logout, refreshUser, setKarma }}>
       {children}
     </AuthContext.Provider>
   );

@@ -20,6 +20,11 @@ class RatingSystem:
         """(rating, rating deviation) for one photo."""
         raise NotImplementedError
 
+    def voter_information(self, voter_id: str, photo_id: str) -> float:
+        """How much this voter's votes have told the system about this photo
+        (sum of 1/d^2). Systems that ignore who voted report 0."""
+        return 0.0
+
 
 class CurrentGlicko(RatingSystem):
     """The app's current system: plain Glicko-1 via app.elo, ignoring who
@@ -69,6 +74,9 @@ class VoterAwareGlicko(RatingSystem):
 
     def estimate(self, photo_id: str) -> tuple[float, float]:
         return self._ratings[photo_id]
+
+    def voter_information(self, voter_id: str, photo_id: str) -> float:
+        return self._information.get((photo_id, voter_id), 0.0)
 
 
 SYSTEMS = {system.name: system for system in (CurrentGlicko, VoterAwareGlicko)}

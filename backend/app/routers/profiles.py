@@ -122,8 +122,8 @@ def update_profile(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    """The label (private) and public/private flag can change at any time.
-    Card content can only change while the profile is a draft."""
+    """The label (private), public/private flag and active flag can change
+    at any time. Card content can only change while the profile is a draft."""
     data = update.model_dump(exclude_unset=True)
     if any(field in data for field in CARD_FIELDS):
         profile = _get_owned_draft(profile_id, current_user, session)
@@ -132,8 +132,9 @@ def update_profile(
 
     if "label" in data:
         data["label"] = _clean_label(data["label"])
-    if data.get("is_public") is None:
-        data.pop("is_public", None)
+    for flag in ("is_public", "is_active"):
+        if data.get(flag) is None:
+            data.pop(flag, None)
 
     for field, value in data.items():
         setattr(profile, field, value)

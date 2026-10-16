@@ -427,7 +427,7 @@ r'   = r + q · RD'² · g(RD_opp) · w · (result − E)`}
           <li>
             <Typography>
               <strong>Votes</strong> are cast one at a time: a voter is picked (some vote much more than others),
-              shown a pair they haven't seen (the same pairing rule as the real app), and they pick a winner using the
+              shown a random pair they haven't seen, and they pick a winner using the
               probability curve from section 1, applied to <em>their</em> view of the two profiles.
             </Typography>
           </li>

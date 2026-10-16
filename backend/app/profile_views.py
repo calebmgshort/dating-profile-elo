@@ -102,6 +102,7 @@ def to_read(
         status=profile.status,
         submitted_at=profile.submitted_at,
         is_public=profile.is_public,
+        is_active=profile.is_active,
         elo=profile.elo,
         rating_deviation=profile.rating_deviation,
         games_played=profile.games_played,

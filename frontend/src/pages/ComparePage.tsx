@@ -4,8 +4,9 @@ import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useAuth } from "../AuthContext";
 import { ApiError, type ComparisonPair, getNextComparison, submitComparison } from "../api";
 import ProfileCard from "../components/ProfileCard";
 
@@ -18,11 +19,18 @@ type LoadState =
 export default function ComparePage() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [submitting, setSubmitting] = useState(false);
+  const { setKarma } = useAuth();
+  // When the current pair appeared, for the vote's response time.
+  const shownAt = useRef(0);
 
   const loadNextPair = useCallback(() => {
     setState({ status: "loading" });
     getNextComparison()
-      .then((pair) => setState({ status: "ready", pair }))
+      .then((pair) => {
+        setKarma(pair.voter_karma);
+        shownAt.current = performance.now();
+        setState({ status: "ready", pair });
+      })
       .catch((error) => {
         if (error instanceof ApiError && error.status === 404) {
           setState({ status: "unavailable", message: error.message });
@@ -30,16 +38,21 @@ export default function ComparePage() {
           setState({ status: "error", message: "Failed to load profiles to vote on" });
         }
       });
-  }, []);
+  }, [setKarma]);
 
   useEffect(() => {
     loadNextPair();
   }, [loadNextPair]);
 
-  const handlePick = async (winnerId: string, loserId: string, draw = false) => {
+  const handlePick = async (pair: ComparisonPair, winnerId: string, loserId: string, draw = false) => {
     setSubmitting(true);
     try {
-      await submitComparison(winnerId, loserId, draw);
+      await submitComparison(winnerId, loserId, {
+        draw,
+        subjectId: pair.subject_id,
+        responseMs: Math.round(performance.now() - shownAt.current),
+        shownFirstId: pair.profile_a.id,
+      });
       loadNextPair();
     } catch {
       setState({ status: "error", message: "Failed to submit your pick" });
@@ -64,14 +77,16 @@ export default function ComparePage() {
     return <Alert severity="error">{state.message}</Alert>;
   }
 
-  const { profile_a, profile_b } = state.pair;
+  const { pair } = state;
+  const { profile_a, profile_b } = pair;
 
   return (
     <Stack spacing={3}>
       <Box textAlign="center">
         <Typography variant="h4">Which profile do you prefer?</Typography>
         <Typography variant="body2" color="text.secondary">
-          Tap the left or right side of a photo to move through the album.
+          Tap the left or right side of a photo to move through the album. Each vote earns you 1
+          karma, which gets your own active profiles shown to voters.
         </Typography>
       </Box>
       <Stack
@@ -95,7 +110,7 @@ export default function ComparePage() {
                 size="large"
                 fullWidth
                 disabled={submitting}
-                onClick={() => handlePick(profile.id, other.id)}
+                onClick={() => handlePick(pair, profile.id, other.id)}
               >
                 Pick this profile
               </Button>
@@ -104,7 +119,7 @@ export default function ComparePage() {
         })}
       </Stack>
       <Box display="flex" justifyContent="center">
-        <Button disabled={submitting} onClick={() => handlePick(profile_a.id, profile_b.id, true)}>
+        <Button disabled={submitting} onClick={() => handlePick(pair, profile_a.id, profile_b.id, true)}>
           Tie / can't decide
         </Button>
       </Box>

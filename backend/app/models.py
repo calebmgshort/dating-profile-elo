@@ -23,11 +23,18 @@ DRAFT = "draft"
 SUBMITTED = "submitted"
 RETIRED = "retired"
 
+# Karma a new account starts with, so its first profile gets a few votes
+# before its owner has voted much themselves.
+STARTING_KARMA = 5
+
 
 class User(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
     email: str = Field(unique=True, index=True)
     password_hash: str
+    # Earned 1 per vote cast; spent 1 per vote one of this user's active
+    # profiles receives as the subject (see app.matchmaking). Never negative.
+    karma: int = Field(default=STARTING_KARMA)
     created_at: datetime = Field(default_factory=_utcnow)
 
 
@@ -77,6 +84,10 @@ class Profile(SQLModel, table=True):
     # profiles are still compared and rated; only their owner sees where
     # they rank. Changeable at any time, since it isn't card content.
     is_public: bool = Field(default=True)
+    # Whether the owner wants their karma spent on this profile. Active
+    # profiles whose owner has karma are shown to voters first. Changeable at
+    # any time; inactive profiles still get votes, just less often.
+    is_active: bool = Field(default=True)
 
     elo: float = STARTING_ELO
     rating_deviation: float = INITIAL_RATING_DEVIATION
@@ -112,6 +123,16 @@ class Comparison(SQLModel, table=True):
     winner_rd_after: float
     loser_rd_after: float
     draw: bool = Field(default=False)
+    # The profile this vote was for (app.matchmaking): its owner pays for it.
+    # None for votes cast before matchmaking existed.
+    subject_id: str | None = Field(default=None, foreign_key="profile.id")
+    # Whether the subject's owner was actually charged 1 karma.
+    karma_charged: bool = Field(default=False)
+    # Recorded to spot careless voting later; not used for anything yet.
+    # Milliseconds from the pair appearing to the vote, measured by the
+    # browser, and which profile was shown first (left, or top on a phone).
+    response_ms: int | None = None
+    shown_first_id: str | None = Field(default=None, foreign_key="profile.id")
     created_at: datetime = Field(default_factory=_utcnow)
 
 

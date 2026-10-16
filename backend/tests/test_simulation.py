@@ -4,7 +4,7 @@ import random
 import pytest
 
 from app.elo import INITIAL_RATING_DEVIATION
-from sim.run import run_scenario
+from sim.run import run_scenario, run_scenario_groups
 from sim.scenarios import SCENARIOS
 from sim.systems import CurrentGlicko, VoterAwareGlicko
 
@@ -78,3 +78,32 @@ def test_one_voter_alone_cannot_shrink_rd_below_taste_spread():
     _, rating_deviation = system.estimate("target")
     assert rating_deviation > floor
     assert rating_deviation < floor * 1.05  # ...but does get close to it
+
+
+def test_informative_pairing_stays_calibrated():
+    # Matching close opponents too tightly made 95% ranges overconfident;
+    # app.matchmaking's settings are chosen to keep them honest.
+    for scenario_name in ("crowd", "heavy_voter"):
+        _, summaries = _final_checkpoint(scenario_name, pairing="informative", system="voter_aware")
+        assert summaries["coverage_95"].mean >= 0.90
+        assert 0.80 <= summaries["z_rms"].mean <= 1.20
+
+
+def _checkpoint(scenario_name: str, pairing: str, votes: int, group: str = "all"):
+    rows = run_scenario_groups(SCENARIOS[scenario_name], "voter_aware", pairing, SEEDS)[group]
+    return next(summaries for target, _, summaries in rows if target == votes)
+
+
+def test_informative_pairing_serves_the_karma_tier_first():
+    random_pairs = _checkpoint("karma_minority", "per_voter", 500, group="karma")
+    informative = _checkpoint("karma_minority", "informative", 500, group="karma")
+    assert informative["ready_share"].mean > 0.8 > random_pairs["ready_share"].mean
+    assert informative["mean_abs_error"].mean < random_pairs["mean_abs_error"].mean - 15
+    assert informative["coverage_95"].mean >= 0.90
+
+
+def test_informative_pairing_catches_up_profiles_that_join_late():
+    random_pairs = _checkpoint("arrivals", "per_voter", 2000)
+    informative = _checkpoint("arrivals", "informative", 2000)
+    assert informative["ready_share"].mean > random_pairs["ready_share"].mean
+    assert informative["mean_abs_error"].mean < random_pairs["mean_abs_error"].mean

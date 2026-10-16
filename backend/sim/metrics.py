@@ -7,6 +7,7 @@ import math
 from dataclasses import dataclass
 
 from app.elo import confidence_margin
+from app.matchmaking import TARGET_RATING_DEVIATION
 
 from sim.systems import RatingSystem
 from sim.world import World
@@ -26,6 +27,13 @@ class Metrics:
     spearman: float
     # Mean |estimate - truth|, in rating points.
     mean_abs_error: float
+    # Fraction of photos whose RD is at or below app.matchmaking's target
+    # for this many voters, i.e. whose result is "ready". Higher is better.
+    ready_share: float
+    # Among photos that have reached the target RD, the mean number of votes
+    # they'd been in when they first did. Lower is better: fewer votes for
+    # the same certainty. NaN if none has reached it yet.
+    votes_to_target: float
 
 
 def _rank_for_value(all_values: list[float], value: float) -> int:
@@ -59,14 +67,25 @@ def _spearman(xs: list[float], ys: list[float]) -> float:
     return covariance / (spread_x * spread_y)
 
 
-def measure(world: World, system: RatingSystem) -> Metrics:
-    photo_ids = world.photo_ids
+def measure(
+    world: World, system: RatingSystem, pool_ids: list[str], photo_ids: list[str] | None = None,
+    votes_at_target: dict[str, int] | None = None,
+    target_rating_deviation: float = TARGET_RATING_DEVIATION,
+) -> Metrics:
+    """Metrics for photo_ids (default: the whole pool). The shift and the
+    rank ranges always come from the whole pool of photos present, so a
+    subgroup (e.g. the karma tier) is judged on the same leaderboard."""
+    photo_ids = pool_ids if photo_ids is None else photo_ids
+    votes_at_target = votes_at_target or {}
+    pool_truths = [world.truth(photo_id) for photo_id in pool_ids]
+    pool_ratings = [system.estimate(photo_id)[0] for photo_id in pool_ids]
+    shift = sum(pool_truths) / len(pool_truths) - sum(pool_ratings) / len(pool_ratings)
+
     truths = [world.truth(photo_id) for photo_id in photo_ids]
     estimates = [system.estimate(photo_id) for photo_id in photo_ids]
     ratings = [rating for rating, _ in estimates]
-    shift = sum(truths) / len(truths) - sum(ratings) / len(ratings)
 
-    covered = rank_covered = 0
+    covered = rank_covered = ready = 0
     z_squares = []
     abs_errors = []
     for truth, (rating, rd) in zip(truths, estimates):
@@ -75,13 +94,15 @@ def measure(world: World, system: RatingSystem) -> Metrics:
         covered += abs(error) <= margin
         z_squares.append((error / rd) ** 2)
         abs_errors.append(abs(error))
+        ready += rd <= target_rating_deviation
 
         # Rank ranges don't depend on the shift: every estimate moves together.
-        true_rank = _rank_for_value(truths, truth)
-        best_rank = _rank_for_value(ratings, rating + margin)
-        worst_rank = _rank_for_value(ratings, rating - margin)
+        true_rank = _rank_for_value(pool_truths, truth)
+        best_rank = _rank_for_value(pool_ratings, rating + margin)
+        worst_rank = _rank_for_value(pool_ratings, rating - margin)
         rank_covered += best_rank <= true_rank <= worst_rank
 
+    reached = [votes_at_target[photo_id] for photo_id in photo_ids if photo_id in votes_at_target]
     count = len(photo_ids)
     return Metrics(
         coverage_95=covered / count,
@@ -89,4 +110,6 @@ def measure(world: World, system: RatingSystem) -> Metrics:
         rank_coverage=rank_covered / count,
         spearman=_spearman(ratings, truths),
         mean_abs_error=sum(abs_errors) / count,
+        ready_share=ready / count,
+        votes_to_target=sum(reached) / len(reached) if reached else math.nan,
     )

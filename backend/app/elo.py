@@ -53,7 +53,7 @@ def expected_score(rating: float, opponent_rating: float, opponent_rating_deviat
 VOTER_TASTE_SPREAD = 150.0
 
 
-def _voter_precision(voter_information: float, taste_spread: float) -> float:
+def voter_precision(voter_information: float, taste_spread: float) -> float:
     """f(I) = I / (1 + tau^2 * I)
 
     I is the information (sum of 1/d^2) one voter's votes on a profile carry
@@ -63,6 +63,27 @@ def _voter_precision(voter_information: float, taste_spread: float) -> float:
     however many times they vote. Not from the Glicko paper - this is the
     standard way independent errors combine (variances add: 1/I + tau^2)."""
     return voter_information / (1 + taste_spread**2 * voter_information)
+
+
+def vote_weight(voter_information: float, game_information: float, taste_spread: float) -> float:
+    """w = (f(I + 1/d^2) - f(I)) / (1/d^2): the share of one vote's
+    information 1/d^2 that's new, given how much this voter has already told
+    us about this profile (I). 1 for a voter's first vote on a profile, less
+    for each repeat; always 1 when taste_spread = 0."""
+    return (
+        voter_precision(voter_information + game_information, taste_spread)
+        - voter_precision(voter_information, taste_spread)
+    ) / game_information
+
+
+def game_information(opponent_rating_deviation: float, predicted_score: float) -> float:
+    """1/d^2 = q^2 * g(RD_opponent)^2 * E * (1 - E)            (paper, "Step 3")
+
+    How much one game tells us about a player: most for a close result
+    against a well-known opponent, least for a predictable blowout or an
+    opponent whose own rating is a guess."""
+    impact = _impact_factor(opponent_rating_deviation)
+    return _LOGISTIC_RATE**2 * impact**2 * predicted_score * (1 - predicted_score)
 
 
 def _update_one_side(
@@ -91,12 +112,9 @@ def _update_one_side(
     # d^2: how much new information this one game provides (in RD^2 units) —
     # largest for a close, uncertain result (E near 0.5), smallest for a
     # predictable blowout (E near 0 or 1).
-    variance = 1 / (_LOGISTIC_RATE**2 * impact**2 * predicted_score * (1 - predicted_score))
-    game_information = 1 / variance
-    weight = (
-        _voter_precision(voter_information + game_information, taste_spread)
-        - _voter_precision(voter_information, taste_spread)
-    ) / game_information
+    information = game_information(opponent_rating_deviation, predicted_score)
+    variance = 1 / information
+    weight = vote_weight(voter_information, information, taste_spread)
 
     # RD': combine old uncertainty with this game's new information
     # (1/variance is a "precision"; precisions add — same trick as combining
@@ -106,7 +124,7 @@ def _update_one_side(
     # how much we're still allowed to move (new RD^2), by impact, and by
     # how much of this vote is new information.
     new_rating = rating + _LOGISTIC_RATE * new_rating_deviation**2 * impact * weight * (actual_score - predicted_score)
-    return new_rating, new_rating_deviation, voter_information + game_information
+    return new_rating, new_rating_deviation, voter_information + information
 
 
 def update_ratings(

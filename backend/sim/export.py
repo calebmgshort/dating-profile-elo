@@ -13,7 +13,9 @@ from app.elo import VOTER_TASTE_SPREAD
 from sim.run import run_scenario
 from sim.scenarios import SCENARIOS
 
-# The app's pairing rule (backend/app/pairing.py): each voter sees each pair at most once.
+# Random pairs, each voter seeing each pair at most once: this page is about
+# the rating math, so it's kept apart from matchmaking (which the
+# "informative" policy simulates; see python -m sim.run --pairing).
 PAIRING = "per_voter"
 SYSTEMS = ("current_glicko", "voter_aware")
 DEFAULT_OUT = Path(__file__).resolve().parents[2] / "frontend" / "src" / "simulationResults.json"

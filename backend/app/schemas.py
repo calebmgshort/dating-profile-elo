@@ -13,6 +13,7 @@ class UserCreate(SQLModel):
 class UserRead(SQLModel):
     id: str
     email: str
+    karma: int
 
 
 class Token(SQLModel):
@@ -60,6 +61,7 @@ class ProfileUpdate(SQLModel):
     # Changeable at any time.
     label: str | None = None
     is_public: bool | None = None
+    is_active: bool | None = None
     # Card content: drafts only.
     display_name: str | None = None
     age: int | None = None
@@ -130,6 +132,8 @@ class ProfileRead(ProfileCardRead):
     status: str
     submitted_at: datetime | None
     is_public: bool
+    # Whether its owner's karma is spent on getting it votes.
+    is_active: bool
     elo: float
     rating_deviation: float
     games_played: int
@@ -143,8 +147,14 @@ class ProfileRead(ProfileCardRead):
 
 
 class ComparisonPair(SQLModel):
+    # In display order: profile_a is shown first (left, or top on a phone).
     profile_a: ProfileCardRead
     profile_b: ProfileCardRead
+    # Which of the two the vote is for; its owner pays for it in karma.
+    # Sent back with the vote.
+    subject_id: str
+    # The voter's own balance, so the page can show it without another request.
+    voter_karma: int
 
 
 class ComparisonCreate(SQLModel):
@@ -153,3 +163,10 @@ class ComparisonCreate(SQLModel):
     # When True, winner_id/loser_id are just the two profiles compared (order
     # doesn't matter) and both are scored as a tie rather than a win/loss.
     draw: bool = False
+    # From the ComparisonPair. Optional so a vote without it still counts;
+    # then nobody is charged karma for it.
+    subject_id: str | None = None
+    # Milliseconds from the pair appearing to the vote, and which profile was
+    # shown first. Recorded only, to help spot careless voting later.
+    response_ms: int | None = None
+    shown_first_id: str | None = None

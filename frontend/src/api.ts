@@ -21,6 +21,8 @@ export function setAuthToken(token: string | null): void {
 export interface User {
   id: string;
   email: string;
+  // Earned 1 per vote cast; spent 1 per vote an active profile receives.
+  karma: number;
 }
 
 export interface AuthResponse {
@@ -89,6 +91,8 @@ export interface Profile extends ProfileCardData {
   status: ProfileStatus;
   submitted_at: string | null;
   is_public: boolean;
+  // Whether the owner's karma is spent on getting it votes.
+  is_active: boolean;
   elo: number;
   rating_deviation: number;
   games_played: number;
@@ -111,12 +115,20 @@ export interface Comparison {
   winner_rd_after: number;
   loser_rd_after: number;
   draw: boolean;
+  subject_id: string | null;
+  karma_charged: boolean;
+  response_ms: number | null;
+  shown_first_id: string | null;
   created_at: string;
 }
 
 export interface ComparisonPair {
+  // In display order: profile_a is shown first.
   profile_a: ProfileCardData;
   profile_b: ProfileCardData;
+  // Which of the two the vote is for; sent back with the vote.
+  subject_id: string;
+  voter_karma: number;
 }
 
 export class ApiError extends Error {
@@ -206,7 +218,7 @@ export function createProfile(label: string): Promise<Profile> {
 
 export function updateProfile(
   profileId: string,
-  update: Partial<CardFields & { label: string; is_public: boolean }>,
+  update: Partial<CardFields & { label: string; is_public: boolean; is_active: boolean }>,
 ): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}`, jsonBody("PATCH", update));
 }
@@ -240,14 +252,29 @@ export function getNextComparison(): Promise<ComparisonPair> {
   return request<ComparisonPair>("/comparisons/next");
 }
 
+export interface VoteDetails {
+  draw?: boolean;
+  subjectId?: string;
+  // Milliseconds from the pair appearing to the vote.
+  responseMs?: number;
+  shownFirstId?: string;
+}
+
 export function submitComparison(
   winnerId: string,
   loserId: string,
-  draw = false,
+  { draw = false, subjectId, responseMs, shownFirstId }: VoteDetails = {},
 ): Promise<Comparison> {
   return request<Comparison>(
     "/comparisons",
-    jsonBody("POST", { winner_id: winnerId, loser_id: loserId, draw }),
+    jsonBody("POST", {
+      winner_id: winnerId,
+      loser_id: loserId,
+      draw,
+      subject_id: subjectId,
+      response_ms: responseMs,
+      shown_first_id: shownFirstId,
+    }),
   );
 }
 

@@ -30,6 +30,17 @@ and find out which one works best.
   Variants of the same man *can* be paired — that's the most direct answer to
   "which version of my profile works better". Voters see only the card: no
   rating, label or owner.
+- **Matchmaking and karma**: every vote is *for* one of the two profiles, the
+  subject. Voting earns 1 karma; each vote one of your profiles receives as
+  the subject costs you 1 (the other profile, the opponent, gets the vote for
+  free). Profiles their owner keeps *active* and has karma for are shown
+  first, those still short of a reliable result before those that have one;
+  everyone else comes after. Within that, profiles we know least about come
+  first, and the opponent is picked to tell us the most about the subject —
+  a close, well-established profile — mixed with plenty of random opponents,
+  which the simulator showed is needed to keep confidence ranges honest. A
+  result counts as *ready* once its RD reaches a target that loosens when
+  few people are voting. See [backend/app/matchmaking.py](backend/app/matchmaking.py).
 - **Rating**: each profile has a rating (starting at 1500, same scale as Elo)
   and a rating deviation (RD) — a measure of how uncertain that rating still
   is. Both update after every comparison using the
@@ -150,7 +161,7 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 |---|---|---|
 | `POST /auth/signup` | — | `{email, password}` → token + user |
 | `POST /auth/login` | — | `{email, password}` → token + user |
-| `GET /auth/me` | required | current user |
+| `GET /auth/me` | required | current user, including their karma |
 | `POST /photos` | required | multipart upload into your library |
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
@@ -159,12 +170,12 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `GET /profiles/mine` | required | all your profiles, drafts included |
 | `POST /profiles` | required | `{label, ...card fields}` → new draft |
 | `GET /profiles/{id}` | optional | owner: any status; others: public submitted/retired only |
-| `PATCH /profiles/{id}` | required, owner only | `label`/`is_public` any time; card fields drafts only (409 otherwise) |
+| `PATCH /profiles/{id}` | required, owner only | `label`/`is_public`/`is_active` any time; card fields drafts only (409 otherwise) |
 | `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
 | `DELETE /profiles/{id}` | required, owner only | drafts only; retire a submitted profile instead |
 | `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos |
 | `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
 | `POST /profiles/{id}/retire` | required, owner only | submitted → retired: leaves the pool, keeps its rating |
 | `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
-| `GET /comparisons/next` | required | next pair of submitted profiles this voter hasn't compared yet (card content only) |
-| `POST /comparisons` | required | `{winner_id, loser_id, draw?}` — records a vote and updates ratings; 403 if either profile is your own, 409 unless both are submitted |
+| `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |
+| `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted |

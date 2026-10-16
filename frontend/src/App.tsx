@@ -7,11 +7,13 @@ import WavingHandIcon from "@mui/icons-material/WavingHand";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Container from "@mui/material/Container";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Toolbar from "@mui/material/Toolbar";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import type { ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -69,6 +71,14 @@ function NavBar() {
         </Tabs>
         {user ? (
           <>
+            <Tooltip title="You earn 1 karma per vote you cast. Each vote one of your active profiles receives costs 1, and active profiles with karma are shown to voters first.">
+              <Chip
+                label={`${user.karma} karma`}
+                size="small"
+                variant="outlined"
+                sx={{ mr: 2, flexShrink: 0, color: "inherit", borderColor: "currentColor" }}
+              />
+            </Tooltip>
             <Typography variant="body2" sx={{ mr: 2, display: { xs: "none", lg: "block" } }}>
               {user.email}
             </Typography>

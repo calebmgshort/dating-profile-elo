@@ -34,7 +34,7 @@ def signup(user_in: UserCreate, session: Session = Depends(get_session)):
     session.refresh(user)
 
     token = create_access_token(user.id)
-    return Token(access_token=token, user=UserRead(id=user.id, email=user.email))
+    return Token(access_token=token, user=UserRead(id=user.id, email=user.email, karma=user.karma))
 
 
 @router.post("/login", response_model=Token)
@@ -45,9 +45,9 @@ def login(user_in: UserCreate, session: Session = Depends(get_session)):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     token = create_access_token(user.id)
-    return Token(access_token=token, user=UserRead(id=user.id, email=user.email))
+    return Token(access_token=token, user=UserRead(id=user.id, email=user.email, karma=user.karma))
 
 
 @router.get("/me", response_model=UserRead)
 def read_current_user(current_user: User = Depends(get_current_user)):
-    return UserRead(id=current_user.id, email=current_user.email)
+    return UserRead(id=current_user.id, email=current_user.email, karma=current_user.karma)

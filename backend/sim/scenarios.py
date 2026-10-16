@@ -17,6 +17,26 @@ class Scenario:
     photo_spread: float = 200.0
     n_votes: int = 2000
     checkpoints: tuple[int, ...] = field(default=(100, 250, 500, 1000, 2000))
+    # Share of photos whose owners keep them active, with karma_per_active
+    # karma each: the karma tier. 0 means everything is in the free tier.
+    karma_share: float = 0.0
+    karma_per_active: int = 0
+    # Share of photos present from the start; the rest join one by one,
+    # evenly spread over the run, like newly submitted profiles.
+    initial_share: float = 1.0
+
+    def karma_photo_indexes(self) -> set[int]:
+        """Every k-th photo, so the karma tier mixes early and late arrivals."""
+        if self.karma_share <= 0:
+            return set()
+        stride = round(1 / self.karma_share)
+        return set(range(0, self.n_photos, stride))
+
+    def arrival_votes(self) -> list[int]:
+        """For each photo, how many votes have been cast when it joins."""
+        n_initial = max(2, round(self.n_photos * self.initial_share))
+        n_late = self.n_photos - n_initial
+        return [0] * n_initial + [round(self.n_votes * (i + 1) / (n_late + 1)) for i in range(n_late)]
 
     def with_taste_spread(self, taste_spread: float) -> "Scenario":
         return replace(self, name=f"{self.name}@tau={taste_spread:g}", taste_spread=taste_spread)
@@ -62,6 +82,16 @@ SCENARIOS = {
             "realistic_skew",
             "100 voters with power-law activity (a few vote a lot, most vote a little)",
             n_voters=100, activity=_power_law(100),
+        ),
+        Scenario(
+            "karma_minority",
+            "100 voters; only 1 in 5 profiles is active, with 40 karma each",
+            n_voters=100, activity=_equal(100), karma_share=0.2, karma_per_active=40,
+        ),
+        Scenario(
+            "arrivals",
+            "100 voters; half the profiles are there from the start, the rest join over the run",
+            n_voters=100, activity=_equal(100), initial_share=0.5,
         ),
     )
 }
