@@ -1,11 +1,17 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.db import init_db
-from app.routers import auth, comparisons, photos, profiles
-from app.storage import init_storage
+# Local settings (e.g. the mail server) from backend/.env, if there is one.
+# Real environment variables win, so a deployed server sets them directly.
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from app.db import init_db  # noqa: E402
+from app.routers import auth, comparisons, feedback, photos, profiles  # noqa: E402
+from app.storage import init_storage  # noqa: E402
 
 
 @asynccontextmanager
@@ -28,3 +34,4 @@ app.include_router(auth.router)
 app.include_router(photos.router)
 app.include_router(profiles.router)
 app.include_router(comparisons.router)
+app.include_router(feedback.router)

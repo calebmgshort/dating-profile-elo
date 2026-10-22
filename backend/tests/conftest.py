@@ -3,9 +3,25 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
+from app import mailer
 from app.db import get_session
 from app.main import app
 from tests.helpers import signup_body
+
+
+@pytest.fixture(name="sent_emails", autouse=True)
+def sent_emails_fixture(monkeypatch):
+    """Every test records emails here instead of sending them, whatever
+    backend/.env says."""
+    sent = []
+    monkeypatch.setenv("MAIL_BACKEND", "console")
+    monkeypatch.setenv("FEEDBACK_EMAIL_TO", "owner@example.com")
+    monkeypatch.setattr(
+        mailer, "send_email", lambda to, subject, body, reply_to=None: sent.append(
+            {"to": to, "subject": subject, "body": body, "reply_to": reply_to}
+        )
+    )
+    return sent
 
 
 @pytest.fixture(name="engine")

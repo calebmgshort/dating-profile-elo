@@ -172,3 +172,24 @@ class VoterProfileInformation(SQLModel, table=True):
     profile_id: str = Field(foreign_key="profile.id", primary_key=True)
     voter_id: str = Field(foreign_key="user.id", primary_key=True)
     information: float = 0.0
+
+
+class Feedback(SQLModel, table=True):
+    """A bug report or suggestion from a visitor, logged in or not. Each one
+    is also emailed to FEEDBACK_EMAIL_TO (see app.routers.feedback)."""
+
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    # Set when the sender was logged in; cleared, along with the other
+    # fields that could identify them, when they delete their account.
+    user_id: str | None = Field(default=None, foreign_key="user.id", index=True)
+    message: str
+    # Asked for only when logged out, so there's a way to reply.
+    contact_email: str | None = None
+    # The page they came from, for context on bug reports.
+    page: str | None = None
+    user_agent: str | None = None
+    # Rate-limits anonymous senders.
+    ip: str | None = Field(default=None, index=True)
+    created_at: datetime = Field(default_factory=_utcnow, index=True)
+    # None until the notification email has gone out.
+    emailed_at: datetime | None = None

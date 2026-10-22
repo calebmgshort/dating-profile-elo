@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from sqlmodel import Session, select
 
-from app.models import DRAFT, RETIRED, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
+from app.models import DRAFT, RETIRED, Feedback, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
 
 # What a deleted user's rated profiles keep: enough to analyse votes by who
 # was on the card, little enough not to say who they were.
@@ -60,6 +60,14 @@ def delete_account(session: Session, user: User) -> list[str]:
         select(VoterProfileInformation).where(VoterProfileInformation.voter_id == user.id)
     ).all():
         session.delete(row)
+
+    # The feedback itself is kept, but no longer says who sent it.
+    for feedback in session.exec(select(Feedback).where(Feedback.user_id == user.id)).all():
+        feedback.user_id = None
+        feedback.contact_email = None
+        feedback.user_agent = None
+        feedback.ip = None
+        session.add(feedback)
 
     user.email = None
     user.password_hash = None

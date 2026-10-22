@@ -290,6 +290,22 @@ export function submitComparison(
   );
 }
 
+// ---- feedback ----
+
+export interface FeedbackDetails {
+  message: string;
+  // Only used when logged out; logged-in users are replied to at their own.
+  contact_email?: string;
+  // The page they came from.
+  page?: string;
+  // The hidden anti-bot field: always empty from a real person.
+  website?: string;
+}
+
+export function submitFeedback(details: FeedbackDetails): Promise<void> {
+  return request<void>("/feedback", jsonBody("POST", details));
+}
+
 // ---- auth ----
 
 export interface SignupDetails {

@@ -1,28 +1,37 @@
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import CalculateIcon from "@mui/icons-material/Calculate";
 import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
+import FeedbackIcon from "@mui/icons-material/Feedback";
 import LeaderboardIcon from "@mui/icons-material/Leaderboard";
+import LogoutIcon from "@mui/icons-material/Logout";
 import PersonIcon from "@mui/icons-material/Person";
 import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
-import WavingHandIcon from "@mui/icons-material/WavingHand";
+import SettingsIcon from "@mui/icons-material/Settings";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Container from "@mui/material/Container";
+import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
+import Link from "@mui/material/Link";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import type { ReactElement } from "react";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { type ReactElement, useState } from "react";
+import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./AuthContext";
 import AccountPage from "./pages/AccountPage";
 import ComparePage from "./pages/ComparePage";
+import FeedbackPage from "./pages/FeedbackPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
@@ -31,23 +40,37 @@ import ProfileEditPage from "./pages/ProfileEditPage";
 import ProfilesPage from "./pages/ProfilesPage";
 import WelcomePage from "./pages/WelcomePage";
 
-const PUBLIC_TABS = [
-  { path: "/welcome", label: "Welcome", icon: <WavingHandIcon /> },
-  { path: "/leaderboard", label: "Leaderboard", icon: <LeaderboardIcon /> },
+type NavTab = { path: string; label: string; icon: ReactElement };
+
+const LEADERBOARD_TAB = { path: "/leaderboard", label: "Leaderboard", icon: <LeaderboardIcon /> };
+const FEEDBACK_TAB = { path: "/feedback", label: "Feedback", icon: <FeedbackIcon /> };
+
+// The welcome page is reached through the logo, and How it works through the
+// footer once logged in, to keep the bar short.
+const PUBLIC_TABS: NavTab[] = [
+  LEADERBOARD_TAB,
   { path: "/how-it-works", label: "How it works", icon: <CalculateIcon /> },
+  FEEDBACK_TAB,
 ];
 
-const AUTHENTICATED_TABS = [
+const AUTHENTICATED_TABS: NavTab[] = [
   { path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> },
   { path: "/profiles", label: "My profiles", icon: <PersonIcon /> },
   { path: "/photos", label: "Photos", icon: <PhotoLibraryIcon /> },
+  LEADERBOARD_TAB,
+  FEEDBACK_TAB,
 ];
+
+// Feedback links say where they came from, for context on bug reports.
+function feedbackLink(fromPath: string): string {
+  return fromPath === "/feedback" ? "/feedback" : `/feedback?from=${encodeURIComponent(fromPath)}`;
+}
 
 function NavBar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
-  const tabs = user ? [...PUBLIC_TABS, ...AUTHENTICATED_TABS] : PUBLIC_TABS;
+  const { user } = useAuth();
+  const tabs = user ? AUTHENTICATED_TABS : PUBLIC_TABS;
   // A profile's own page (/profiles/:id) still highlights "My profiles".
   const currentTab =
     tabs.find((tab) => location.pathname === tab.path || location.pathname.startsWith(`${tab.path}/`))
@@ -56,12 +79,20 @@ function NavBar() {
   return (
     <AppBar position="static">
       <Toolbar>
-        <Typography variant="h6" noWrap sx={{ mr: 2, flexShrink: 0 }}>
+        <Typography
+          variant="h6"
+          noWrap
+          component={RouterLink}
+          to="/"
+          sx={{ mr: 2, flexShrink: 0, color: "inherit", textDecoration: "none" }}
+        >
           Profile Ranking
         </Typography>
         <Tabs
           value={currentTab}
-          onChange={(_, value: string) => navigate(value)}
+          onChange={(_, value: string) =>
+            navigate(value === FEEDBACK_TAB.path ? feedbackLink(location.pathname) : value)
+          }
           textColor="inherit"
           indicatorColor="secondary"
           variant="scrollable"
@@ -79,20 +110,10 @@ function NavBar() {
                 label={`${user.karma} karma`}
                 size="small"
                 variant="outlined"
-                sx={{ mr: 2, flexShrink: 0, color: "inherit", borderColor: "currentColor" }}
+                sx={{ mr: 1, flexShrink: 0, color: "inherit", borderColor: "currentColor" }}
               />
             </Tooltip>
-            <Typography variant="body2" sx={{ mr: 2, display: { xs: "none", lg: "block" } }}>
-              {user.email}
-            </Typography>
-            <Tooltip title="Account">
-              <IconButton color="inherit" onClick={() => navigate("/account")} aria-label="Account">
-                <AccountCircleIcon />
-              </IconButton>
-            </Tooltip>
-            <Button color="inherit" onClick={logout} sx={{ flexShrink: 0, whiteSpace: "nowrap" }}>
-              Log out
-            </Button>
+            <AccountMenu email={user.email} />
           </>
         ) : (
           <Button color="inherit" onClick={() => navigate("/login")} sx={{ flexShrink: 0 }}>
@@ -101,6 +122,86 @@ function NavBar() {
         )}
       </Toolbar>
     </AppBar>
+  );
+}
+
+function AccountMenu({ email }: { email: string }) {
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+
+  const go = (path: string) => {
+    setAnchor(null);
+    navigate(path);
+  };
+
+  return (
+    <>
+      <Tooltip title="Account">
+        <IconButton
+          color="inherit"
+          onClick={(event) => setAnchor(event.currentTarget)}
+          aria-label="Account"
+          aria-haspopup="menu"
+          aria-expanded={anchor !== null}
+        >
+          <AccountCircleIcon />
+        </IconButton>
+      </Tooltip>
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        <MenuItem disabled sx={{ "&.Mui-disabled": { opacity: 1 } }}>
+          <Typography variant="body2" color="text.secondary">
+            {email}
+          </Typography>
+        </MenuItem>
+        <Divider />
+        <MenuItem onClick={() => go("/account")}>
+          <ListItemIcon>
+            <SettingsIcon fontSize="small" />
+          </ListItemIcon>
+          Account
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setAnchor(null);
+            logout();
+          }}
+        >
+          <ListItemIcon>
+            <LogoutIcon fontSize="small" />
+          </ListItemIcon>
+          Log out
+        </MenuItem>
+      </Menu>
+    </>
+  );
+}
+
+function Footer() {
+  const location = useLocation();
+
+  return (
+    <Box component="footer" sx={{ borderTop: 1, borderColor: "divider", py: 3, mt: "auto" }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        justifyContent="center"
+        divider={<Typography color="text.secondary">·</Typography>}
+      >
+        <Link component={RouterLink} to="/how-it-works" variant="body2" color="text.secondary" underline="hover">
+          How it works
+        </Link>
+        <Link component={RouterLink} to={feedbackLink(location.pathname)} variant="body2" color="text.secondary" underline="hover">
+          Feedback
+        </Link>
+      </Stack>
+    </Box>
   );
 }
 
@@ -139,7 +240,7 @@ function AppShell() {
   const location = useLocation();
 
   return (
-    <>
+    <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
       <NavBar />
       <Container maxWidth="lg">
         <Box sx={{ py: 4 }}>
@@ -148,6 +249,7 @@ function AppShell() {
             <Route path="/welcome" element={<WelcomePage />} />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
+            <Route path="/feedback" element={<FeedbackPage />} />
             <Route
               path="/login"
               element={
@@ -198,7 +300,8 @@ function AppShell() {
           </Routes>
         </Box>
       </Container>
-    </>
+      <Footer />
+    </Box>
   );
 }
 

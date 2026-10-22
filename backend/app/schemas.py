@@ -38,6 +38,17 @@ class Token(SQLModel):
     user: UserRead
 
 
+# ---- feedback ----
+
+
+class FeedbackCreate(SQLModel):
+    message: str
+    contact_email: str | None = None
+    page: str | None = None
+    # Hidden from people; only bots fill it in.
+    website: str | None = None
+
+
 # ---- photo library ----
 
 

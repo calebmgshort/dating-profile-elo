@@ -68,9 +68,10 @@ and find out which one works best.
 | Route       | Access         | What it is                                              |
 |-------------|----------------|----------------------------------------------------------|
 | `/`         | anyone         | Redirects to `/profiles` if logged in, `/welcome` if not  |
-| `/welcome`  | anyone         | Landing page                                              |
+| `/welcome`  | anyone         | Landing page (the "Profile Ranking" logo links here when logged out) |
 | `/leaderboard` | anyone      | Ranked public profiles; click one to see its full card    |
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
+| `/feedback` | anyone         | Send a bug report or suggestion; it's saved and emailed to the site owner |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
 | `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
 | `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and retire |
@@ -101,6 +102,12 @@ The API listens on `http://localhost:8000`. On first startup it creates
 image files — both are gitignored. It also writes a `backend/.secret_key`
 file (a randomly generated JWT signing key) so login sessions survive
 server restarts; delete it to invalidate all existing tokens.
+
+Feedback notifications are emailed using settings in `backend/.env`
+(gitignored). Copy `backend/.env.example` to `backend/.env` and fill it in;
+for Gmail, `SMTP_PASSWORD` is an [app password](https://myaccount.google.com/apppasswords).
+Restart the server after editing it. Without it, emails are only logged
+(`MAIL_BACKEND=console`). The tests never send email, whatever `.env` says.
 
 Run the test suite with:
 
@@ -177,5 +184,6 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
 | `POST /profiles/{id}/retire` | required, owner only | submitted → retired: leaves the pool, keeps its rating |
 | `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
+| `POST /feedback` | optional | `{message, contact_email?, page?}` — saved, then emailed to `FEEDBACK_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
 | `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |
 | `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted |

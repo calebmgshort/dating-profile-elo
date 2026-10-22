@@ -4,3 +4,4 @@ __pycache__/
 elo.db
 photos/
 .secret_key
+.env
