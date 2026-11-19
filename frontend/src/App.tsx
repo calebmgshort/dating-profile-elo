@@ -101,7 +101,14 @@ function NavBar() {
           sx={{ flexGrow: 1 }}
         >
           {tabs.map((tab) => (
-            <Tab key={tab.path} value={tab.path} label={tab.label} icon={tab.icon} iconPosition="start" />
+            <Tab
+              key={tab.path}
+              value={tab.path}
+              label={tab.label}
+              icon={tab.icon}
+              iconPosition="start"
+              data-track={`nav_${tab.path.slice(1).replace(/-/g, "_")}`}
+            />
           ))}
         </Tabs>
         {user ? (
@@ -117,7 +124,7 @@ function NavBar() {
             <AccountMenu email={user.email} />
           </>
         ) : (
-          <Button color="inherit" onClick={() => navigate("/login")} sx={{ flexShrink: 0 }}>
+          <Button color="inherit" data-track="nav_log_in" onClick={() => navigate("/login")} sx={{ flexShrink: 0 }}>
             Log in
           </Button>
         )}
@@ -162,13 +169,14 @@ function AccountMenu({ email }: { email: string }) {
           </Typography>
         </MenuItem>
         <Divider />
-        <MenuItem onClick={() => go("/account")}>
+        <MenuItem data-track="nav_account" onClick={() => go("/account")}>
           <ListItemIcon>
             <SettingsIcon fontSize="small" />
           </ListItemIcon>
           Account
         </MenuItem>
         <MenuItem
+          data-track="nav_log_out"
           onClick={() => {
             setAnchor(null);
             logout();

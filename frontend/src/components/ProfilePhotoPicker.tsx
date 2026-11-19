@@ -68,6 +68,7 @@ export default function ProfilePhotoPicker({ profileId, photos, onChange }: Prop
           size="small"
           startIcon={<AddPhotoAlternateIcon />}
           disabled={busy || photos.length >= MAX_PHOTOS}
+          data-track="photo_picker_open"
           onClick={() => setLibraryOpen(true)}
         >
           Add photos
@@ -199,6 +200,7 @@ function LibraryDialog({
             children are prohibited.
           </Typography>
           <PhotoUploadButton
+            data-track="photo_picker_upload"
             size="small"
             variant="outlined"
             onUploaded={(photo) => {
@@ -252,7 +254,7 @@ function LibraryDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={picked.length === 0} onClick={() => onAdd(picked)}>
+        <Button variant="contained" disabled={picked.length === 0} data-track="photo_picker_add" onClick={() => onAdd(picked)}>
           Add {picked.length || ""}
         </Button>
       </DialogActions>

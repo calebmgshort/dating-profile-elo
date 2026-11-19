@@ -238,6 +238,7 @@ function ProfileLayout({
             <ProfileCard key={preview.photos.map((p) => p.photo_id).join()} profile={preview} />
             <IconButton
               onClick={() => setPreviewOpen(true)}
+              data-track="profile_edit_preview"
               aria-label="Expand preview"
               sx={{
                 position: "absolute",
@@ -257,6 +258,7 @@ function ProfileLayout({
       <Fab
         color="primary"
         variant="extended"
+        data-track="profile_edit_preview"
         onClick={() => setPreviewOpen(true)}
         sx={{ display: { xs: "flex", md: "none" }, position: "fixed", bottom: 16, right: 16 }}
       >
@@ -481,11 +483,17 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
       {error && <Alert severity="error">{error}</Alert>}
 
       <Stack direction="row" spacing={2} alignItems="center">
-        <Button variant="contained" size="large" disabled={!dirty || saving} onClick={save}>
+        <Button
+          variant="contained"
+          size="large"
+          disabled={!dirty || saving}
+          data-track="profile_edit_save"
+          onClick={save}
+        >
           {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
         </Button>
         <Box sx={{ flex: 1 }} />
-        <Button color="error" onClick={remove}>
+        <Button color="error" data-track="profile_edit_delete_draft" onClick={remove}>
           Delete draft
         </Button>
       </Stack>
@@ -514,6 +522,7 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
           variant="contained"
           startIcon={<SendIcon />}
           disabled={dirty || missing.length > 0}
+          data-track="profile_edit_submit"
           onClick={() => setConfirmSubmit(true)}
         >
           Submit for rating
@@ -536,7 +545,7 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
           <Button onClick={() => setConfirmSubmit(false)} disabled={submitting}>
             Keep editing
           </Button>
-          <Button variant="contained" onClick={submit} disabled={submitting}>
+          <Button variant="contained" onClick={submit} disabled={submitting} data-track="profile_edit_submit_confirm">
             {submitting ? "Submitting…" : "Submit and lock"}
           </Button>
         </DialogActions>
@@ -623,6 +632,7 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
             control={
               <Switch
                 checked={profile.is_public}
+                data-track="profile_edit_toggle_public"
                 disabled={busy}
                 onChange={(e) =>
                   run(async () => onChange(await updateProfile(profile.id, { is_public: e.target.checked })))
@@ -648,11 +658,17 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
           better.
         </Typography>
         <Stack direction="row" spacing={2}>
-          <Button variant="contained" startIcon={<ContentCopyIcon />} disabled={busy} onClick={duplicate}>
+          <Button
+            variant="contained"
+            startIcon={<ContentCopyIcon />}
+            disabled={busy}
+            data-track="profile_edit_duplicate"
+            onClick={duplicate}
+          >
             Duplicate as new draft
           </Button>
           {profile.status === "submitted" && (
-            <Button color="error" disabled={busy} onClick={() => setConfirmRetire(true)}>
+            <Button color="error" disabled={busy} data-track="profile_edit_retire" onClick={() => setConfirmRetire(true)}>
               Retire
             </Button>
           )}
@@ -673,7 +689,7 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
           <Button onClick={() => setConfirmRetire(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button color="error" variant="contained" onClick={retire} disabled={busy}>
+          <Button color="error" variant="contained" onClick={retire} disabled={busy} data-track="profile_edit_retire_confirm">
             Retire
           </Button>
         </DialogActions>

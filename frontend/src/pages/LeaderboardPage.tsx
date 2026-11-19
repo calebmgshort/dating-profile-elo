@@ -59,7 +59,7 @@ export default function LeaderboardPage() {
             return (
               <Grid key={profile.id} item xs={12} sm={6} md={4} lg={3}>
                 <Card>
-                  <CardActionArea onClick={() => setPreviewing(profile)}>
+                  <CardActionArea data-track="leaderboard_preview" onClick={() => setPreviewing(profile)}>
                     <Box sx={{ aspectRatio: "3 / 4", bgcolor: "grey.900" }}>
                       {cover && (
                         <AuthImage photoId={cover.photo_id} alt={name} sx={{ width: "100%", height: "100%" }} />

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from fastapi.responses import FileResponse
 from sqlmodel import Session, col, select
 
+from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
 from app.models import DRAFT, Photo, Profile, ProfilePhoto, User
@@ -50,6 +51,7 @@ async def upload_photo(
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
 ):
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=400, detail="Unsupported image type")
@@ -64,6 +66,7 @@ async def upload_photo(
         raise HTTPException(status_code=400, detail="Could not read image")
 
     session.add(photo)
+    record_event(session, visit, "photo_uploaded", current_user.id)
     session.commit()
     session.refresh(photo)
     return _library_read(photo, session)

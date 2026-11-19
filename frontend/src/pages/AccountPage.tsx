@@ -52,7 +52,7 @@ export default function AccountPage() {
             birth month and year, and each rated profile's gender, age, height and rating, so the
             votes can still be analysed by who voted on whom. None of it is shown to anyone.
           </Typography>
-          <Button color="error" variant="contained" onClick={() => setConfirmOpen(true)}>
+          <Button color="error" variant="contained" data-track="account_delete" onClick={() => setConfirmOpen(true)}>
             Delete account
           </Button>
         </Paper>
@@ -130,7 +130,13 @@ function DeleteAccountDialog({ open, onClose }: { open: boolean; onClose: () => 
         <Button onClick={close} disabled={deleting}>
           Cancel
         </Button>
-        <Button type="submit" color="error" variant="contained" disabled={deleting || !password}>
+        <Button
+          type="submit"
+          color="error"
+          variant="contained"
+          disabled={deleting || !password}
+          data-track="account_delete_confirm"
+        >
           {deleting ? "Deleting…" : "Delete account"}
         </Button>
       </DialogActions>

@@ -1,3 +1,5 @@
+import { touchSession, visitorId } from "./visit";
+
 export const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
 
@@ -157,6 +159,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (authToken) {
     headers.set("Authorization", `Bearer ${authToken}`);
   }
+  // So events the server records itself (a signup, a vote) join up with the
+  // page views and clicks that led to them.
+  headers.set("X-Visitor-Id", visitorId());
+  headers.set("X-Session-Id", touchSession());
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
   if (!response.ok) {
     const body = await response.json().catch(() => null);

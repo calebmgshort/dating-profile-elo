@@ -92,10 +92,12 @@ export default function ProfileCard({ profile }: { profile: ProfileCardData }) {
         {photos.length > 1 && (
           <>
             <Box
+              data-track="card_photo_previous"
               onClick={() => go(-1)}
               sx={{ position: "absolute", inset: 0, right: "50%", cursor: "pointer" }}
             />
             <Box
+              data-track="card_photo_next"
               onClick={() => go(1)}
               sx={{ position: "absolute", inset: 0, left: "50%", cursor: "pointer" }}
             />

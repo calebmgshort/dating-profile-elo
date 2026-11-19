@@ -45,7 +45,7 @@ export default function WelcomePage() {
       {!user && (
         <Typography variant="body1" color="text.secondary" textAlign="center">
           Already have an account?{" "}
-          <Link component="button" variant="body1" onClick={() => navigate("/login")}>
+          <Link component="button" variant="body1" data-track="welcome_log_in" onClick={() => navigate("/login")}>
             Log in
           </Link>
         </Typography>
@@ -59,15 +59,15 @@ export default function WelcomePage() {
         </Typography>
         <Stack spacing={1} alignItems="center">
           {user ? (
-            <Button variant="contained" size="large" onClick={() => navigate("/profiles")}>
+            <Button variant="contained" size="large" data-track="welcome_your_profiles" onClick={() => navigate("/profiles")}>
               Go to your profiles
             </Button>
           ) : (
-            <Button variant="contained" size="large" onClick={() => navigate("/login")}>
+            <Button variant="contained" size="large" data-track="welcome_get_started" onClick={() => navigate("/login")}>
               Get started
             </Button>
           )}
-          <Link component="button" variant="body2" onClick={() => navigate("/leaderboard")}>
+          <Link component="button" variant="body2" data-track="welcome_leaderboard" onClick={() => navigate("/leaderboard")}>
             Check out the leaderboard
           </Link>
         </Stack>
@@ -89,7 +89,7 @@ export default function WelcomePage() {
         </Grid>
         <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 4 }}>
           Curious how ratings are calculated, and how we know they're accurate?{" "}
-          <Link component="button" variant="body2" onClick={() => navigate("/how-it-works")}>
+          <Link component="button" variant="body2" data-track="welcome_how_it_works" onClick={() => navigate("/how-it-works")}>
             See how it works
           </Link>
         </Typography>

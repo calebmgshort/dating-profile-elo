@@ -174,7 +174,7 @@ function SimulationResults() {
         sx={{ flexWrap: "wrap" }}
       >
         {simulation.scenarios.map((s) => (
-          <ToggleButton key={s.name} value={s.name}>
+          <ToggleButton key={s.name} value={s.name} data-track="how_it_works_scenario" data-track-scenario={s.name}>
             {SCENARIO_TITLES[s.name] ?? s.name}
           </ToggleButton>
         ))}

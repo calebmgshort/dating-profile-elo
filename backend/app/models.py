@@ -197,26 +197,33 @@ class Feedback(SQLModel, table=True):
 
 
 class Event(SQLModel, table=True):
-    """One thing a visitor did - viewed a page, say - recorded for usage
-    metrics (see app.routers.events). Says nothing about who they are beyond
-    the random ids their browser made up, and their user id while logged in."""
+    """One thing a visitor did - viewed a page, clicked a button, voted -
+    recorded for usage metrics (see app.analytics). Says nothing about who
+    they are beyond the random ids their browser made up, and their user id
+    while logged in."""
 
     id: int | None = Field(default=None, primary_key=True)
     # By the server's clock (see EventIn.ms_ago), so visitors' clocks don't
     # matter.
     occurred_at: datetime = Field(default_factory=_utcnow, index=True)
     # Made up by the browser and kept in its localStorage: one per browser,
-    # the stand-in for "a person".
-    visitor_id: str = Field(index=True)
+    # the stand-in for "a person". Only None on a server event whose request
+    # didn't send it (not from the site, say).
+    visitor_id: str | None = Field(default=None, index=True)
     # Also made up by the browser: one per visit, ending after 30 minutes
-    # without activity.
-    session_id: str = Field(index=True)
+    # without activity. None when visitor_id is.
+    session_id: str | None = Field(default=None, index=True)
     # Whoever was logged in, taken from the request's token, never from the
     # event itself. Cleared when they delete their account.
     user_id: str | None = Field(default=None, foreign_key="user.id", index=True)
-    # One of app.schemas.EventName.
+    # One of app.schemas.EventName from the browser, or app.analytics.ServerEventName.
     name: str = Field(index=True)
-    # The page it happened on, with ids replaced: "/profiles/:id".
+    # "client" when the browser sent it, "server" when the server recorded it
+    # as it happened. Server events are exact counts; client events go
+    # missing when an ad blocker stops them.
+    source: str = Field(default="client", index=True)
+    # The page it happened on, with ids replaced: "/profiles/:id". None on
+    # server events.
     path: str | None = None
     properties: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     # The site a visit came from (just its host), on a visit's first page view.

@@ -1,8 +1,13 @@
-// Usage events (page views for now), sent in batches to POST /events for
-// metrics like visits and unique visitors. See backend/app/routers/events.py.
+// Usage events - page views and clicks on elements with a data-track
+// attribute - sent in batches to POST /events for metrics like visits, unique
+// visitors and the order people move through the site. See
+// backend/app/routers/events.py; the server records the events that matter
+// most (signups, votes, ...) itself.
 import { API_URL, getAuthToken } from "./api";
+import { touchSession, visitorId, visitStartedThisPageLoad } from "./visit";
 
-type EventName = "page_view";
+// Mirrors EventName in backend/app/schemas.py.
+type EventName = "page_view" | "click";
 
 interface QueuedEvent {
   name: EventName;
@@ -12,78 +17,13 @@ interface QueuedEvent {
   queuedAt: number;
 }
 
-const VISITOR_STORAGE_KEY = "analyticsVisitorId";
-const SESSION_STORAGE_KEY = "analyticsSession";
-
-// A visit ends after this long without activity; the next event starts a new one.
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 const FLUSH_INTERVAL_MS = 5000;
 // The server takes at most this many per request.
 const MAX_BATCH = 50;
 
 let queue: QueuedEvent[] = [];
-
-function randomId(): string {
-  return crypto.randomUUID().replace(/-/g, "");
-}
-
-// localStorage can be unavailable (some private modes) or throw; then ids
-// just last as long as the page.
-function readStorage(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeStorage(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Not saved; see readStorage.
-  }
-}
-
-let fallbackVisitorId: string | null = null;
-
-// One per browser, kept for good: the stand-in for "a person".
-function visitorId(): string {
-  let id = readStorage(VISITOR_STORAGE_KEY) ?? fallbackVisitorId;
-  if (!id) {
-    id = randomId();
-    writeStorage(VISITOR_STORAGE_KEY, id);
-  }
-  fallbackVisitorId = id;
-  return id;
-}
-
-interface StoredSession {
-  id: string;
-  lastActivityAt: number;
-}
-
-let fallbackSession: StoredSession | null = null;
-
-// One per visit. Kept in localStorage rather than sessionStorage, so a
-// profile opened in a new tab is part of the same visit. Returns whether
-// this event started a new visit.
-function touchSession(now: number): { id: string; isNew: boolean } {
-  let session = fallbackSession;
-  try {
-    const stored = readStorage(SESSION_STORAGE_KEY);
-    if (stored) {
-      session = JSON.parse(stored) as StoredSession;
-    }
-  } catch {
-    // Unreadable: start a new visit.
-  }
-  const isNew = !session || now - session.lastActivityAt > SESSION_TIMEOUT_MS;
-  const id = isNew ? randomId() : session!.id;
-  fallbackSession = { id, lastActivityAt: now };
-  writeStorage(SESSION_STORAGE_KEY, JSON.stringify(fallbackSession));
-  return { id, isNew };
-}
+// The first page view of each page load says where the visit came from.
+let firstPageView = true;
 
 // The visit and login the queued events belong to. A batch is sent as one
 // of each, so the queue is flushed whenever either changes - otherwise
@@ -111,20 +51,24 @@ function externalReferrer(): string | null {
 }
 
 export function track(name: EventName, properties: Record<string, unknown> = {}): void {
-  const now = Date.now();
-  const session = touchSession(now);
+  const sessionId = touchSession();
   const token = getAuthToken();
-  if (session.id !== queueSessionId || token !== queueToken) {
+  if (sessionId !== queueSessionId || token !== queueToken) {
     flush();
-    queueSessionId = session.id;
+    queueSessionId = sessionId;
     queueToken = token;
+  }
+  let referrer = null;
+  if (name === "page_view" && firstPageView) {
+    firstPageView = false;
+    referrer = visitStartedThisPageLoad() ? externalReferrer() : null;
   }
   queue.push({
     name,
     path: normalizePath(window.location.pathname),
     properties,
-    referrer: session.isNew ? externalReferrer() : null,
-    queuedAt: now,
+    referrer,
+    queuedAt: Date.now(),
   });
 }
 
@@ -154,6 +98,27 @@ function flush(): void {
   queue = [];
 }
 
+// A click on, or inside, an element with data-track="vote_pick" records a
+// click event with target "vote_pick". Its other data-track-* attributes are
+// added as properties: data-track-side="first" adds side "first".
+function trackClick(event: MouseEvent): void {
+  const element = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-track]") : null;
+  if (!element) {
+    return;
+  }
+  const properties: Record<string, string> = {};
+  for (const [key, value] of Object.entries(element.dataset)) {
+    if (key === "track") {
+      properties.target = value ?? "";
+    } else if (key.startsWith("track")) {
+      properties[key.charAt(5).toLowerCase() + key.slice(6)] = value ?? "";
+    }
+  }
+  track("click", properties);
+}
+
+// Capturing, so it sees the click before any handler can stop it.
+document.addEventListener("click", trackClick, { capture: true });
 setInterval(flush, FLUSH_INTERVAL_MS);
 // The last chance before the tab is closed or put away.
 document.addEventListener("visibilitychange", () => {

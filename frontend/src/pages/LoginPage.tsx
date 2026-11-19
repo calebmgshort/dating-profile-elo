@@ -101,7 +101,12 @@ export default function LoginPage() {
             </>
           )}
 
-          <Button type="submit" variant="contained" disabled={submitting}>
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={submitting}
+            data-track={mode === "login" ? "login_submit" : "signup_submit"}
+          >
             {mode === "login" ? "Log in" : "Sign up"}
           </Button>
 
@@ -110,6 +115,7 @@ export default function LoginPage() {
             <Link
               component="button"
               type="button"
+              data-track={mode === "login" ? "login_switch_to_signup" : "login_switch_to_login"}
               onClick={() => {
                 setError(null);
                 setMode(mode === "login" ? "signup" : "login");

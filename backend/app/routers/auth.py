@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, select
 
 from app.account_deletion import delete_account
+from app.analytics import Visit, get_visit, record_event
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.db import get_session
 from app.models import MINIMUM_AGE, User, age_on
@@ -27,7 +28,11 @@ def _user_read(user: User) -> UserRead:
 
 
 @router.post("/signup", response_model=Token)
-def signup(user_in: SignupRequest, session: Session = Depends(get_session)):
+def signup(
+    user_in: SignupRequest,
+    session: Session = Depends(get_session),
+    visit: Visit = Depends(get_visit),
+):
     email = _normalize_email(user_in.email)
     if len(user_in.password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
@@ -51,6 +56,7 @@ def signup(user_in: SignupRequest, session: Session = Depends(get_session)):
         birth_date=user_in.birth_date,
     )
     session.add(user)
+    record_event(session, visit, "signup", user.id)
     session.commit()
     session.refresh(user)
 
@@ -59,12 +65,18 @@ def signup(user_in: SignupRequest, session: Session = Depends(get_session)):
 
 
 @router.post("/login", response_model=Token)
-def login(user_in: LoginRequest, session: Session = Depends(get_session)):
+def login(
+    user_in: LoginRequest,
+    session: Session = Depends(get_session),
+    visit: Visit = Depends(get_visit),
+):
     email = _normalize_email(user_in.email)
     user = session.exec(select(User).where(User.email == email)).first()
     if user is None or not verify_password(user_in.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
+    record_event(session, visit, "login", user.id)
+    session.commit()
     token = create_access_token(user.id)
     return Token(access_token=token, user=_user_read(user))
 

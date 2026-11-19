@@ -1,5 +1,6 @@
 """Usage events from the browser (frontend/src/analytics.ts), for metrics
-like visits, unique visitors and the order people move through the site."""
+like visits, unique visitors and the order people move through the site.
+Events the server records itself are in app.analytics."""
 import json
 import re
 import time

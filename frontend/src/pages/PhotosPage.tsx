@@ -62,6 +62,7 @@ export default function PhotosPage() {
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
         <Typography variant="h4">Your photos</Typography>
         <PhotoUploadButton
+          data-track="photos_upload"
           onUploaded={(photo) => setPhotos((current) => (current ? [photo, ...current] : [photo]))}
           onError={setError}
           startIcon={<AddPhotoAlternateIcon />}
@@ -101,7 +102,12 @@ export default function PhotosPage() {
                   <Typography variant="caption" color="text.secondary">
                     {usageLabel(photo)}
                   </Typography>
-                  <IconButton size="small" aria-label="Delete photo" onClick={() => setPendingDelete(photo)}>
+                  <IconButton
+                    size="small"
+                    aria-label="Delete photo"
+                    data-track="photos_delete"
+                    onClick={() => setPendingDelete(photo)}
+                  >
                     <DeleteOutlineIcon fontSize="small" />
                   </IconButton>
                 </CardActions>
@@ -129,7 +135,7 @@ export default function PhotosPage() {
           <Button onClick={() => setPendingDelete(null)} disabled={deleting}>
             Cancel
           </Button>
-          <Button onClick={confirmDelete} color="error" disabled={deleting}>
+          <Button onClick={confirmDelete} color="error" disabled={deleting} data-track="photos_delete_confirm">
             Delete
           </Button>
         </DialogActions>

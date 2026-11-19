@@ -3,6 +3,7 @@ import random
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, col, select
 
+from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
 from app.db import get_session
 from app.elo import VoterAwareSide, update_ratings_voter_aware
@@ -68,6 +69,7 @@ def create_comparison(
     comparison_in: ComparisonCreate,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
 ):
     if comparison_in.winner_id == comparison_in.loser_id:
         raise HTTPException(status_code=400, detail="winner_id and loser_id must differ")
@@ -128,6 +130,7 @@ def create_comparison(
     session.add(winner)
     session.add(loser)
     session.add(comparison)
+    record_event(session, visit, "vote", current_user.id, draw=comparison_in.draw)
     session.commit()
     session.refresh(comparison)
     return comparison

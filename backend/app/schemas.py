@@ -41,8 +41,9 @@ class Token(SQLModel):
 
 # ---- events ----
 
-# Every event the browser may record. New ones are added here first.
-EventName = Literal["page_view"]
+# Every event the browser may send. New ones are added here first. Those the
+# server records itself (app.analytics.ServerEventName) can't be sent.
+EventName = Literal["page_view", "click"]
 
 # A random id the browser made up: 32 hex digits, like a uuid4().hex.
 BROWSER_ID_PATTERN = r"^[0-9a-f]{32}$"

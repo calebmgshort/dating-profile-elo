@@ -1,0 +1,63 @@
+"""Usage events the server records itself, as they happen: the steps that
+matter most (signing up, voting, ...), counted exactly even when an ad
+blocker stops the browser's own events (app.routers.events).
+
+The site sends its visitor and session ids with every API call
+(frontend/src/visit.ts), so these line up with the page views and clicks
+that led to them."""
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+from fastapi import Header
+from sqlmodel import Session
+
+from app.models import Event
+
+ServerEventName = Literal[
+    "signup",
+    "login",
+    "photo_uploaded",
+    "profile_created",
+    "profile_submitted",
+    "vote",
+]
+
+_BROWSER_ID = re.compile(r"[0-9a-f]{32}")
+
+
+@dataclass
+class Visit:
+    visitor_id: str | None
+    session_id: str | None
+
+
+def _browser_id(value: str | None) -> str | None:
+    return value if value and _BROWSER_ID.fullmatch(value) else None
+
+
+def get_visit(
+    x_visitor_id: str | None = Header(default=None),
+    x_session_id: str | None = Header(default=None),
+) -> Visit:
+    """The browser's ids from the request, or None for any that's missing
+    or malformed."""
+    visitor_id = _browser_id(x_visitor_id)
+    return Visit(visitor_id, _browser_id(x_session_id) if visitor_id else None)
+
+
+def record_event(
+    session: Session, visit: Visit, name: ServerEventName, user_id: str, **properties: str | int | bool
+) -> None:
+    """Add the event to the session, to be saved by the caller's commit
+    along with what it records."""
+    session.add(
+        Event(
+            visitor_id=visit.visitor_id,
+            session_id=visit.session_id,
+            user_id=user_id,
+            name=name,
+            source="server",
+            properties=properties,
+        )
+    )

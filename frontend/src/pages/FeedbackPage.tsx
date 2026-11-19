@@ -111,6 +111,7 @@ export default function FeedbackPage() {
                 type="submit"
                 variant="contained"
                 disabled={submitting || length < MIN_LENGTH || length > MAX_LENGTH}
+                data-track="feedback_send"
               >
                 {submitting ? "Sending…" : "Send"}
               </Button>

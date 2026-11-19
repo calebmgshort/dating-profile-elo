@@ -55,7 +55,7 @@ function ProfileRow({
 
   return (
     <Card variant="outlined">
-      <CardActionArea onClick={() => navigate(`/profiles/${profile.id}`)}>
+      <CardActionArea data-track="profiles_open" onClick={() => navigate(`/profiles/${profile.id}`)}>
         <Stack direction="row">
           <Box sx={{ width: 96, height: 128, flexShrink: 0, bgcolor: "grey.100" }}>
             {cover && <AuthImage photoId={cover.photo_id} sx={{ width: "100%", height: "100%" }} />}
@@ -106,6 +106,7 @@ function ProfileRow({
                 <Switch
                   size="small"
                   checked={profile.is_active}
+                  data-track="profiles_toggle_active"
                   onChange={(e) => onActiveChange(e.target.checked)}
                 />
               }
@@ -113,7 +114,13 @@ function ProfileRow({
             />
           </Tooltip>
         )}
-        <Button size="small" startIcon={<ContentCopyIcon />} disabled={duplicating} onClick={onDuplicate}>
+        <Button
+          size="small"
+          startIcon={<ContentCopyIcon />}
+          disabled={duplicating}
+          data-track="profiles_duplicate"
+          onClick={onDuplicate}
+        >
           {duplicating ? "Duplicating…" : "Duplicate"}
         </Button>
       </CardActions>
@@ -214,6 +221,7 @@ export default function ProfilesPage() {
         <Button
           variant="contained"
           startIcon={<AddIcon />}
+          data-track="profiles_new"
           onClick={() => {
             setLabel("");
             setDialogOpen(true);
@@ -267,7 +275,12 @@ export default function ProfilesPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
-          <Button variant="contained" disabled={!label.trim() || creating} onClick={create}>
+          <Button
+            variant="contained"
+            disabled={!label.trim() || creating}
+            data-track="profiles_new_create"
+            onClick={create}
+          >
             Create
           </Button>
         </DialogActions>

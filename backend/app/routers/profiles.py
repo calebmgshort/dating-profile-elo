@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, col, or_, select
 
+from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
 from app.models import DRAFT, RETIRED, SUBMITTED, Comparison, Photo, Profile, ProfilePhoto, User
@@ -94,6 +95,7 @@ def create_profile(
     profile_in: ProfileCreate,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
 ):
     profile = Profile(
         **profile_in.model_dump(exclude={"label", "gender"}),
@@ -102,6 +104,7 @@ def create_profile(
         owner_id=current_user.id,
     )
     session.add(profile)
+    record_event(session, visit, "profile_created", current_user.id, duplicate=False)
     session.commit()
     session.refresh(profile)
     return to_read(profile, session, current_user)
@@ -213,6 +216,7 @@ def duplicate_profile(
     profile_id: str,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
 ):
     """A new draft with the same card content and photos, in the same order.
     This is how a submitted profile gets "edited": the copy is a separate
@@ -241,6 +245,7 @@ def duplicate_profile(
         )
         position += 1
 
+    record_event(session, visit, "profile_created", current_user.id, duplicate=True)
     session.commit()
     session.refresh(copy)
     return to_read(copy, session, current_user)
@@ -251,6 +256,7 @@ def submit_profile(
     profile_id: str,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
 ):
     """Submit a draft for rating: it enters the comparison pool and is
     locked for good, so every vote it gets is about the same profile."""
@@ -264,6 +270,7 @@ def submit_profile(
     profile.status = SUBMITTED
     profile.submitted_at = profile.updated_at = _utcnow()
     session.add(profile)
+    record_event(session, visit, "profile_submitted", current_user.id)
     session.commit()
     session.refresh(profile)
     return to_read(profile, session, current_user)

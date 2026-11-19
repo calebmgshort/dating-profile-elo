@@ -110,6 +110,8 @@ export default function ComparePage() {
                 size="large"
                 fullWidth
                 disabled={submitting}
+                data-track="vote_pick"
+                data-track-side={index === 0 ? "first" : "second"}
                 onClick={() => handlePick(pair, profile.id, other.id)}
               >
                 Pick this profile
@@ -119,7 +121,11 @@ export default function ComparePage() {
         })}
       </Stack>
       <Box display="flex" justifyContent="center">
-        <Button disabled={submitting} onClick={() => handlePick(pair, profile_a.id, profile_b.id, true)}>
+        <Button
+          disabled={submitting}
+          data-track="vote_tie"
+          onClick={() => handlePick(pair, profile_a.id, profile_b.id, true)}
+        >
           Tie / can't decide
         </Button>
       </Box>
