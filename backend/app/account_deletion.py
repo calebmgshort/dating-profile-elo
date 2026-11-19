@@ -3,9 +3,9 @@ at stay, so other profiles' ratings and the vote history still add up and
 votes can still be split by who voted on whom."""
 from datetime import datetime, timezone
 
-from sqlmodel import Session, select
+from sqlmodel import Session, select, update
 
-from app.models import DRAFT, RETIRED, Feedback, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
+from app.models import DRAFT, RETIRED, Event, Feedback, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
 
 # What a deleted user's rated profiles keep: enough to analyse votes by who
 # was on the card, little enough not to say who they were.
@@ -68,6 +68,10 @@ def delete_account(session: Session, user: User) -> list[str]:
         feedback.user_agent = None
         feedback.ip = None
         session.add(feedback)
+
+    # Usage events stay in the metrics, but no longer lead to the account.
+    # One statement, as there can be thousands.
+    session.exec(update(Event).where(Event.user_id == user.id).values(user_id=None))
 
     user.email = None
     user.password_hash = None

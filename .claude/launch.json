@@ -36,6 +36,15 @@
       ],
       "port": 5181,
       "autoPort": true
+    },
+    {
+      "name": "backend",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000"
+      ],
+      "port": 8000
     }
   ]
 }

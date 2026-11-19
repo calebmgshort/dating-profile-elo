@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from app.db import init_db  # noqa: E402
-from app.routers import auth, comparisons, feedback, photos, profiles  # noqa: E402
+from app.routers import auth, comparisons, events, feedback, photos, profiles  # noqa: E402
 from app.storage import init_storage  # noqa: E402
 
 
@@ -35,3 +35,4 @@ app.include_router(photos.router)
 app.include_router(profiles.router)
 app.include_router(comparisons.router)
 app.include_router(feedback.router)
+app.include_router(events.router)

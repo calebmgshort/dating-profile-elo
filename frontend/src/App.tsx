@@ -25,9 +25,10 @@ import Tabs from "@mui/material/Tabs";
 import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate } from "react-router-dom";
 
+import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
 import AccountPage from "./pages/AccountPage";
 import ComparePage from "./pages/ComparePage";
@@ -235,9 +236,24 @@ function DefaultRoute() {
   return <Navigate to={user ? "/profiles" : "/welcome"} replace />;
 }
 
+// How long a page has to stay up to count as viewed. Pages that only
+// redirect (like "/") are gone sooner, and so is React's double run of
+// effects in development.
+const PAGE_VIEW_DELAY_MS = 300;
+
+function usePageViews() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const timer = setTimeout(() => track("page_view"), PAGE_VIEW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [pathname]);
+}
+
 function AppShell() {
   const { user, loading } = useAuth();
   const location = useLocation();
+  usePageViews();
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>

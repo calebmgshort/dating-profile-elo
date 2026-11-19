@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
+from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
 from app.elo import INITIAL_RATING_DEVIATION, STARTING_ELO
@@ -193,3 +194,30 @@ class Feedback(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utcnow, index=True)
     # None until the notification email has gone out.
     emailed_at: datetime | None = None
+
+
+class Event(SQLModel, table=True):
+    """One thing a visitor did - viewed a page, say - recorded for usage
+    metrics (see app.routers.events). Says nothing about who they are beyond
+    the random ids their browser made up, and their user id while logged in."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    # By the server's clock (see EventIn.ms_ago), so visitors' clocks don't
+    # matter.
+    occurred_at: datetime = Field(default_factory=_utcnow, index=True)
+    # Made up by the browser and kept in its localStorage: one per browser,
+    # the stand-in for "a person".
+    visitor_id: str = Field(index=True)
+    # Also made up by the browser: one per visit, ending after 30 minutes
+    # without activity.
+    session_id: str = Field(index=True)
+    # Whoever was logged in, taken from the request's token, never from the
+    # event itself. Cleared when they delete their account.
+    user_id: str | None = Field(default=None, foreign_key="user.id", index=True)
+    # One of app.schemas.EventName.
+    name: str = Field(index=True)
+    # The page it happened on, with ids replaced: "/profiles/:id".
+    path: str | None = None
+    properties: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    # The site a visit came from (just its host), on a visit's first page view.
+    referrer: str | None = None

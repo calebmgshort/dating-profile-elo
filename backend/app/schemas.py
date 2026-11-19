@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
+from pydantic import Field
 from sqlmodel import SQLModel
 
 # Mirrors app.models.GENDERS; validated by pydantic on the way in.
@@ -36,6 +37,32 @@ class Token(SQLModel):
     access_token: str
     token_type: str = "bearer"
     user: UserRead
+
+
+# ---- events ----
+
+# Every event the browser may record. New ones are added here first.
+EventName = Literal["page_view"]
+
+# A random id the browser made up: 32 hex digits, like a uuid4().hex.
+BROWSER_ID_PATTERN = r"^[0-9a-f]{32}$"
+
+
+class EventIn(SQLModel):
+    name: EventName
+    path: str | None = Field(default=None, max_length=200)
+    properties: dict = Field(default_factory=dict)
+    referrer: str | None = Field(default=None, max_length=200)
+    # How long before the batch was sent this happened. The server subtracts
+    # it from its own clock, which keeps events in order without trusting the
+    # browser's.
+    ms_ago: int = Field(default=0, ge=0)
+
+
+class EventBatch(SQLModel):
+    visitor_id: str = Field(pattern=BROWSER_ID_PATTERN)
+    session_id: str = Field(pattern=BROWSER_ID_PATTERN)
+    events: list[EventIn] = Field(max_length=50)
 
 
 # ---- feedback ----
