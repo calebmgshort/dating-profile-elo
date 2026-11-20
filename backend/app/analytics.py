@@ -30,6 +30,8 @@ _BROWSER_ID = re.compile(r"[0-9a-f]{32}")
 class Visit:
     visitor_id: str | None
     session_id: str | None
+    # The browser is marked as the site owner's (see app.models.Event.internal).
+    internal: bool = False
 
 
 def _browser_id(value: str | None) -> str | None:
@@ -39,11 +41,14 @@ def _browser_id(value: str | None) -> str | None:
 def get_visit(
     x_visitor_id: str | None = Header(default=None),
     x_session_id: str | None = Header(default=None),
+    x_analytics_internal: str | None = Header(default=None),
 ) -> Visit:
     """The browser's ids from the request, or None for any that's missing
     or malformed."""
     visitor_id = _browser_id(x_visitor_id)
-    return Visit(visitor_id, _browser_id(x_session_id) if visitor_id else None)
+    return Visit(
+        visitor_id, _browser_id(x_session_id) if visitor_id else None, internal=x_analytics_internal == "1"
+    )
 
 
 def record_event(
@@ -59,5 +64,6 @@ def record_event(
             name=name,
             source="server",
             properties=properties,
+            internal=visit.internal,
         )
     )

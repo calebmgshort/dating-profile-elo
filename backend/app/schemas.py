@@ -64,6 +64,8 @@ class EventBatch(SQLModel):
     visitor_id: str = Field(pattern=BROWSER_ID_PATTERN)
     session_id: str = Field(pattern=BROWSER_ID_PATTERN)
     events: list[EventIn] = Field(max_length=50)
+    # The browser is marked as the site owner's (see app.models.Event.internal).
+    internal: bool = False
 
 
 # ---- feedback ----

@@ -1,4 +1,4 @@
-import { touchSession, visitorId } from "./visit";
+import { isInternal, touchSession, visitorId } from "./visit";
 
 export const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
@@ -163,6 +163,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // page views and clicks that led to them.
   headers.set("X-Visitor-Id", visitorId());
   headers.set("X-Session-Id", touchSession());
+  if (isInternal()) {
+    headers.set("X-Analytics-Internal", "1");
+  }
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
   if (!response.ok) {
     const body = await response.json().catch(() => null);

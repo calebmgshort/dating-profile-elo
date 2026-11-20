@@ -4,6 +4,7 @@
 
 const VISITOR_STORAGE_KEY = "analyticsVisitorId";
 const SESSION_STORAGE_KEY = "analyticsSession";
+const INTERNAL_STORAGE_KEY = "analyticsInternal";
 
 // A visit ends after this long without activity; the next event starts a new one.
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
@@ -79,4 +80,21 @@ export function touchSession(): string {
 // visit came from.
 export function visitStartedThisPageLoad(): boolean {
   return startedThisPageLoad;
+}
+
+// Visiting any page with ?internal=1 marks this browser as the site owner's
+// for good, so reports can leave its events out; ?internal=0 unmarks it.
+const internalParam = new URLSearchParams(window.location.search).get("internal");
+if (internalParam === "1") {
+  writeStorage(INTERNAL_STORAGE_KEY, "1");
+} else if (internalParam === "0") {
+  try {
+    localStorage.removeItem(INTERNAL_STORAGE_KEY);
+  } catch {
+    // Nothing stored to remove.
+  }
+}
+
+export function isInternal(): boolean {
+  return readStorage(INTERNAL_STORAGE_KEY) === "1";
 }

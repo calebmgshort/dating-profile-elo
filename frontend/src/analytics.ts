@@ -4,7 +4,7 @@
 // backend/app/routers/events.py; the server records the events that matter
 // most (signups, votes, ...) itself.
 import { API_URL, getAuthToken } from "./api";
-import { touchSession, visitorId, visitStartedThisPageLoad } from "./visit";
+import { isInternal, touchSession, visitorId, visitStartedThisPageLoad } from "./visit";
 
 // Mirrors EventName in backend/app/schemas.py.
 type EventName = "page_view" | "click";
@@ -91,7 +91,12 @@ function flush(): void {
     fetch(`${API_URL}/events`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ visitor_id: visitorId(), session_id: queueSessionId, events }),
+      body: JSON.stringify({
+        visitor_id: visitorId(),
+        session_id: queueSessionId,
+        events,
+        internal: isInternal(),
+      }),
       keepalive: true,
     }).catch(() => {});
   }

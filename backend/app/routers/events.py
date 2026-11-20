@@ -77,6 +77,7 @@ def record_events(
                 path=event.path,
                 properties=event.properties,
                 referrer=event.referrer,
+                internal=batch.internal,
             )
         )
     session.commit()

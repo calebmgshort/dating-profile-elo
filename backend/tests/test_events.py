@@ -177,3 +177,18 @@ def test_the_profile_funnel_is_recorded(client, session):
     votes = [event for event in _server_events(session) if event.name == "vote"]
     assert [vote.properties for vote in votes] == [{"draw": False}, {"draw": True}]
     assert votes[0].visitor_id == VISITOR
+
+
+def test_events_from_the_owners_browser_are_marked(anon_client, session):
+    _send(anon_client, _page_view(), internal=True)
+    anon_client.post(
+        "/auth/signup", json=signup_body("me@example.com"), headers={**VISIT_HEADERS, "X-Analytics-Internal": "1"}
+    )
+    anon_client.post("/auth/signup", json=signup_body("someone@example.com"), headers=VISIT_HEADERS)
+
+    session.expire_all()
+    assert [(event.name, event.internal) for event in session.exec(select(Event).order_by(Event.id)).all()] == [
+        ("page_view", True),
+        ("signup", True),
+        ("signup", False),
+    ]

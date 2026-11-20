@@ -135,6 +135,23 @@ cd backend
 .venv/bin/python -m sim.export
 ```
 
+The site records usage events: page views, clicks on buttons with a
+`data-track` attribute, and signups, votes and other key steps recorded by
+the server. A weekly report built from them (Monday to Sunday, Pacific time)
+prints to the terminal, and `--send` emails it to `REPORT_EMAIL_TO`:
+
+```bash
+cd backend
+.venv/bin/python -m app.reports --week this --include-internal
+```
+
+The report leaves out your own use: the accounts in
+`ANALYTICS_EXCLUDE_EMAILS`, every browser they've been used in, and any
+browser you've marked as yours by visiting a page with `?internal=1`
+(`?internal=0` unmarks it). `--include-internal` keeps it all in, for
+trying the report out locally. See `backend/app/reports.py` for what each
+number means.
+
 After changing `VOTER_TASTE_SPREAD` in `backend/app/elo.py` (or the rating
 math generally), recompute every profile's rating from the stored votes:
 

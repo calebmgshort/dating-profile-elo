@@ -228,3 +228,6 @@ class Event(SQLModel, table=True):
     properties: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     # The site a visit came from (just its host), on a visit's first page view.
     referrer: str | None = None
+    # From a browser marked as the site owner's (visiting any page with
+    # ?internal=1), so reports can leave it out (see app.reports).
+    internal: bool = Field(default=False)
