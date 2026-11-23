@@ -172,7 +172,6 @@ def test_submitted_profile_is_locked(client):
         headers=auth(token),
     ).status_code == 409
     assert client.post(f"/profiles/{profile['id']}/submit", headers=auth(token)).status_code == 409
-    assert client.delete(f"/profiles/{profile['id']}", headers=auth(token)).status_code == 409
 
 
 def test_label_and_visibility_can_change_after_submitting(client):
@@ -209,30 +208,52 @@ def test_duplicate_makes_an_editable_draft_sharing_the_same_photos(client):
     ).status_code == 200
 
 
-# ---- retiring ----
+# ---- deleting a submitted profile ----
 
 
-def test_retired_profile_keeps_its_rating_and_leaves_the_pool(client):
+def test_deleted_profile_disappears_but_its_votes_still_count(client):
     token = fresh_token(client)
-    retiring = create_profile(client, token=token)
+    doomed = create_profile(client, token=token)
     other = create_profile(client)
-    client.post("/comparisons", json={"winner_id": retiring["id"], "loser_id": other["id"]})
+    client.post("/comparisons", json={"winner_id": doomed["id"], "loser_id": other["id"]})
+    other_after_vote = client.get(f"/profiles/{other['id']}").json()
 
-    response = client.post(f"/profiles/{retiring['id']}/retire", headers=auth(token))
-    assert response.status_code == 200
-    retired = response.json()
-    assert retired["status"] == "retired"
-    assert retired["elo"] > 1500.0
-    assert retired["ranking"]["rank"] == 1
+    assert client.delete(f"/profiles/{doomed['id']}", headers=auth(token)).status_code == 204
 
-    assert retiring["id"] in {p["id"] for p in client.get("/profiles").json()}
-    assert client.post(f"/profiles/{retiring['id']}/retire", headers=auth(token)).status_code == 409
+    # Gone for everyone, its owner included.
+    assert client.get(f"/profiles/{doomed['id']}", headers=auth(token)).status_code == 404
+    assert client.get(f"/profiles/{doomed['id']}").status_code == 404
+    assert doomed["id"] not in {p["id"] for p in client.get("/profiles/mine", headers=auth(token)).json()}
+    assert doomed["id"] not in {p["id"] for p in client.get("/profiles", headers=auth(token)).json()}
+    # Nothing more can be done with it.
+    assert client.delete(f"/profiles/{doomed['id']}", headers=auth(token)).status_code == 404
+    assert client.post(f"/profiles/{doomed['id']}/duplicate", headers=auth(token)).status_code == 404
+
+    # The vote it was in still counts for the other profile, which no longer
+    # ranks against it.
+    other_now = client.get(f"/profiles/{other['id']}").json()
+    assert other_now["elo"] == other_after_vote["elo"]
+    assert other_now["ranking"]["total_profiles"] == other_after_vote["ranking"]["total_profiles"] - 1
 
 
-def test_draft_cannot_be_retired(client):
+def test_deleted_profiles_photos_go_back_to_private(client):
     token = fresh_token(client)
-    draft = create_draft(client, token)
-    assert client.post(f"/profiles/{draft['id']}/retire", headers=auth(token)).status_code == 409
+    doomed = create_profile(client, token=token)
+    photo_id = doomed["photos"][0]["photo_id"]
+    assert client.get(f"/photos/{photo_id}/image").status_code == 200
+
+    client.delete(f"/profiles/{doomed['id']}", headers=auth(token))
+
+    assert client.get(f"/photos/{photo_id}/image").status_code == 404
+    library = client.get("/photos", headers=auth(token)).json()
+    assert [(p["id"], p["locked"]) for p in library] == [(photo_id, False)]
+    assert client.get(f"/photos/{photo_id}/image", headers=auth(token)).status_code == 200
+
+
+def test_only_the_owner_can_delete_a_submitted_profile(client):
+    profile = create_profile(client)
+    assert client.delete(f"/profiles/{profile['id']}").status_code == 404
+    assert client.get(f"/profiles/{profile['id']}").status_code == 200
 
 
 # ---- listing & visibility ----

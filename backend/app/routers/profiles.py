@@ -3,10 +3,11 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, col, or_, select
 
+from app.account_deletion import strip_rated_profile
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
-from app.models import DRAFT, RETIRED, SUBMITTED, Comparison, Photo, Profile, ProfilePhoto, User
+from app.models import DELETED, DRAFT, SUBMITTED, Comparison, Photo, Profile, ProfilePhoto, User
 from app.profile_views import CARD_FIELDS, RankContext, missing_for_submission, ordered_photo_links, to_read
 from app.schemas import ProfileCreate, ProfilePhotosSet, ProfileRead, ProfileUpdate
 
@@ -21,7 +22,7 @@ def _utcnow() -> datetime:
 
 def _get_owned_profile(profile_id: str, user: User, session: Session) -> Profile:
     profile = session.get(Profile, profile_id)
-    if profile is None or profile.owner_id != user.id:
+    if profile is None or profile.owner_id != user.id or profile.status == DELETED:
         raise HTTPException(status_code=404, detail="Profile not found")
     return profile
 
@@ -38,14 +39,15 @@ def _get_owned_draft(profile_id: str, user: User, session: Session) -> Profile:
 
 
 def _get_viewable_profile(profile_id: str, user: User | None, session: Session) -> Profile:
-    """The owner sees any of their profiles; anyone else only a submitted or
-    retired public one - the same set the leaderboard shows them."""
+    """The owner sees any of their profiles; anyone else only a submitted
+    public one - the same set the leaderboard shows them. Nobody sees a
+    deleted one."""
     profile = session.get(Profile, profile_id)
-    if profile is None:
+    if profile is None or profile.status == DELETED:
         raise HTTPException(status_code=404, detail="Profile not found")
     if user is not None and user.id == profile.owner_id:
         return profile
-    if profile.status == DRAFT or not profile.is_public:
+    if profile.status != SUBMITTED or not profile.is_public:
         raise HTTPException(status_code=404, detail="Profile not found")
     return profile
 
@@ -62,9 +64,9 @@ def list_leaderboard(
     session: Session = Depends(get_session),
     current_user: User | None = Depends(get_current_user_optional),
 ):
-    """Every rated (submitted or retired) profile the viewer may see: all
-    public ones, plus their own private ones. Drafts never appear here."""
-    statement = select(Profile).where(Profile.status != DRAFT)
+    """Every submitted profile the viewer may see: all public ones, plus
+    their own private ones. Drafts and deleted profiles never appear here."""
+    statement = select(Profile).where(Profile.status == SUBMITTED)
     if current_user is None:
         statement = statement.where(col(Profile.is_public))
     else:
@@ -84,7 +86,7 @@ def list_my_profiles(
     ranks = RankContext(session)
     profiles = session.exec(
         select(Profile)
-        .where(Profile.owner_id == current_user.id)
+        .where(Profile.owner_id == current_user.id, Profile.status != DELETED)
         .order_by(col(Profile.created_at))
     ).all()
     return [to_read(profile, session, current_user, ranks) for profile in profiles]
@@ -196,17 +198,20 @@ def delete_profile(
     profile_id: str,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
 ):
-    """Only drafts can be deleted. A submitted profile has been voted on, and
-    those votes are part of other profiles' ratings too - retire it instead."""
+    """A draft is removed outright. A submitted profile has been voted on,
+    and those votes are part of other profiles' ratings, so its content is
+    stripped but its row kept (strip_rated_profile). Either way, nobody can
+    see it again. Can't be undone."""
     profile = _get_owned_profile(profile_id, current_user, session)
-    if profile.status != DRAFT:
-        raise HTTPException(
-            status_code=409, detail="Submitted profiles can't be deleted - retire it instead"
-        )
-    for link in ordered_photo_links(profile.id, session):
-        session.delete(link)
-    session.delete(profile)
+    if profile.status == DRAFT:
+        for link in ordered_photo_links(profile.id, session):
+            session.delete(link)
+        session.delete(profile)
+    else:
+        strip_rated_profile(session, profile, _utcnow())
+        record_event(session, visit, "profile_deleted", current_user.id)
     session.commit()
     return Response(status_code=204)
 
@@ -271,26 +276,6 @@ def submit_profile(
     profile.submitted_at = profile.updated_at = _utcnow()
     session.add(profile)
     record_event(session, visit, "profile_submitted", current_user.id)
-    session.commit()
-    session.refresh(profile)
-    return to_read(profile, session, current_user)
-
-
-@router.post("/{profile_id}/retire", response_model=ProfileRead)
-def retire_profile(
-    profile_id: str,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
-):
-    """Take a submitted profile out of the comparison pool. It keeps its
-    rating, history and place on the leaderboard. Retiring is one-way."""
-    profile = _get_owned_profile(profile_id, current_user, session)
-    if profile.status != SUBMITTED:
-        raise HTTPException(status_code=409, detail="Only a submitted profile can be retired")
-
-    profile.status = RETIRED
-    profile.updated_at = _utcnow()
-    session.add(profile)
     session.commit()
     session.refresh(profile)
     return to_read(profile, session, current_user)

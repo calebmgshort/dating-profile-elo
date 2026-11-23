@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 
 from sqlmodel import Session, select, update
 
-from app.models import DRAFT, RETIRED, Event, Feedback, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
+from app.models import DELETED, DRAFT, SUBMITTED, Event, Feedback, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
 
-# What a deleted user's rated profiles keep: enough to analyse votes by who
+# What a deleted rated profile keeps: enough to analyse votes by who
 # was on the card, little enough not to say who they were.
 KEPT_PROFILE_FIELDS = ("gender", "age", "height_cm")
 
@@ -26,6 +26,21 @@ _CLEARED_PROFILE_FIELDS = {
 }
 
 
+def strip_rated_profile(session: Session, profile: Profile, now: datetime) -> None:
+    """Delete a profile that has been voted on, without committing. Its
+    content and photo links go, but the row stays, because past votes point
+    at it and are part of other profiles' ratings. Nobody can see it again."""
+    for link in session.exec(select(ProfilePhoto).where(ProfilePhoto.profile_id == profile.id)).all():
+        session.delete(link)
+    for field, value in _CLEARED_PROFILE_FIELDS.items():
+        setattr(profile, field, value)
+    profile.status = DELETED
+    profile.is_public = False
+    profile.is_active = False
+    profile.updated_at = now
+    session.add(profile)
+
+
 def delete_account(session: Session, user: User) -> list[str]:
     """Strip the account and everything it owns, without committing.
     Returns the photo files to delete once the commit succeeds - deleting
@@ -34,19 +49,13 @@ def delete_account(session: Session, user: User) -> list[str]:
     now = datetime.now(timezone.utc)
 
     for profile in session.exec(select(Profile).where(Profile.owner_id == user.id)).all():
-        for link in session.exec(select(ProfilePhoto).where(ProfilePhoto.profile_id == profile.id)).all():
-            session.delete(link)
         if profile.status == DRAFT:
             # Never voted on, so nothing points at it.
+            for link in session.exec(select(ProfilePhoto).where(ProfilePhoto.profile_id == profile.id)).all():
+                session.delete(link)
             session.delete(profile)
-            continue
-        for field, value in _CLEARED_PROFILE_FIELDS.items():
-            setattr(profile, field, value)
-        profile.status = RETIRED
-        profile.is_public = False
-        profile.is_active = False
-        profile.updated_at = now
-        session.add(profile)
+        elif profile.status == SUBMITTED:
+            strip_rated_profile(session, profile, now)
     session.flush()
 
     filenames = []

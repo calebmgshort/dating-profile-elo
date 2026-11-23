@@ -44,12 +44,12 @@ export interface AuthResponse {
   user: User;
 }
 
-export type ProfileStatus = "draft" | "submitted" | "retired";
+// A deleted profile is never returned, so there's no status for it.
+export type ProfileStatus = "draft" | "submitted";
 
 export const STATUS_LABELS: Record<ProfileStatus, string> = {
   draft: "Draft",
   submitted: "Submitted for rating",
-  retired: "Retired",
 };
 
 export interface LibraryPhoto {
@@ -57,7 +57,7 @@ export interface LibraryPhoto {
   created_at: string;
   // Every profile (any status) this photo is on.
   profile_ids: string[];
-  // On a submitted or retired profile: deleting it then only archives it.
+  // On a submitted profile: deleting it then only archives it.
   locked: boolean;
 }
 
@@ -261,10 +261,6 @@ export function duplicateProfile(profileId: string): Promise<Profile> {
 
 export function submitProfile(profileId: string): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}/submit`, { method: "POST" });
-}
-
-export function retireProfile(profileId: string): Promise<Profile> {
-  return request<Profile>(`/profiles/${profileId}/retire`, { method: "POST" });
 }
 
 // ---- comparisons ----

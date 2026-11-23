@@ -75,9 +75,6 @@ export default function LeaderboardPage() {
                       {profile.is_mine && !profile.is_public && (
                         <Chip size="small" variant="outlined" label="Private" />
                       )}
-                      {profile.status === "retired" && (
-                        <Chip size="small" variant="outlined" label="Retired" />
-                      )}
                     </Stack>
                     <RatingSummary profile={profile} />
                   </CardContent>

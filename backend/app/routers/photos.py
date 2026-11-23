@@ -93,7 +93,7 @@ def delete_photo(
     current_user: User = Depends(get_current_user),
 ):
     """Removes the photo from the library and from every draft using it. If
-    a submitted or retired profile uses it, the photo is only archived: that
+    a submitted profile uses it, the photo is only archived: that
     profile is locked, so its photo must keep rendering."""
     photo = _get_owned_photo(photo_id, current_user, session)
     profiles = _profiles_using(photo.id, session)

@@ -20,6 +20,7 @@ ServerEventName = Literal[
     "photo_uploaded",
     "profile_created",
     "profile_submitted",
+    "profile_deleted",
     "vote",
 ]
 

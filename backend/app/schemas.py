@@ -87,7 +87,7 @@ class LibraryPhotoRead(SQLModel):
     created_at: datetime
     # Every profile (any status) this photo is on.
     profile_ids: list[str]
-    # True once a submitted or retired profile uses it: deleting it then only
+    # True once a submitted profile uses it: deleting it then only
     # archives it, since that profile is locked.
     locked: bool
 

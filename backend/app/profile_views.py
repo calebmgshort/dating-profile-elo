@@ -3,7 +3,7 @@ sees, and the fuller read (status, rating, rank) for leaderboards and owners."""
 from sqlmodel import Session, col, select
 
 from app.elo import STARTING_ELO, confidence_margin
-from app.models import DRAFT, MINIMUM_AGE, Profile, ProfilePhoto, User
+from app.models import MINIMUM_AGE, SUBMITTED, Profile, ProfilePhoto, User
 from app.schemas import ProfileCardRead, ProfilePhotoRead, ProfileRead, RankingRead
 
 CARD_FIELDS = (
@@ -61,12 +61,12 @@ def to_card(profile: Profile, session: Session) -> ProfileCardRead:
 
 
 class RankContext:
-    """Every rated (non-draft) profile's elo, gathered once per request so
-    each profile in a response can be ranked against the whole population,
+    """Every submitted profile's elo, gathered once per request so each
+    profile in a response can be ranked against the whole population,
     including profiles the viewer can't see."""
 
     def __init__(self, session: Session):
-        rated = session.exec(select(Profile).where(Profile.status != DRAFT)).all()
+        rated = session.exec(select(Profile).where(Profile.status == SUBMITTED)).all()
         self.elos = [profile.elo for profile in rated]
         self.global_min = min(self.elos) if self.elos else STARTING_ELO
         self.global_max = max(self.elos) if self.elos else STARTING_ELO
@@ -80,7 +80,7 @@ class RankContext:
         return min(sum(1 for elo in self.elos if elo > value) + 1, len(self.elos))
 
     def ranking(self, profile: Profile) -> RankingRead | None:
-        if profile.status == DRAFT:
+        if profile.status != SUBMITTED:
             return None
         margin = confidence_margin(profile.rating_deviation)
         return RankingRead(

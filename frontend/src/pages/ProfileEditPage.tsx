@@ -39,7 +39,6 @@ import {
   deleteProfile,
   duplicateProfile,
   getProfile,
-  retireProfile,
   submitProfile,
   updateProfile,
 } from "../api";
@@ -534,7 +533,7 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
         <DialogContent>
           <DialogContentText gutterBottom>
             Once submitted, this profile is <strong>locked permanently</strong>: its text and photos
-            can't be edited, and it can't be deleted — only retired from voting.
+            can't be edited. You can still delete it.
           </DialogContentText>
           <DialogContentText>
             To try changes later, duplicate it into a new draft. The copy is a separate profile
@@ -556,14 +555,14 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
   );
 }
 
-/** A submitted or retired profile: its card can't change any more, so this
+/** A submitted profile: its card can't change any more, so this
  *  is a view of how it's doing, plus the few things that can still change. */
 function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: Profile) => void }) {
   const navigate = useNavigate();
   const [label, setLabel] = useState(profile.label);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmRetire, setConfirmRetire] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -589,10 +588,10 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
       navigate(`/profiles/${copy.id}`);
     });
 
-  const retire = () =>
+  const remove = () =>
     run(async () => {
-      onChange(await retireProfile(profile.id));
-      setConfirmRetire(false);
+      await deleteProfile(profile.id);
+      navigate("/profiles");
     });
 
   return (
@@ -603,10 +602,8 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
         </Typography>
         <RatingSummary profile={profile} />
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-          {profile.status === "retired"
-            ? "Retired: no longer shown to voters. Its rating is final."
-            : `Submitted ${new Date(profile.submitted_at!).toLocaleDateString()}. ` +
-              "The range narrows as more people vote."}
+          {`Submitted ${new Date(profile.submitted_at!).toLocaleDateString()}. ` +
+            "The range narrows as more people vote."}
         </Typography>
       </Paper>
 
@@ -667,30 +664,32 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
           >
             Duplicate as new draft
           </Button>
-          {profile.status === "submitted" && (
-            <Button color="error" disabled={busy} data-track="profile_edit_retire" onClick={() => setConfirmRetire(true)}>
-              Retire
-            </Button>
-          )}
+          <Button color="error" disabled={busy} data-track="profile_edit_delete" onClick={() => setConfirmDelete(true)}>
+            Delete
+          </Button>
         </Stack>
       </Paper>
 
       {error && <Alert severity="error">{error}</Alert>}
 
-      <Dialog open={confirmRetire} onClose={() => !busy && setConfirmRetire(false)}>
-        <DialogTitle>Retire "{profile.label}"?</DialogTitle>
+      <Dialog open={confirmDelete} onClose={() => !busy && setConfirmDelete(false)}>
+        <DialogTitle>Delete "{profile.label}"?</DialogTitle>
         <DialogContent>
+          <DialogContentText gutterBottom>
+            It disappears for everyone straight away: voters, the leaderboard, and you. Its rating
+            is lost. This can't be undone.
+          </DialogContentText>
           <DialogContentText>
-            It will stop being shown to voters, and its rating will stay where it is now. It stays
-            on the leaderboard, marked as retired. This can't be undone.
+            Want to fix something instead? Duplicate it first: the copy is an editable draft you can
+            change and submit again. Your photos stay in your library either way.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmRetire(false)} disabled={busy}>
+          <Button onClick={() => setConfirmDelete(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button color="error" variant="contained" onClick={retire} disabled={busy} data-track="profile_edit_retire_confirm">
-            Retire
+          <Button color="error" variant="contained" onClick={remove} disabled={busy} data-track="profile_edit_delete_confirm">
+            Delete
           </Button>
         </DialogActions>
       </Dialog>

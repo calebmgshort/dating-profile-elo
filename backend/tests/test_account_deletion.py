@@ -79,7 +79,7 @@ def test_drafts_are_deleted_and_rated_profiles_stripped(client, session):
     assert (profile.gender, profile.age, profile.height_cm) == ("male", 31, 183)
     assert (profile.label, profile.display_name, profile.bio) == ("", "", "")
     assert profile.city is None and profile.religion is None
-    assert profile.status == "retired"
+    assert profile.status == "deleted"
     assert not profile.is_public and not profile.is_active
 
 

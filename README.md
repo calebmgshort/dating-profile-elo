@@ -14,15 +14,16 @@ and find out which one works best.
   first is the cover, up to 6), name, age, a few basics and a bio — plus a
   private label only its owner sees, for telling variants apart. Every user
   can have as many profiles as they like.
-- **Draft → submitted for rating → retired**: a new profile is a *draft*,
+- **Draft → submitted for rating**: a new profile is a *draft*,
   freely editable. **Submitting it for rating** puts it in the comparison pool
   and locks it for good — its card content and photos can never change, so
   every vote it receives is about the same profile. To try a change, duplicate
   it into a new draft; the copy is a separate profile with its own fresh
-  rating. A submitted profile can't be deleted (its votes are part of other
-  profiles' ratings), only *retired*: it leaves the pool but keeps its rating
-  and its place on the leaderboard. A draft needs a name, an age of 18+ and at
-  least one photo before it can be submitted.
+  rating. Any profile can be deleted. A deleted submitted profile disappears
+  for everyone, its owner included, but its votes are part of other profiles'
+  ratings, so its content is stripped and a bare row (gender, age, height)
+  stays behind for them to point at, as with account deletion. A draft needs
+  a name, an age of 18+ and at least one photo before it can be submitted.
 - **Compare**: logged-in users are shown two submitted profiles at a time,
   exactly as cards look on a dating app (tap a photo's left/right half to page
   through the album), and pick one. You are never shown your own profiles, nor
@@ -54,7 +55,7 @@ and find out which one works best.
   fresh — a known, accepted simplification.) See
   [backend/app/elo.py](backend/app/elo.py) for the full implementation, with
   each function's docstring cross-referenced to the paper's equations.
-- **Leaderboard**: every *public* submitted or retired profile, ranked by
+- **Leaderboard**: every *public* submitted profile, ranked by
   rating, with a `~95%` confidence range shown as a bar
   (`rating ± 1.96 × RD`). A profile can be switched private at any time: it's
   still compared and rated, but only its owner sees where it ranks.
@@ -74,7 +75,7 @@ and find out which one works best.
 | `/feedback` | anyone         | Send a bug report or suggestion; it's saved and emailed to the site owner |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
 | `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
-| `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and retire |
+| `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and delete |
 | `/photos`   | logged in only | Your photo library                                        |
 | `/login`    | anyone         | Combined log in / sign up form                            |
 
@@ -190,16 +191,15 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
 | `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public: anyone, private: logged-in voters) |
-| `GET /profiles` | optional | leaderboard: submitted/retired profiles that are public, plus your own private ones |
-| `GET /profiles/mine` | required | all your profiles, drafts included |
+| `GET /profiles` | optional | leaderboard: submitted profiles that are public, plus your own private ones |
+| `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
 | `POST /profiles` | required | `{label, ...card fields}` → new draft |
-| `GET /profiles/{id}` | optional | owner: any status; others: public submitted/retired only |
+| `GET /profiles/{id}` | optional | owner: any status but deleted; others: public submitted only |
 | `PATCH /profiles/{id}` | required, owner only | `label`/`is_public`/`is_active` any time; card fields drafts only (409 otherwise) |
 | `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
-| `DELETE /profiles/{id}` | required, owner only | drafts only; retire a submitted profile instead |
+| `DELETE /profiles/{id}` | required, owner only | a draft is removed; a submitted profile is stripped and hidden for good (its votes still count for others) |
 | `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos |
 | `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
-| `POST /profiles/{id}/retire` | required, owner only | submitted → retired: leaves the pool, keeps its rating |
 | `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
 | `POST /feedback` | optional | `{message, contact_email?, page?}` — saved, then emailed to `FEEDBACK_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
 | `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |

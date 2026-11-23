@@ -135,13 +135,13 @@ def test_cannot_vote_on_a_draft(client):
     assert response.status_code == 409
 
 
-def test_cannot_vote_on_a_retired_profile(client):
+def test_cannot_vote_on_a_deleted_profile(client):
     owner = fresh_token(client)
-    retired = create_profile(client, token=owner)
-    client.post(f"/profiles/{retired['id']}/retire", headers=auth(owner))
+    deleted = create_profile(client, token=owner)
+    client.delete(f"/profiles/{deleted['id']}", headers=auth(owner))
     other = create_profile(client)
     response = client.post(
-        "/comparisons", json={"winner_id": other["id"], "loser_id": retired["id"]}
+        "/comparisons", json={"winner_id": other["id"], "loser_id": deleted["id"]}
     )
     assert response.status_code == 409
 

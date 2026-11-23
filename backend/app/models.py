@@ -18,11 +18,12 @@ def _utcnow() -> datetime:
 # Profile.status values. A profile starts as a draft, which its owner can edit
 # freely. Submitting it for rating locks it for good: from then on its card
 # content and photos never change, so every vote it receives is about the
-# same profile. Retiring takes it out of the comparison pool but keeps its
-# rating and history.
+# same profile. Deleting a submitted profile (or its owner's account) strips
+# its content but keeps the row, because past votes point at it (see
+# app.account_deletion.strip_rated_profile); nobody can see it any more.
 DRAFT = "draft"
 SUBMITTED = "submitted"
-RETIRED = "retired"
+DELETED = "deleted"
 
 # Gender values, for both a user (who they are, as a voter) and a profile
 # (who's on the card). A vote's voter_id, winner_id and loser_id lead to both
@@ -69,7 +70,7 @@ class Photo(SQLModel, table=True):
     """One image in a user's photo library. A photo isn't rated on its own;
     it's attached to any number of that user's profiles via ProfilePhoto.
 
-    Deleting a photo that a submitted (or retired) profile uses would change
+    Deleting a photo that a submitted profile uses would change
     that locked profile, so it is archived instead: hidden from the library,
     but the file stays so the profile still renders."""
 
