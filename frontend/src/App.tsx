@@ -40,6 +40,7 @@ import PhotosPage from "./pages/PhotosPage";
 import ProfileEditPage from "./pages/ProfileEditPage";
 import ProfilesPage from "./pages/ProfilesPage";
 import WelcomePage from "./pages/WelcomePage";
+import { karmaSummary, useKarmaRules } from "./karmaRules";
 
 type NavTab = { path: string; label: string; icon: ReactElement };
 
@@ -71,6 +72,7 @@ function NavBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const rules = useKarmaRules();
   const tabs = user ? AUTHENTICATED_TABS : PUBLIC_TABS;
   // A profile's own page (/profiles/:id) still highlights "My profiles".
   const currentTab =
@@ -113,9 +115,9 @@ function NavBar() {
         </Tabs>
         {user ? (
           <>
-            <Tooltip title="You earn 1 karma per vote you cast. Each vote one of your active profiles receives costs 1, and active profiles with karma are shown to voters first.">
+            <Tooltip title={rules ? karmaSummary(rules) : ""}>
               <Chip
-                label={`${user.karma} karma`}
+                label={user.credits > 0 ? `${user.karma} karma · ${user.credits} credits` : `${user.karma} karma`}
                 size="small"
                 variant="outlined"
                 sx={{ mr: 1, flexShrink: 0, color: "inherit", borderColor: "currentColor" }}

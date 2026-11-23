@@ -3,7 +3,7 @@ sees, and the fuller read (status, rating, rank) for leaderboards and owners."""
 from sqlmodel import Session, col, select
 
 from app.elo import STARTING_ELO, confidence_margin
-from app.models import MINIMUM_AGE, SUBMITTED, Profile, ProfilePhoto, User
+from app.models import MINIMUM_AGE, SUBMITTED, VOTE_COST, Profile, ProfilePhoto, User
 from app.schemas import ProfileCardRead, ProfilePhotoRead, ProfileRead, RankingRead
 
 CARD_FIELDS = (
@@ -105,7 +105,10 @@ def to_read(
         status=profile.status,
         submitted_at=profile.submitted_at,
         is_public=profile.is_public,
-        is_active=profile.is_active,
+        funding=profile.funding if is_mine else None,
+        votes_remaining=profile.allocation_remaining // VOTE_COST[profile.funding]
+        if is_mine and profile.funding
+        else 0,
         elo=profile.elo,
         rating_deviation=profile.rating_deviation,
         games_played=profile.games_played,

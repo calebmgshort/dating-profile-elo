@@ -34,8 +34,10 @@ export interface User {
   gender: Gender;
   // ISO date, e.g. "1995-06-15".
   birth_date: string;
-  // Earned 1 per vote cast; spent 1 per vote an active profile receives.
+  // The wallet: karma is earned by voting, credits bought. Both are spent by
+  // allocating them to profiles (allocateVotes).
   karma: number;
+  credits: number;
 }
 
 export interface AuthResponse {
@@ -105,8 +107,10 @@ export interface Profile extends ProfileCardData {
   status: ProfileStatus;
   submitted_at: string | null;
   is_public: boolean;
-  // Whether the owner's karma is spent on getting it votes.
-  is_active: boolean;
+  // What the owner has allocated to it, and how many votes' worth is left.
+  // Owner only: null and 0 for anyone else.
+  funding: Currency | null;
+  votes_remaining: number;
   elo: number;
   rating_deviation: number;
   games_played: number;
@@ -130,7 +134,9 @@ export interface Comparison {
   loser_rd_after: number;
   draw: boolean;
   subject_id: string | null;
-  karma_charged: boolean;
+  // What the subject's allocation paid for the vote; 0 for a free vote.
+  karma_charged: number;
+  credits_charged: number;
   response_ms: number | null;
   shown_first_id: string | null;
   created_at: string;
@@ -239,7 +245,7 @@ export function createProfile(label: string, fields: Partial<CardFields> = {}): 
 
 export function updateProfile(
   profileId: string,
-  update: Partial<CardFields & { label: string; is_public: boolean; is_active: boolean }>,
+  update: Partial<CardFields & { label: string; is_public: boolean }>,
 ): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}`, jsonBody("PATCH", update));
 }
@@ -261,6 +267,36 @@ export function duplicateProfile(profileId: string): Promise<Profile> {
 
 export function submitProfile(profileId: string): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}/submit`, { method: "POST" });
+}
+
+// ---- karma and credits ----
+
+export type Currency = "karma" | "credits";
+
+export interface KarmaRules {
+  karma_per_vote_cast: number;
+  karma_per_vote_received: number;
+  credits_per_vote_received: number;
+  karma_test_limit: number;
+  starting_karma: number;
+}
+
+export function getKarmaRules(): Promise<KarmaRules> {
+  return request<KarmaRules>("/karma/rules");
+}
+
+export function voteCost(rules: KarmaRules, currency: Currency): number {
+  return currency === "karma" ? rules.karma_per_vote_received : rules.credits_per_vote_received;
+}
+
+// Moves votes' worth of karma or credits from the wallet to the profile.
+export function allocateVotes(profileId: string, currency: Currency, votes: number): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}/allocation`, jsonBody("POST", { currency, votes }));
+}
+
+// Returns the profile's unspent allocation to the wallet.
+export function takeBackVotes(profileId: string): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}/allocation`, { method: "DELETE" });
 }
 
 // ---- comparisons ----

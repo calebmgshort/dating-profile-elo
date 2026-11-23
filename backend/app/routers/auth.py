@@ -23,7 +23,8 @@ def _normalize_email(email: str) -> str:
 
 def _user_read(user: User) -> UserRead:
     return UserRead(
-        id=user.id, email=user.email, gender=user.gender, birth_date=user.birth_date, karma=user.karma
+        id=user.id, email=user.email, gender=user.gender, birth_date=user.birth_date, karma=user.karma,
+        credits=user.credits,
     )
 
 

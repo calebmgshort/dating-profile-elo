@@ -24,8 +24,10 @@ class KarmaLedger:
     def __init__(self, balances: dict[str, int] | None = None):
         self._balances = dict(balances or {})
 
-    def in_karma_tier(self, photo_id: str) -> bool:
-        return self._balances.get(photo_id, 0) >= 1
+    def funding(self, photo_id: str) -> str | None:
+        """"karma" while the photo can pay for a vote, as an allocation does
+        in the app."""
+        return "karma" if self._balances.get(photo_id, 0) >= 1 else None
 
     def charge(self, photo_id: str) -> None:
         if photo_id in self._balances:
@@ -143,7 +145,7 @@ class InformativePairs(PerVoterUniquePairs):
             rating=rating,
             rating_deviation=rating_deviation,
             voter_information=self._system.voter_information(voter_id, photo_id),
-            in_karma_tier=self._karma.in_karma_tier(photo_id),
+            funding=self._karma.funding(photo_id),
             target_rating_deviation=self._target_rating_deviation,
         )
 

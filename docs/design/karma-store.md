@@ -75,7 +75,8 @@ is always fully funded and can never fail mid-way.
   wallet. Deleting a profile returns its unspent allocation
   automatically. Nobody loses karma or credits they didn't spend on a vote.
 - **Topping up.** Allocating more of the same currency adds to what's left.
-  The profile page shows "Votes received: 14 of 30 allocated (credits)".
+  The profile page shows the votes left and the currency ("5 votes left,
+  paid with karma").
 
 ### Karma rate
 
@@ -155,9 +156,11 @@ readiness only orders the free tier.
 
 **Fair share within a funded tier.** Today's within-tier order favours
 profiles we know least about. That would starve a well-established profile
-whose owner paid for more votes. Instead, pick the funded profile that has
-waited longest since its last vote as subject, with the existing novelty
-weighting as a tie-break, so each funded profile gets its turn.
+whose owner paid for more votes. Instead, funded profiles take turns: each is
+drawn with weight proportional to how long it has waited since its last vote
+as the subject, times the existing novelty weighting (so a voter who has
+already said a lot about a profile is less likely to spend its allocation).
+Built in step 2; tier 0 exists but stays empty until credits can be bought.
 
 Readiness ("a result counts as ready once its RD reaches the target")
 stays a display concept and the free-tier ordering. It no longer affects

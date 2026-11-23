@@ -36,12 +36,18 @@ import {
   type Gender,
   type Profile,
   STATUS_LABELS,
+  type Currency,
+  allocateVotes,
   deleteProfile,
   duplicateProfile,
   getProfile,
   submitProfile,
+  takeBackVotes,
   updateProfile,
+  voteCost,
 } from "../api";
+import { useAuth } from "../AuthContext";
+import { useKarmaRules } from "../karmaRules";
 import { cmToFeetInches, feetInchesToCm, setHeightUnit, useHeightUnit } from "../height";
 import ProfileCard from "../components/ProfileCard";
 import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
@@ -555,6 +561,107 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
   );
 }
 
+/** Allocating karma or credits from the wallet to this profile, so it gets
+ *  votes, and taking back what hasn't been spent. */
+function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Profile) => void }) {
+  const { user, refreshUser } = useAuth();
+  const rules = useKarmaRules();
+  const [currency, setCurrency] = useState<Currency>(profile.funding ?? "karma");
+  const [votes, setVotes] = useState("5");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!rules || !user) return null;
+
+  const count = Number.parseInt(votes, 10);
+  const valid = Number.isInteger(count) && count >= 1;
+  const cost = valid ? count * voteCost(rules, currency) : 0;
+  const balance = currency === "karma" ? user.karma : user.credits;
+  const switching = profile.funding !== null && profile.funding !== currency;
+
+  const run = async (fn: () => Promise<Profile>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await fn());
+      await refreshUser();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Paper sx={{ p: 3 }}>
+      <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+        Votes
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        {profile.funding
+          ? `${profile.votes_remaining} vote${profile.votes_remaining === 1 ? "" : "s"} left, paid with ${profile.funding}. ` +
+            "It's shown to voters ahead of profiles with nothing allocated."
+          : "Nothing allocated: it only gets occasional free votes. Allocate karma or credits to get it votes sooner."}
+      </Typography>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "flex-start" }}>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={currency}
+          onChange={(_, value: Currency | null) => value && setCurrency(value)}
+        >
+          <ToggleButton value="karma" data-track="votes_currency_karma">
+            Karma ({user.karma})
+          </ToggleButton>
+          <ToggleButton value="credits" data-track="votes_currency_credits">
+            Credits ({user.credits})
+          </ToggleButton>
+        </ToggleButtonGroup>
+        <TextField
+          label="Votes"
+          type="number"
+          size="small"
+          value={votes}
+          onChange={(e) => setVotes(e.target.value)}
+          inputProps={{ min: 1 }}
+          sx={{ width: 110 }}
+          helperText={valid ? `${cost} ${currency}` : " "}
+        />
+        <Button
+          variant="contained"
+          disabled={busy || !valid || cost > balance}
+          data-track="votes_allocate"
+          onClick={() => run(() => allocateVotes(profile.id, currency, count))}
+        >
+          Allocate
+        </Button>
+        {profile.funding && (
+          <Button disabled={busy} data-track="votes_take_back" onClick={() => run(() => takeBackVotes(profile.id))}>
+            Take back
+          </Button>
+        )}
+      </Stack>
+      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+        {currency === "credits" && user.credits === 0
+          ? "You have no credits."
+          : valid && cost > balance
+            ? `That needs ${cost} ${currency}; you have ${balance}.`
+            : switching
+              ? `Switching to ${currency} returns the ${profile.funding} still allocated to your wallet.`
+              : `Each vote costs ${voteCost(rules, currency)} ${currency}. ` +
+                (currency === "karma"
+                  ? `Karma can fund ${rules.karma_test_limit} profile at a time; credits have no limit.`
+                  : "Credit-funded profiles are shown to voters first.")}
+      </Typography>
+      {error && (
+        <Alert severity="error" sx={{ mt: 2 }}>
+          {error}
+        </Alert>
+      )}
+    </Paper>
+  );
+}
+
 /** A submitted profile: its card can't change any more, so this
  *  is a view of how it's doing, plus the few things that can still change. */
 function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: Profile) => void }) {
@@ -606,6 +713,8 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
             "The range narrows as more people vote."}
         </Typography>
       </Paper>
+
+      <VotesPanel profile={profile} onChange={onChange} />
 
       <Paper sx={{ p: 3 }}>
         <Typography variant="subtitle1" fontWeight={600} gutterBottom>

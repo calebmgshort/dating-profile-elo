@@ -4,12 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, col, or_, select
 
 from app.account_deletion import strip_rated_profile
+from app.allocation import allocate, take_back
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
 from app.models import DELETED, DRAFT, SUBMITTED, Comparison, Photo, Profile, ProfilePhoto, User
 from app.profile_views import CARD_FIELDS, RankContext, missing_for_submission, ordered_photo_links, to_read
-from app.schemas import ProfileCreate, ProfilePhotosSet, ProfileRead, ProfileUpdate
+from app.schemas import AllocationCreate, ProfileCreate, ProfilePhotosSet, ProfileRead, ProfileUpdate
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -128,8 +129,8 @@ def update_profile(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    """The label (private), public/private flag and active flag can change
-    at any time. Card content can only change while the profile is a draft."""
+    """The label (private) and public/private flag can change at any time.
+    Card content can only change while the profile is a draft."""
     data = update.model_dump(exclude_unset=True)
     if any(field in data for field in CARD_FIELDS):
         profile = _get_owned_draft(profile_id, current_user, session)
@@ -138,9 +139,8 @@ def update_profile(
 
     if "label" in data:
         data["label"] = _clean_label(data["label"])
-    for flag in ("is_public", "is_active"):
-        if data.get(flag) is None:
-            data.pop(flag, None)
+    if data.get("is_public") is None:
+        data.pop("is_public", None)
 
     for field, value in data.items():
         setattr(profile, field, value)
@@ -210,6 +210,7 @@ def delete_profile(
             session.delete(link)
         session.delete(profile)
     else:
+        take_back(session, current_user, profile)
         strip_rated_profile(session, profile, _utcnow())
         record_event(session, visit, "profile_deleted", current_user.id)
     session.commit()
@@ -276,6 +277,36 @@ def submit_profile(
     profile.submitted_at = profile.updated_at = _utcnow()
     session.add(profile)
     record_event(session, visit, "profile_submitted", current_user.id)
+    session.commit()
+    session.refresh(profile)
+    return to_read(profile, session, current_user)
+
+
+@router.post("/{profile_id}/allocation", response_model=ProfileRead)
+def allocate_votes(
+    profile_id: str,
+    allocation: AllocationCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Allocate votes' worth of karma or credits from the wallet to this
+    profile (see app.allocation)."""
+    profile = _get_owned_profile(profile_id, current_user, session)
+    allocate(session, current_user, profile, allocation.currency, allocation.votes)
+    session.commit()
+    session.refresh(profile)
+    return to_read(profile, session, current_user)
+
+
+@router.delete("/{profile_id}/allocation", response_model=ProfileRead)
+def take_back_votes(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Return the profile's unspent allocation to the wallet."""
+    profile = _get_owned_profile(profile_id, current_user, session)
+    take_back(session, current_user, profile)
     session.commit()
     session.refresh(profile)
     return to_read(profile, session, current_user)

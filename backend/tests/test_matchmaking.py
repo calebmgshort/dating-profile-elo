@@ -4,9 +4,10 @@ from collections import Counter
 import pytest
 
 from app.matchmaking import (
-    FREE_TIER,
-    KARMA_TIER_NEEDS_VOTES,
-    KARMA_TIER_READY,
+    CREDITS_TIER,
+    FREE_TIER_NEEDS_VOTES,
+    FREE_TIER_READY,
+    KARMA_TIER,
     TARGET_RATING_DEVIATION,
     Candidate,
     novelty,
@@ -19,22 +20,36 @@ from app.matchmaking import (
 )
 
 
-def test_tiers_put_karma_before_free_and_unfinished_before_ready():
-    needs_votes = Candidate("a", 1500, TARGET_RATING_DEVIATION + 1, in_karma_tier=True)
-    ready = Candidate("b", 1500, TARGET_RATING_DEVIATION, in_karma_tier=True)
-    free = Candidate("c", 1500, 350)
-    assert subject_tier(needs_votes) == KARMA_TIER_NEEDS_VOTES
-    assert subject_tier(ready) == KARMA_TIER_READY
-    assert subject_tier(free) == FREE_TIER
+def test_tiers_put_credits_then_karma_then_free_unfinished_then_free_ready():
+    # Funded tiers ignore readiness: a ready profile someone paid for still
+    # comes first.
+    credits = Candidate("a", 1500, TARGET_RATING_DEVIATION, funding="credits")
+    karma = Candidate("b", 1500, TARGET_RATING_DEVIATION, funding="karma")
+    needs_votes = Candidate("c", 1500, TARGET_RATING_DEVIATION + 1)
+    ready = Candidate("d", 1500, TARGET_RATING_DEVIATION)
+    assert subject_tier(credits) == CREDITS_TIER
+    assert subject_tier(karma) == KARMA_TIER
+    assert subject_tier(needs_votes) == FREE_TIER_NEEDS_VOTES
+    assert subject_tier(ready) == FREE_TIER_READY
+    assert CREDITS_TIER < KARMA_TIER < FREE_TIER_NEEDS_VOTES < FREE_TIER_READY
 
 
 def test_pick_subject_only_draws_from_the_best_tier():
-    # A free profile we know nothing about still loses to a karma-tier
-    # profile that has already reached the target.
-    ready = Candidate("ready", 1500, 50, in_karma_tier=True)
+    # A free profile we know nothing about still loses to a funded profile
+    # that has already reached the target.
+    funded = Candidate("funded", 1500, 50, funding="karma")
     free = Candidate("free", 1500, 350)
     rng = random.Random(0)
-    assert {pick_subject([ready, free], rng).id for _ in range(50)} == {"ready"}
+    assert {pick_subject([funded, free], rng).id for _ in range(50)} == {"funded"}
+
+
+def test_funded_profiles_take_turns_by_how_long_they_have_waited():
+    # Certainty doesn't matter among funded profiles: both are owed votes.
+    waited_long = Candidate("long", 1500, 50, funding="karma", waiting_seconds=600)
+    just_voted = Candidate("just", 1500, 350, funding="karma", waiting_seconds=5)
+    rng = random.Random(0)
+    counts = Counter(pick_subject([waited_long, just_voted], rng).id for _ in range(2000))
+    assert counts["long"] > 20 * counts["just"]
 
 
 def test_pick_subject_favours_uncertain_profiles_this_voter_is_new_to():

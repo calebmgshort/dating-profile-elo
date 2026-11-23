@@ -3,6 +3,7 @@ import random
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, col, select
 
+from app.allocation import settle_vote
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
 from app.db import get_session
@@ -45,23 +46,6 @@ def _voter_information(session: Session, profile_id: str, voter_id: str) -> Vote
     if row is None:
         row = VoterProfileInformation(profile_id=profile_id, voter_id=voter_id)
     return row
-
-
-def _settle_karma(session: Session, voter: User, subject_id: str | None) -> bool:
-    """The voter earns 1 karma. The subject's owner pays 1, but only if they
-    have it and the profile is active - an inactive profile, or one whose
-    owner is out of karma, got this vote for free. Returns whether they paid."""
-    voter.karma += 1
-    session.add(voter)
-    subject = session.get(Profile, subject_id) if subject_id is not None else None
-    if subject is None or not subject.is_active:
-        return False
-    owner = session.get(User, subject.owner_id)
-    if owner is None or owner.karma < 1:
-        return False
-    owner.karma -= 1
-    session.add(owner)
-    return True
 
 
 @router.post("", response_model=Comparison)
@@ -114,7 +98,8 @@ def create_comparison(
         response_ms=comparison_in.response_ms,
         shown_first_id=comparison_in.shown_first_id,
     )
-    comparison.karma_charged = _settle_karma(session, current_user, comparison_in.subject_id)
+    subject = {winner.id: winner, loser.id: loser}.get(comparison_in.subject_id)
+    comparison.karma_charged, comparison.credits_charged = settle_vote(session, current_user, subject)
 
     winner.elo = new_winner.rating
     winner.rating_deviation = new_winner.rating_deviation

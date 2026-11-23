@@ -43,9 +43,27 @@ def age_on(birth_date: date, today: date) -> int:
     return today.year - birth_date.year - before_birthday
 
 
-# Karma a new account starts with, so its first profile gets a few votes
-# before its owner has voted much themselves.
-STARTING_KARMA = 5
+# The two currencies a profile's votes can be paid in (app.allocation).
+# Karma is earned by voting; credits will be bought. An owner allocates one
+# or the other from their wallet to a profile, and each vote the profile
+# receives as the subject is paid from that allocation.
+KARMA = "karma"
+CREDITS = "credits"
+CURRENCIES = (KARMA, CREDITS)
+
+# What casting a vote earns, and what a vote received costs in each
+# currency. Credits buy priority (app.matchmaking); karma buys half as many
+# votes as it took to earn, which leaves spare votes for credits to buy.
+KARMA_PER_VOTE_CAST = 1
+VOTE_COST = {KARMA: 2, CREDITS: 1}
+
+# How many profiles one user can fund with karma at once. Testing several
+# variants at the same time is what credits are for.
+KARMA_TEST_LIMIT = 1
+
+# Karma a new account starts with: enough to allocate 5 votes to its first
+# profile before its owner has voted.
+STARTING_KARMA = 10
 
 
 class User(SQLModel, table=True):
@@ -59,9 +77,10 @@ class User(SQLModel, table=True):
     # this user cast can still be split by who cast them.
     gender: str
     birth_date: date
-    # Earned 1 per vote cast; spent 1 per vote one of this user's active
-    # profiles receives as the subject (see app.matchmaking). Never negative.
+    # The wallet. Karma is earned by voting, credits bought; both are spent
+    # by allocating them to profiles (app.allocation). Never negative.
     karma: int = Field(default=STARTING_KARMA)
+    credits: int = Field(default=0)
     created_at: datetime = Field(default_factory=_utcnow)
     deleted_at: datetime | None = None
 
@@ -114,10 +133,12 @@ class Profile(SQLModel, table=True):
     # profiles are still compared and rated; only their owner sees where
     # they rank. Changeable at any time, since it isn't card content.
     is_public: bool = Field(default=True)
-    # Whether the owner wants their karma spent on this profile. Active
-    # profiles whose owner has karma are shown to voters first. Changeable at
-    # any time; inactive profiles still get votes, just less often.
-    is_active: bool = Field(default=True)
+    # What its owner has allocated to it from their wallet (app.allocation):
+    # the currency (KARMA, CREDITS, or None for nothing allocated) and how
+    # much of it is left, always a whole number of votes' worth. Funded
+    # profiles are shown to voters first (app.matchmaking).
+    funding: str | None = None
+    allocation_remaining: int = 0
 
     elo: float = STARTING_ELO
     rating_deviation: float = INITIAL_RATING_DEVIATION
@@ -156,8 +177,10 @@ class Comparison(SQLModel, table=True):
     # The profile this vote was for (app.matchmaking): its owner pays for it.
     # None for votes cast before matchmaking existed.
     subject_id: str | None = Field(default=None, foreign_key="profile.id")
-    # Whether the subject's owner was actually charged 1 karma.
-    karma_charged: bool = Field(default=False)
+    # What the subject's allocation paid for this vote: at most one of these
+    # is non-zero, and both are 0 for a free vote.
+    karma_charged: int = Field(default=0)
+    credits_charged: int = Field(default=0)
     # Recorded to spot careless voting later; not used for anything yet.
     # Milliseconds from the pair appearing to the vote, measured by the
     # browser, and which profile was shown first (left, or top on a phone).

@@ -13,11 +13,8 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import Stack from "@mui/material/Stack";
-import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -31,7 +28,6 @@ import {
   createProfile,
   duplicateProfile,
   listMyProfiles,
-  updateProfile,
 } from "../api";
 import AuthImage from "../components/AuthImage";
 import RatingSummary from "../components/RatingSummary";
@@ -40,14 +36,10 @@ function ProfileRow({
   profile,
   duplicating,
   onDuplicate,
-  outOfKarma,
-  onActiveChange,
 }: {
   profile: Profile;
   duplicating: boolean;
   onDuplicate: () => void;
-  outOfKarma: boolean;
-  onActiveChange: (active: boolean) => void;
 }) {
   const navigate = useNavigate();
   const cover = profile.photos[0];
@@ -91,28 +83,11 @@ function ProfileRow({
       )}
       <CardActions sx={{ justifyContent: "flex-end" }}>
         {inPool && (
-          <Tooltip
-            title={
-              profile.is_active
-                ? outOfKarma
-                  ? "You're out of karma, so this profile isn't being prioritized. Vote on other profiles to earn more."
-                  : "Your karma is spent getting this profile votes: 1 per vote it receives."
-                : "Paused: no karma is spent on it. It still gets occasional votes."
-            }
-          >
-            <FormControlLabel
-              sx={{ mr: "auto", ml: 0.5 }}
-              control={
-                <Switch
-                  size="small"
-                  checked={profile.is_active}
-                  data-track="profiles_toggle_active"
-                  onChange={(e) => onActiveChange(e.target.checked)}
-                />
-              }
-              label={<Typography variant="body2">Spend karma here</Typography>}
-            />
-          </Tooltip>
+          <Typography variant="body2" color="text.secondary" sx={{ mr: "auto", ml: 1 }}>
+            {profile.funding
+              ? `${profile.votes_remaining} vote${profile.votes_remaining === 1 ? "" : "s"} left (${profile.funding})`
+              : "No votes allocated"}
+          </Typography>
         )}
         <Button
           size="small"
@@ -142,19 +117,9 @@ export default function ProfilesPage() {
     listMyProfiles()
       .then(setProfiles)
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load profiles"));
-    // Other people's votes spend this user's karma, so it may have changed.
+    // Voting earns karma, so the wallet may have changed since it was read.
     refreshUser().catch(() => {});
   }, [refreshUser]);
-
-  const setActive = async (id: string, active: boolean) => {
-    setError(null);
-    try {
-      const updated = await updateProfile(id, { is_active: active });
-      setProfiles((current) => current?.map((p) => (p.id === id ? updated : p)) ?? null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not update profile");
-    }
-  };
 
   const create = async () => {
     setCreating(true);
@@ -205,8 +170,6 @@ export default function ProfilesPage() {
             profile={profile}
             duplicating={duplicatingId === profile.id}
             onDuplicate={() => duplicate(profile.id)}
-            outOfKarma={(user?.karma ?? 0) < 1}
-            onActiveChange={(active) => setActive(profile.id, active)}
           />
         ))}
         {items.length === 0 && <Typography color="text.secondary">{empty}</Typography>}
@@ -237,10 +200,11 @@ export default function ProfilesPage() {
         several variants (different cover photo, different bio) and see which ranks higher.
       </Typography>
 
-      {user && user.karma < 1 && rated.some((p) => p.status === "submitted" && p.is_active) && (
-        <Alert severity="warning" sx={{ mb: 2 }}>
-          You're out of karma, so your profiles aren't being shown to voters first. Each vote you
-          cast earns 1 karma.
+      {rated.length > 0 && !rated.some((p) => p.funding) && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          None of your profiles has votes allocated, so they only get occasional free votes. Open one
+          to allocate karma{user && user.karma > 0 ? ` (you have ${user.karma})` : ""}, or vote on
+          other profiles to earn more.
         </Alert>
       )}
 

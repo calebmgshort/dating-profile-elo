@@ -36,7 +36,8 @@ def strip_rated_profile(session: Session, profile: Profile, now: datetime) -> No
         setattr(profile, field, value)
     profile.status = DELETED
     profile.is_public = False
-    profile.is_active = False
+    profile.funding = None
+    profile.allocation_remaining = 0
     profile.updated_at = now
     session.add(profile)
 
@@ -86,6 +87,7 @@ def delete_account(session: Session, user: User) -> list[str]:
     user.password_hash = None
     user.birth_date = user.birth_date.replace(day=1)
     user.karma = 0
+    user.credits = 0
     user.deleted_at = now
     session.add(user)
     return filenames

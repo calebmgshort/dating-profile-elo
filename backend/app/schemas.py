@@ -31,6 +31,7 @@ class UserRead(SQLModel):
     gender: str
     birth_date: date
     karma: int
+    credits: int
 
 
 class Token(SQLModel):
@@ -120,7 +121,6 @@ class ProfileUpdate(SQLModel):
     # Changeable at any time.
     label: str | None = None
     is_public: bool | None = None
-    is_active: bool | None = None
     # Card content: drafts only.
     display_name: str | None = None
     gender: Gender | None = None
@@ -193,8 +193,11 @@ class ProfileRead(ProfileCardRead):
     status: str
     submitted_at: datetime | None
     is_public: bool
-    # Whether its owner's karma is spent on getting it votes.
-    is_active: bool
+    # What its owner has allocated to it (app.allocation): "karma",
+    # "credits" or None, and how many votes' worth is left. Owner only:
+    # None and 0 for anyone else.
+    funding: str | None
+    votes_remaining: int
     elo: float
     rating_deviation: float
     games_played: int
@@ -202,6 +205,22 @@ class ProfileRead(ProfileCardRead):
     updated_at: datetime
     # None for drafts, which aren't rated.
     ranking: RankingRead | None
+
+
+class AllocationCreate(SQLModel):
+    currency: Literal["karma", "credits"]
+    votes: int
+
+
+class KarmaRules(SQLModel):
+    """The numbers the karma and credit rules are built from (app.models),
+    so the frontend never hard-codes them."""
+
+    karma_per_vote_cast: int
+    karma_per_vote_received: int
+    credits_per_vote_received: int
+    karma_test_limit: int
+    starting_karma: int
 
 
 # ---- comparisons ----

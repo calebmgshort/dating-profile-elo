@@ -31,13 +31,21 @@ and find out which one works best.
   Variants of the same man *can* be paired — that's the most direct answer to
   "which version of my profile works better". Voters see only the card: no
   rating, label or owner.
-- **Matchmaking and karma**: every vote is *for* one of the two profiles, the
-  subject. Voting earns 1 karma; each vote one of your profiles receives as
-  the subject costs you 1 (the other profile, the opponent, gets the vote for
-  free). Profiles their owner keeps *active* and has karma for are shown
-  first, those still short of a reliable result before those that have one;
-  everyone else comes after. Within that, profiles we know least about come
-  first, and the opponent is picked to tell us the most about the subject —
+- **Matchmaking, karma and credits**: every vote is *for* one of the two
+  profiles, the subject (the other, the opponent, gets the vote for free).
+  Each user has a wallet of *karma*, earned 1 per vote cast (new accounts
+  start with 10), and *credits*, which will be bought (not yet on sale). To
+  get a profile votes, its owner *allocates* karma or credits from the wallet
+  to it — one currency per profile — and each vote it receives as the subject
+  is paid from that allocation: 2 karma or 1 credit. Karma can fund one
+  profile at a time; credits have no limit. Unspent allocation can be taken
+  back at any time, and goes back to the wallet when a profile is deleted.
+  See [backend/app/allocation.py](backend/app/allocation.py). Credit-funded
+  profiles are shown first, then karma-funded ones, taking turns by how long
+  each has waited since its last vote, whether or not their result is ready
+  (they're owed the votes they were allocated). Everyone else comes after,
+  those still short of a reliable result first and, within that, the
+  profiles we know least about. The opponent is picked to tell us the most about the subject —
   a close, well-established profile — mixed with plenty of random opponents,
   which the simulator showed is needed to keep confidence ranges honest. A
   result counts as *ready* once its RD reaches a target that loosens when
@@ -186,7 +194,7 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 |---|---|---|
 | `POST /auth/signup` | — | `{email, password}` → token + user |
 | `POST /auth/login` | — | `{email, password}` → token + user |
-| `GET /auth/me` | required | current user, including their karma |
+| `GET /auth/me` | required | current user, including their wallet (`karma`, `credits`) |
 | `POST /photos` | required | multipart upload into your library |
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
@@ -195,12 +203,15 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
 | `POST /profiles` | required | `{label, ...card fields}` → new draft |
 | `GET /profiles/{id}` | optional | owner: any status but deleted; others: public submitted only |
-| `PATCH /profiles/{id}` | required, owner only | `label`/`is_public`/`is_active` any time; card fields drafts only (409 otherwise) |
+| `PATCH /profiles/{id}` | required, owner only | `label`/`is_public` any time; card fields drafts only (409 otherwise) |
 | `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
 | `DELETE /profiles/{id}` | required, owner only | a draft is removed; a submitted profile is stripped and hidden for good (its votes still count for others) |
 | `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos |
 | `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
+| `POST /profiles/{id}/allocation` | required, owner only | `{currency: "karma" \| "credits", votes}`: moves that many votes' worth from the wallet to the profile; switching currency returns the other's unspent allocation first; 409 if the wallet is short or karma already funds another profile |
+| `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
 | `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
 | `POST /feedback` | optional | `{message, contact_email?, page?}` — saved, then emailed to `FEEDBACK_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
+| `GET /karma/rules` | — | the karma and credit numbers (earned per vote, cost per vote received, karma-test limit, starting karma) |
 | `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |
 | `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted |

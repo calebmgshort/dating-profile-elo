@@ -5,17 +5,22 @@ opponent, is chosen to tell us as much as possible about the subject.
 
   1. Pick the subject. Profiles fall into tiers, and only the best
      non-empty tier is drawn from:
-       0. karma tier, still short of the target RD
-       1. karma tier, already at the target RD (the owner kept it active)
-       2. free tier: everyone else
-     Within the tier, a weighted draw favours profiles we know least about
-     (high RD) that this voter hasn't already said much about (novelty).
+       0. credits: its owner allocated credits to it (app.allocation)
+       1. karma: its owner allocated karma to it
+       2. free, still short of the target RD
+       3. free, already at the target RD
+     A funded profile is owed the votes it was allocated whether or not its
+     result is ready, so readiness only orders the free tiers. Within a
+     funded tier each profile gets its turn: the longer it has waited since
+     its last vote, the likelier it is drawn. Within a free tier the draw
+     favours profiles we know least about (high RD). Either way, profiles
+     this voter has already said a lot about (low novelty) are drawn less.
   2. Pick the opponent: a weighted draw favouring the opponents one vote
      against would tell us most about the subject (opponent_score), mixed
      with uniformly random opponents, which keep every profile tied to the
      whole pool so its confidence range stays honest.
 
-The subject's owner is the one who pays for the vote in karma. Callers
+The subject's allocation is what pays for the vote. Callers
 choose which profiles are candidates (e.g. not the voter's own, and not a
 pair this voter has already compared); this module only ranks them.
 backend/sim compares this against random pairing.
@@ -56,9 +61,12 @@ VOTES_PER_VOTER_FOR_READY = 4
 OPPONENT_SHARPNESS = 2.0
 EXPLORATION_RATE = 0.5
 
-KARMA_TIER_NEEDS_VOTES = 0
-KARMA_TIER_READY = 1
-FREE_TIER = 2
+CREDITS_TIER = 0
+KARMA_TIER = 1
+FREE_TIER_NEEDS_VOTES = 2
+FREE_TIER_READY = 3
+
+_FUNDED_TIERS = {"credits": CREDITS_TIER, "karma": KARMA_TIER}
 
 # The information one close vote against a well-known opponent carries
 # (E = 0.5, opponent RD = 0): the yardstick novelty() is measured with.
@@ -74,8 +82,12 @@ class Candidate:
     rating_deviation: float
     # How much (sum of 1/d^2) this voter has already told us about this profile.
     voter_information: float = 0.0
-    # Active, and its owner has karma to spend on it.
-    in_karma_tier: bool = False
+    # The currency ("credits" or "karma") its allocation will pay for this
+    # vote in, or None if it has nothing allocated.
+    funding: str | None = None
+    # Seconds since it was last the subject of a vote (or was submitted):
+    # how funded profiles take turns.
+    waiting_seconds: float = 0.0
     # Its result is ready once its RD is at most this (target_rating_deviation).
     target_rating_deviation: float = TARGET_RATING_DEVIATION
 
@@ -92,11 +104,11 @@ def target_rating_deviation(eligible_voters: int, taste_spread: float = VOTER_TA
 
 
 def subject_tier(candidate: Candidate) -> int:
-    if not candidate.in_karma_tier:
-        return FREE_TIER
+    if candidate.funding is not None:
+        return _FUNDED_TIERS[candidate.funding]
     if candidate.rating_deviation > candidate.target_rating_deviation:
-        return KARMA_TIER_NEEDS_VOTES
-    return KARMA_TIER_READY
+        return FREE_TIER_NEEDS_VOTES
+    return FREE_TIER_READY
 
 
 def novelty(voter_information: float, taste_spread: float = VOTER_TASTE_SPREAD) -> float:
@@ -107,7 +119,11 @@ def novelty(voter_information: float, taste_spread: float = VOTER_TASTE_SPREAD) 
 
 
 def subject_weight(candidate: Candidate) -> float:
-    return candidate.rating_deviation**2 * novelty(candidate.voter_information)
+    if candidate.funding is not None:
+        need = candidate.waiting_seconds + 1.0
+    else:
+        need = candidate.rating_deviation**2
+    return need * novelty(candidate.voter_information)
 
 
 def pick_subject(candidates: list[Candidate], rng: random.Random) -> Candidate:

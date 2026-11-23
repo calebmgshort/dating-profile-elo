@@ -85,8 +85,8 @@ export default function ComparePage() {
       <Box textAlign="center">
         <Typography variant="h4">Which profile do you prefer?</Typography>
         <Typography variant="body2" color="text.secondary">
-          Tap the left or right side of a photo to move through the album. Each vote earns you 1
-          karma, which gets your own active profiles shown to voters.
+          Tap the left or right side of a photo to move through the album. Each vote earns you
+          karma, which you can allocate to your own profiles to get them votes.
         </Typography>
       </Box>
       <Stack

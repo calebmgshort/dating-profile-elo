@@ -6,8 +6,11 @@ from datetime import datetime, timedelta, timezone
 
 from sqlmodel import Session, col, select
 
+from sqlalchemy import func
+
+from app.allocation import can_pay_for_a_vote
 from app.matchmaking import Candidate, pick_opponent, pick_subject, target_rating_deviation
-from app.models import SUBMITTED, Comparison, Profile, User, VoterProfileInformation
+from app.models import SUBMITTED, Comparison, Profile, VoterProfileInformation
 
 # Someone counts as an active voter if they've voted within this window.
 # The number of active voters sets how certain a profile can realistically
@@ -39,6 +42,31 @@ def ready_target(profile: Profile, active_voters: set[str]) -> float:
     return target_rating_deviation(len(active_voters - {profile.owner_id}))
 
 
+def _as_utc(moment: datetime) -> datetime:
+    # SQLite hands datetimes back without a timezone; they were stored as UTC.
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def waiting_seconds(session: Session, profiles: list[Profile], now: datetime) -> dict[str, float]:
+    """For each funded profile, the seconds since it was last the subject of
+    a vote, or since it was submitted if it never has been."""
+    funded = [profile for profile in profiles if can_pay_for_a_vote(profile)]
+    if not funded:
+        return {}
+    last_vote = dict(
+        session.exec(
+            select(Comparison.subject_id, func.max(Comparison.created_at))
+            .where(col(Comparison.subject_id).in_([profile.id for profile in funded]))
+            .group_by(Comparison.subject_id)
+        ).all()
+    )
+    waits = {}
+    for profile in funded:
+        since = last_vote.get(profile.id) or profile.submitted_at or profile.created_at
+        waits[profile.id] = max((now - _as_utc(since)).total_seconds(), 0.0)
+    return waits
+
+
 def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None:
     """(subject, opponent) for this voter via app.matchmaking, never a pair
     they've already compared, or None if there's nothing left to show them.
@@ -66,10 +94,7 @@ def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None
             select(VoterProfileInformation).where(VoterProfileInformation.voter_id == voter_id)
         ).all()
     }
-    owner_ids = {profile.owner_id for profile in profiles}
-    karma = {
-        user.id: user.karma for user in session.exec(select(User).where(col(User.id).in_(owner_ids))).all()
-    }
+    waits = waiting_seconds(session, profiles, datetime.now(timezone.utc))
     active_voters = active_voter_ids(session) | {voter_id}
 
     def candidate(profile: Profile) -> Candidate:
@@ -78,7 +103,8 @@ def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None
             rating=profile.elo,
             rating_deviation=profile.rating_deviation,
             voter_information=information.get(profile.id, 0.0),
-            in_karma_tier=profile.is_active and karma.get(profile.owner_id, 0) >= 1,
+            funding=profile.funding if can_pay_for_a_vote(profile) else None,
+            waiting_seconds=waits.get(profile.id, 0.0),
             target_rating_deviation=ready_target(profile, active_voters),
         )
 
