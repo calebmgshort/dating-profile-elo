@@ -36,13 +36,14 @@ def _event(session, name: str, hours: float, *, visitor="v1", visit="s1", user=N
     session.commit()
 
 
-def _vote(session, voter: User, hours: float, *, response_ms=None, karma_charged=False):
+def _vote(session, voter: User, hours: float, *, response_ms=None, karma_charged=0, credits_charged=0):
     session.add(
         Comparison(
             voter_id=voter.id, winner_id="p1", loser_id="p2",
             winner_elo_before=1500, loser_elo_before=1500, winner_elo_after=1510, loser_elo_after=1490,
             winner_rd_before=350, loser_rd_before=350, winner_rd_after=340, loser_rd_after=340,
-            response_ms=response_ms, karma_charged=karma_charged, created_at=_at(hours),
+            response_ms=response_ms, karma_charged=karma_charged, credits_charged=credits_charged,
+            created_at=_at(hours),
         )
     )
     session.commit()
@@ -63,12 +64,12 @@ def test_headline_counts(session):
     _event(session, "page_view", 3, visit="s2", user=alice, path="/compare")
     _event(session, "page_view", 4, visitor="v2", visit="s3", path="/leaderboard")
     _event(session, "page_view", 200, visitor="v3", visit="s4", path="/welcome")  # the next week
-    _vote(session, alice, 3, karma_charged=True)
+    _vote(session, alice, 3, karma_charged=2)
     _vote(session, alice, 3.1)
 
     stats = build_week(session, WEEK, Exclusions())
     assert (stats.visitors, stats.visits, stats.active_users) == (2, 3, 1)
-    assert (stats.votes, stats.voters, stats.karma_spent) == (2, 1, 1)
+    assert (stats.votes, stats.voters) == (2, 1)
     assert stats.referrers == {"google.com": 1, "direct": 2}
     assert stats.landing_pages == {"/welcome": 1, "/compare": 1, "/leaderboard": 1}
     assert stats.exit_pages == {"/login": 1, "/compare": 1, "/leaderboard": 1}
@@ -179,6 +180,61 @@ def test_percentages_only_for_large_groups(session):
     report = build_report(session, WEEK, NOW)
     assert f"Single-page visits: {SMALL} of {SMALL} (100%)" in report
     assert "Visits that reached the login page: 0, of which 0 logged in or signed up\n" in report
+
+
+def test_votes_split_by_what_paid_for_them(session):
+    alice = _user(session, "alice@example.com")
+    _vote(session, alice, 1, karma_charged=2)
+    _vote(session, alice, 2, karma_charged=2)
+    _vote(session, alice, 3, credits_charged=1)
+    _vote(session, alice, 4)
+
+    stats = build_week(session, WEEK, Exclusions())
+    assert (stats.votes_paid_with_karma, stats.karma_spent, stats.votes_paid_with_credits, stats.free_votes) == (2, 4, 1, 1)
+    assert "Votes: 4 cast. Paid with karma: 2 (4 karma). Paid with credits: 1. Free: 1." in build_report(
+        session, WEEK, NOW, include_internal=True
+    )
+
+
+def test_people_who_would_pay(session):
+    alice, bob, carol = (_user(session, f"{name}@example.com") for name in ("alice", "bob", "carol"))
+    # Alice clicked to pay twice this week (one person), Bob last week, and
+    # Carol asked to be emailed this week.
+    _event(session, "purchase_intent", 1, user=alice, properties={"pack": "60", "from": "compare", "karma_tests_active": 0})
+    _event(session, "purchase_intent", 2, user=alice, properties={"pack": "150", "from": "header", "karma_tests_active": 1})
+    _event(session, "purchase_intent", 3, week=WEEK.previous, user=bob, properties={"pack": "25", "from": "header"})
+    _event(session, "purchase_notify_opt_in", 4, user=carol, properties={"pack": "25"})
+
+    this, last = build_week(session, WEEK, Exclusions()), build_week(session, WEEK.previous, Exclusions())
+    assert (this.pay_clickers, this.opt_ins) == ({alice.id}, {carol.id})
+    assert (last.pay_clickers, last.opt_ins) == ({bob.id}, set())
+
+    people = reports.would_pay(session, Exclusions())
+    assert [person.user_id for person in people] == [alice.id, bob.id, carol.id]
+    assert (people[0].pay_clicks, people[0].packs, people[0].came_from) == (2, ["60", "150"], ["compare", "header"])
+    assert people[0].at_karma_test_limit and not people[1].at_karma_test_limit
+    assert people[2].opted_in and people[2].pay_clicks == 0
+
+    report = build_report(session, WEEK, NOW, include_internal=True)
+    assert "People who clicked to pay                  1          1" in report
+    assert 'Clicked "Continue to payment": 2. Asked to be emailed: 1.' in report
+    assert "Not yet; keep growing." in report
+    assert f"    {alice.id[:8]}: clicked to pay 2x, pack 150, from header, was using their karma test" in report
+    assert f"    {carol.id[:8]}: asked to be emailed" in report
+
+
+def test_payments_trigger(session):
+    for name in ("alice", "bob"):
+        _event(session, "purchase_notify_opt_in", 1, user=_user(session, f"{name}@example.com"))
+    assert "That's enough to build real payments." in build_report(session, WEEK, NOW, include_internal=True)
+
+
+def test_the_owner_s_own_pay_clicks_are_left_out(session):
+    me = _user(session, "me@example.com")
+    _event(session, "purchase_intent", 1, visitor="laptop", user=me)
+    exclusions = load_exclusions(session, ["me@example.com"])
+    assert build_week(session, WEEK, exclusions).pay_clickers == set()
+    assert reports.would_pay(session, exclusions) == []
 
 
 @pytest.mark.parametrize("week, monday", [("this", date(2026, 11, 23)), ("last", date(2026, 11, 16)), ("2026-11-18", date(2026, 11, 16))])

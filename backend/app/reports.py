@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 from sqlmodel import Session, col, or_, select
 
 from app import mailer
-from app.models import SUBMITTED, Comparison, Event, Profile, User
+from app.models import KARMA_TEST_LIMIT, SUBMITTED, Comparison, Event, Profile, User
 from app.pairing import active_voter_ids, ready_target
 
 REPORT_TIMEZONE = ZoneInfo("America/Los_Angeles")
@@ -45,6 +45,15 @@ MIN_VOTES_FOR_FAST = 10
 # A login or signup this long before the login page view (the server's and
 # the browser's clocks never quite agree) still counts as getting through it.
 CLOCK_TOLERANCE = timedelta(seconds=1)
+
+# The fake-door store's two signs that someone would pay (server events,
+# app.analytics), and how many different people showing each one means it's
+# time to build real payments. It's a trigger, not a pass mark: fewer just
+# means "not yet" (docs/design/karma-store.md, "When to build real payments").
+PAY_CLICK = "purchase_intent"
+NOTIFY_OPT_IN = "purchase_notify_opt_in"
+PAYMENTS_TRIGGER_PAY_CLICKS = 3
+PAYMENTS_TRIGGER_OPT_INS = 2
 
 # The steps a new user goes through, in order, as (event name, label).
 # Voting is counted from the comparison table rather than events.
@@ -174,8 +183,18 @@ class WeekStats:
     previous_signups: int
     flagged_users: list[FlaggedUser]
     profiles_submitted: int
-    karma_earned: int
+    # Votes by what the subject's allocation paid for them.
+    votes_paid_with_karma: int
     karma_spent: int
+    votes_paid_with_credits: int
+    # Different people who clicked "Continue to payment", and who asked to
+    # be emailed once credits are on sale.
+    pay_clickers: set[str]
+    opt_ins: set[str]
+
+    @property
+    def free_votes(self) -> int:
+        return self.votes - self.votes_paid_with_karma - self.votes_paid_with_credits
 
 
 def _week_events(session: Session, week: Week, exclusions: Exclusions) -> list[Event]:
@@ -316,9 +335,53 @@ def build_week(session: Session, week: Week, exclusions: Exclusions) -> WeekStat
         previous_signups=len(previous_signups),
         flagged_users=_flagged_users(events, comparisons),
         profiles_submitted=sum(1 for profile in profiles_submitted if profile.owner_id not in exclusions.user_ids),
-        karma_earned=len(comparisons),
-        karma_spent=sum(1 for comparison in comparisons if comparison.karma_charged),
+        votes_paid_with_karma=sum(1 for comparison in comparisons if comparison.karma_charged),
+        karma_spent=sum(comparison.karma_charged for comparison in comparisons),
+        votes_paid_with_credits=sum(1 for comparison in comparisons if comparison.credits_charged),
+        pay_clickers={event.user_id for event in events if event.name == PAY_CLICK and event.user_id},
+        opt_ins={event.user_id for event in events if event.name == NOTIFY_OPT_IN and event.user_id},
     )
+
+
+@dataclass
+class WouldPay:
+    """One person who has shown they'd pay, at any time: someone to talk to."""
+
+    user_id: str
+    pay_clicks: int
+    opted_in: bool
+    # From their clicks on "Continue to payment", most recent last.
+    packs: list[str]
+    came_from: list[str]
+    at_karma_test_limit: bool
+
+
+def would_pay(session: Session, exclusions: Exclusions) -> list[WouldPay]:
+    """Everyone who has ever clicked to pay or opted in, most clicks first."""
+    events = [
+        event
+        for event in session.exec(
+            select(Event)
+            .where(col(Event.name).in_([PAY_CLICK, NOTIFY_OPT_IN]), col(Event.user_id).is_not(None))
+            .order_by(Event.occurred_at, Event.id)
+        ).all()
+        if not exclusions.excludes(event)
+    ]
+    people: dict[str, WouldPay] = {}
+    for event in events:
+        person = people.setdefault(event.user_id, WouldPay(event.user_id, 0, False, [], [], False))
+        if event.name == NOTIFY_OPT_IN:
+            person.opted_in = True
+            continue
+        person.pay_clicks += 1
+        properties = event.properties or {}
+        if properties.get("pack") is not None:
+            person.packs.append(str(properties["pack"]))
+        if properties.get("from"):
+            person.came_from.append(str(properties["from"]))
+        if properties.get("karma_tests_active", 0) >= KARMA_TEST_LIMIT:
+            person.at_karma_test_limit = True
+    return sorted(people.values(), key=lambda person: (-person.pay_clicks, not person.opted_in, person.user_id))
 
 
 @dataclass
@@ -375,7 +438,44 @@ def _table(rows: list[tuple[str, object, object]]) -> list[str]:
     return lines
 
 
-def format_report(this: WeekStats, last: WeekStats, pool: PoolSnapshot, now: datetime, internal_included: bool) -> str:
+def _would_pay_section(people: list[WouldPay]) -> list[str]:
+    clickers = sum(1 for person in people if person.pay_clicks)
+    opt_ins = sum(1 for person in people if person.opted_in)
+    lines = [
+        "WOULD PAY (all time)",
+        f"  Clicked \"Continue to payment\": {clickers}. Asked to be emailed: {opt_ins}.",
+    ]
+    if clickers >= PAYMENTS_TRIGGER_PAY_CLICKS or opt_ins >= PAYMENTS_TRIGGER_OPT_INS:
+        lines.append("  That's enough to build real payments.")
+    else:
+        lines.append(
+            f"  Real payments get built at {PAYMENTS_TRIGGER_PAY_CLICKS} people clicking to pay"
+            f" or {PAYMENTS_TRIGGER_OPT_INS} asking to be emailed. Not yet; keep growing."
+        )
+    for person in people:
+        details = []
+        if person.pay_clicks:
+            details.append(f"clicked to pay {person.pay_clicks}x")
+        if person.packs:
+            details.append(f"pack {person.packs[-1]}")
+        if person.came_from:
+            details.append(f"from {person.came_from[-1]}")
+        if person.at_karma_test_limit:
+            details.append("was using their karma test")
+        if person.opted_in:
+            details.append("asked to be emailed")
+        lines.append(f"    {person.user_id[:8]}: {', '.join(details)}")
+    return lines
+
+
+def format_report(
+    this: WeekStats,
+    last: WeekStats,
+    pool: PoolSnapshot,
+    would_pay_people: list[WouldPay],
+    now: datetime,
+    internal_included: bool,
+) -> str:
     lines = [
         f"Profile Ranking: week of {this.week.label} (Pacific)",
         "Your own use is INCLUDED (--include-internal)." if internal_included else "Your own use is left out.",
@@ -392,8 +492,12 @@ def format_report(this: WeekStats, last: WeekStats, pool: PoolSnapshot, now: dat
                 ("Accounts deleted", this.deleted_users, last.deleted_users),
                 ("Votes", this.votes, last.votes),
                 ("People who voted", this.voters, last.voters),
+                ("People who clicked to pay", len(this.pay_clickers), len(last.pay_clickers)),
+                ("People who asked to be emailed", len(this.opt_ins), len(last.opt_ins)),
             ]
         ),
+        "",
+        *_would_pay_section(would_pay_people),
         "",
         "WHERE VISITS CAME FROM",
         f"  Referrers:   {_top(this.referrers)}",
@@ -424,8 +528,9 @@ def format_report(this: WeekStats, last: WeekStats, pool: PoolSnapshot, now: dat
         "",
         "VOTING ECONOMY",
         f"  Profiles submitted: {this.profiles_submitted} (last week {last.profiles_submitted})",
-        f"  Karma: {this.karma_earned} earned by voting, {this.karma_spent} spent on votes"
-        f" ({this.karma_earned - this.karma_spent} votes were free)",
+        f"  Votes: {this.votes} cast. Paid with karma: {this.votes_paid_with_karma}"
+        f" ({this.karma_spent} karma). Paid with credits: {this.votes_paid_with_credits}."
+        f" Free: {this.free_votes}.",
         f"  The pool right now: {pool.in_pool} profiles, {pool.ready} with a ready result, {pool.waiting} waiting",
     ]
     if pool.waiting:
@@ -442,7 +547,9 @@ def build_report(session: Session, week: Week, now: datetime, include_internal: 
     exclusions = Exclusions() if include_internal else load_exclusions(session, exclusion_emails())
     this = build_week(session, week, exclusions)
     last = build_week(session, week.previous, exclusions)
-    return format_report(this, last, pool_snapshot(session, now, week), now, include_internal)
+    return format_report(
+        this, last, pool_snapshot(session, now, week), would_pay(session, exclusions), now, include_internal
+    )
 
 
 def _parse_week(value: str, now: datetime) -> Week:

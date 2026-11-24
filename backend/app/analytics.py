@@ -22,6 +22,10 @@ ServerEventName = Literal[
     "profile_submitted",
     "profile_deleted",
     "vote",
+    # The fake-door credit store (docs/design/karma-store.md): clicking
+    # "Continue to payment", and asking to be emailed once credits are on sale.
+    "purchase_intent",
+    "purchase_notify_opt_in",
 ]
 
 _BROWSER_ID = re.compile(r"[0-9a-f]{32}")
