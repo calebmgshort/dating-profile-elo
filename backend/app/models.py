@@ -61,6 +61,14 @@ VOTE_COST = {KARMA: 2, CREDITS: 1}
 # variants at the same time is what credits are for.
 KARMA_TEST_LIMIT = 1
 
+# How many votes one voter can be charged for on one profile. Each repeat
+# vote from the same person counts less (app.elo caps one voter's say), so
+# an allocation is worth most spread over many voters. Past this, the voter's
+# votes on that profile are free and it waits in the queue for someone new.
+# Temporary: a matchmaking score that weighs how useful each voter's vote
+# would be replaces it (docs/design/karma-store.md, Part 2).
+PAID_VOTES_PER_VOTER = 3
+
 # Karma a new account starts with: enough to allocate 5 votes to its first
 # profile before its owner has voted.
 STARTING_KARMA = 10

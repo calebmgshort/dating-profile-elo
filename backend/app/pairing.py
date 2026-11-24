@@ -8,7 +8,7 @@ from sqlmodel import Session, col, select
 
 from sqlalchemy import func
 
-from app.allocation import can_pay_for_a_vote
+from app.allocation import can_pay_for_a_vote, paid_votes_by, pays_for_vote_by
 from app.matchmaking import Candidate, pick_opponent, pick_subject, target_rating_deviation
 from app.models import SUBMITTED, Comparison, Profile, VoterProfileInformation
 
@@ -95,6 +95,9 @@ def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None
         ).all()
     }
     waits = waiting_seconds(session, profiles, datetime.now(timezone.utc))
+    # A funded profile this voter has already given their share of paid
+    # votes is free for them, so its allocation goes to other voters.
+    paid_by_voter = paid_votes_by(session, voter_id, list(waits))
     active_voters = active_voter_ids(session) | {voter_id}
 
     def candidate(profile: Profile) -> Candidate:
@@ -103,7 +106,7 @@ def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None
             rating=profile.elo,
             rating_deviation=profile.rating_deviation,
             voter_information=information.get(profile.id, 0.0),
-            funding=profile.funding if can_pay_for_a_vote(profile) else None,
+            funding=profile.funding if pays_for_vote_by(profile, paid_by_voter.get(profile.id, 0)) else None,
             waiting_seconds=waits.get(profile.id, 0.0),
             target_rating_deviation=ready_target(profile, active_voters),
         )

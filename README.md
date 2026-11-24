@@ -40,6 +40,9 @@ and find out which one works best.
   is paid from that allocation: 2 karma or 1 credit. Karma can fund one
   profile at a time; credits have no limit. Unspent allocation can be taken
   back at any time, and goes back to the wallet when a profile is deleted.
+  A profile pays for at most 3 votes from any one voter, since repeat votes
+  from one person count less; past that, their votes on it are free and the
+  rest of the allocation waits for other voters.
   See [backend/app/allocation.py](backend/app/allocation.py). Credit-funded
   profiles are shown first, then karma-funded ones, taking turns by how long
   each has waited since its last vote, whether or not their result is ready

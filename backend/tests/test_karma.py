@@ -3,7 +3,7 @@ from collections import Counter
 import pytest
 from sqlmodel import Session
 
-from app.models import KARMA_PER_VOTE_CAST, STARTING_KARMA, VOTE_COST, User
+from app.models import KARMA_PER_VOTE_CAST, PAID_VOTES_PER_VOTER, STARTING_KARMA, VOTE_COST, User
 from tests.helpers import auth, create_draft, create_profile, fresh_token
 
 KARMA_COST = VOTE_COST["karma"]
@@ -56,6 +56,7 @@ def test_rules_endpoint_reports_the_numbers(anon_client):
         "karma_per_vote_received": KARMA_COST,
         "credits_per_vote_received": VOTE_COST["credits"],
         "karma_test_limit": 1,
+        "paid_votes_per_voter": PAID_VOTES_PER_VOTER,
         "starting_karma": STARTING_KARMA,
     }
 
@@ -243,3 +244,49 @@ def test_funded_profiles_are_shown_first_credits_before_karma(client, engine):
     _allocate(client, credits_token, credit_funded, "credits", 1)
     subjects = Counter(client.get("/comparisons/next").json()["subject_id"] for _ in range(20))
     assert subjects == {credit_funded["id"]: 20}
+
+
+# ---- spreading paid votes over voters ----
+
+
+def test_one_voter_is_charged_for_at_most_their_share_of_a_profile_s_votes(client, engine):
+    owner_token, subject, owner_id = _owned_profile(client)
+    _set_wallet(engine, owner_id, credits=PAID_VOTES_PER_VOTER + 2)
+    _allocate(client, owner_token, subject, "credits", PAID_VOTES_PER_VOTER + 2)
+    opponents = [create_profile(client) for _ in range(PAID_VOTES_PER_VOTER + 1)]
+
+    charged = [
+        _vote(client, subject, opponent, subject_id=subject["id"]).json()["credits_charged"] for opponent in opponents
+    ]
+    assert charged == [1] * PAID_VOTES_PER_VOTER + [0]
+    # Still earns karma for the free vote, and the rest waits for other voters.
+    assert _me(client)["karma"] == STARTING_KARMA + len(opponents) * KARMA_PER_VOTE_CAST
+    owned = client.get(f"/profiles/{subject['id']}", headers=auth(owner_token)).json()
+    assert (owned["funding"], owned["votes_remaining"]) == ("credits", 2)
+
+    # Someone new is charged as usual.
+    response = client.post(
+        "/comparisons",
+        json={"winner_id": subject["id"], "loser_id": opponents[0]["id"], "subject_id": subject["id"]},
+        headers=auth(fresh_token(client)),
+    )
+    assert response.json()["credits_charged"] == 1
+
+
+def test_a_voter_past_their_share_is_shown_other_profiles_first(client, engine):
+    owner_token, capped, owner_id = _owned_profile(client)
+    _set_wallet(engine, owner_id, credits=10)
+    _allocate(client, owner_token, capped, "credits", 10)
+    opponents = [create_profile(client) for _ in range(PAID_VOTES_PER_VOTER)]
+    for opponent in opponents:
+        _vote(client, capped, opponent, subject_id=capped["id"])
+
+    karma_token, karma_funded, _ = _owned_profile(client)
+    _allocate(client, karma_token, karma_funded, "karma", 1)
+    subjects = Counter(client.get("/comparisons/next").json()["subject_id"] for _ in range(20))
+    assert subjects == {karma_funded["id"]: 20}
+
+    # Another voter still sees the credit-funded profile first.
+    other = fresh_token(client)
+    subjects = Counter(client.get("/comparisons/next", headers=auth(other)).json()["subject_id"] for _ in range(20))
+    assert subjects == {capped["id"]: 20}

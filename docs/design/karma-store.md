@@ -162,6 +162,18 @@ as the subject, times the existing novelty weighting (so a voter who has
 already said a lot about a profile is less likely to spend its allocation).
 Built in step 2; tier 0 exists but stays empty until credits can be bought.
 
+**Spread over voters.** A profile's allocation pays for at most
+`PAID_VOTES_PER_VOTER` (3) votes from any one voter. Without this, a lone
+funded profile is the subject of every vote until its allocation runs out,
+so whoever happens to be voting at the time could spend most of it, and each
+repeat vote from one person counts less (by the rating math, a voter's
+fourth vote on a profile counts about a third as much as their first). Past the cap, that voter's votes on the profile
+are free, the profile drops out of the funded tiers for them, and the rest
+of the allocation waits for other voters. The trade-off: in a very small
+community an allocation can outlast the voters able to spend it; the owner
+can take it back. Built after step 2. **Temporary:** the matchmaking score
+(below) replaces it.
+
 Readiness ("a result counts as ready once its RD reaches the target")
 stays a display concept and the free-tier ordering. It no longer affects
 anyone who allocated votes.
@@ -189,6 +201,65 @@ of `KARMA_TIER_SHARE`, measure:
 
 Pick the share that keeps both speeds acceptable, and publish it.
 
+The matchmaking score (next section) replaces this guard: karma's
+multiplier sets its share instead, and the simulator check tunes that.
+
+### Later: one matchmaking score instead of tiers
+
+The tiers, the per-voter cap and the karma guard are three blunt rules
+patched on top of each other. A credit-funded profile always beats
+everything, however little this voter's vote would help it, and the cap
+and the guard exist only to soften that. The goal is to replace all three
+with one score, worked out for the voter in front of us, and to draw the
+next subject with probability proportional to it:
+
+> **score = usefulness × need × priority**
+
+- **Usefulness:** how much this voter's vote would still count on this
+  profile, which is the existing novelty (about 0.84 for someone who has
+  never voted on it, falling with each repeat). It applies to everyone, so
+  a stale repeat vote can lose to a fresh vote somewhere else, and no cap
+  is needed.
+- **Need:** how much the profile is owed a vote right now.
+  - Funded profiles: rises with the time since its last paid vote, so
+    funded profiles take turns. It stays high whether or not the result is
+    ready, because the owner paid for the votes.
+  - Free profiles: how far the result is from ready, for example
+    `(RD / target)² − 1` with a small floor, so free profiles that aren't
+    ready still get votes and ready ones get few.
+- **Priority:** a multiplier for the currency: credits `P_c`, karma `P_k`,
+  free 1, with `P_c > P_k > 1`.
+
+Opponents don't change: still free, still chosen to tell us the most about
+the subject.
+
+What this gets right that the tiers don't:
+- Payers still get their votes much sooner, through a large `P_c`, but not
+  by spending them on voters who have little left to say.
+- Karma users and free users get slots in proportion to how much a vote
+  would help them, not only whatever credits leave over.
+- One formula to explain, test and simulate, instead of rules that
+  interact.
+
+**What the simulator has to settle** (this replaces D8), with a limited
+supply of voters and allocations in both currencies:
+- `P_c` and `P_k`, and the exact shape of need for funded and free
+  profiles.
+- How long a credit-funded profile takes to receive its allocation,
+  compared with a karma-funded one. This is the number payers buy.
+- That free profiles still reach ready, and that ratings stay calibrated.
+
+The public wording changes from "credits come first" to a measured
+promise, such as "credit-funded profiles get their votes about N times
+faster than karma-funded ones", with N taken from the simulator and later
+from real data.
+
+**When:** with real payments (step 7), alongside the simulator check.
+Until several funded profiles compete for scarce voters, the score and the
+tiers choose nearly the same pairs. The multipliers decide what payers
+actually get, so they should be measured, not guessed, and set once before
+anyone has paid. Until then the tiers and the per-voter cap stand.
+
 ### Saying it publicly
 
 On the store, `/how-it-works` and the wallet tooltip:
@@ -198,7 +269,8 @@ On the store, `/how-it-works` and the wallet tooltip:
 > still goes to karma-funded profiles. Credits never change how much a vote
 > counts: paying gets you answers sooner, never a different answer.
 
-Use the real share in place of "1 in 4".
+Use the real share in place of "1 in 4". Once the matchmaking score
+replaces the tiers, say how much faster credits are instead (see above).
 
 ## Changes
 
@@ -252,8 +324,8 @@ Use the real share in place of "1 in 4".
 
 ### With real payments (once the payments trigger is met)
 
-- `User.credits`, allocating credits, tier 0,
-  `KARMA_TIER_SHARE` and the guard, and the simulator check.
+- Selling credits, the simulator check, and the matchmaking score, which
+  replaces the tiers, the per-voter cap and the karma guard.
 - Stripe Checkout (see *Checkout*) and a webhook that adds credits to the
   wallet once Stripe confirms payment.
 
@@ -501,13 +573,14 @@ advice, but the general picture:
 4. The `/karma/rules` and result-cost-stats endpoints.
 5. `/store` and `/checkout` pages and entry points.
 6. `POST /store/intent`, the opt-in, and server events.
-7. Once the payments trigger is met: the patent check, the simulator check,
-   credits, and Stripe Checkout.
+7. Once the payments trigger is met: the patent check, the simulator check
+   and the matchmaking score, credits, and Stripe Checkout.
 
 ## Decision still open
 
-- **D8:** the `KARMA_TIER_SHARE` value, set by the simulator (starting
-  guess 0.25).
+- **D8:** the matchmaking score's multipliers (`P_c`, `P_k`) and need
+  terms, set by the simulator. They replace the `KARMA_TIER_SHARE` guess of
+  0.25.
 
 Settled:
 - **D1:** karma costs 2 per vote received and earns 1 per vote cast; 1

@@ -220,6 +220,7 @@ class KarmaRules(SQLModel):
     karma_per_vote_received: int
     credits_per_vote_received: int
     karma_test_limit: int
+    paid_votes_per_voter: int
     starting_karma: int
 
 

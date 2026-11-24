@@ -37,6 +37,8 @@ export function karmaSummary(rules: KarmaRules): string {
     `Each vote you cast earns ${rules.karma_per_vote_cast} karma. Allocate karma or credits to a ` +
     `profile to get it votes: each vote it receives costs ${rules.karma_per_vote_received} karma ` +
     `or ${plural(rules.credits_per_vote_received, "credit")}. Funded profiles are shown to voters ` +
-    `first, credits before karma. Karma can fund ${plural(rules.karma_test_limit, "profile")} at a time.`
+    `first, credits before karma. Karma can fund ${plural(rules.karma_test_limit, "profile")} at a time. ` +
+    `A profile pays for at most ${plural(rules.paid_votes_per_voter, "vote")} from any one person, so ` +
+    `what you allocate buys votes from different people.`
   );
 }

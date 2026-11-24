@@ -5,6 +5,7 @@ from app.models import (
     KARMA,
     KARMA_PER_VOTE_CAST,
     KARMA_TEST_LIMIT,
+    PAID_VOTES_PER_VOTER,
     STARTING_KARMA,
     VOTE_COST,
 )
@@ -20,5 +21,6 @@ def get_rules():
         karma_per_vote_received=VOTE_COST[KARMA],
         credits_per_vote_received=VOTE_COST[CREDITS],
         karma_test_limit=KARMA_TEST_LIMIT,
+        paid_votes_per_voter=PAID_VOTES_PER_VOTER,
         starting_karma=STARTING_KARMA,
     )
