@@ -41,14 +41,14 @@ def _get_owned_draft(profile_id: str, user: User, session: Session) -> Profile:
 
 def _get_viewable_profile(profile_id: str, user: User | None, session: Session) -> Profile:
     """The owner sees any of their profiles; anyone else only a submitted
-    public one - the same set the leaderboard shows them. Nobody sees a
-    deleted one."""
+    public one in the top half - the same set the leaderboard shows them.
+    Nobody sees a deleted one."""
     profile = session.get(Profile, profile_id)
     if profile is None or profile.status == DELETED:
         raise HTTPException(status_code=404, detail="Profile not found")
     if user is not None and user.id == profile.owner_id:
         return profile
-    if profile.status != SUBMITTED or not profile.is_public:
+    if profile.status != SUBMITTED or not profile.is_public or not RankContext(session).in_top_half(profile):
         raise HTTPException(status_code=404, detail="Profile not found")
     return profile
 
@@ -65,8 +65,11 @@ def list_leaderboard(
     session: Session = Depends(get_session),
     current_user: User | None = Depends(get_current_user_optional),
 ):
-    """Every submitted profile the viewer may see: all public ones, plus
-    their own private ones. Drafts and deleted profiles never appear here."""
+    """The leaders: submitted profiles in the top half of every rated
+    profile, limited to the public ones plus the viewer's own private ones.
+    Nothing in the bottom half appears, not even the viewer's own (they see
+    those ranks under /profiles/mine). Drafts and deleted profiles never
+    appear here."""
     statement = select(Profile).where(Profile.status == SUBMITTED)
     if current_user is None:
         statement = statement.where(col(Profile.is_public))
@@ -76,7 +79,11 @@ def list_leaderboard(
         )
     ranks = RankContext(session)
     profiles = session.exec(statement.order_by(col(Profile.elo).desc())).all()
-    return [to_read(profile, session, current_user, ranks) for profile in profiles]
+    return [
+        to_read(profile, session, current_user, ranks)
+        for profile in profiles
+        if ranks.in_top_half(profile)
+    ]
 
 
 @router.get("/mine", response_model=list[ProfileRead])

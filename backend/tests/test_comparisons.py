@@ -3,8 +3,11 @@ import pytest
 from tests.helpers import auth, create_draft, create_profile, fresh_token, signup_body
 
 
-def _get(client, profile: dict) -> dict:
-    return client.get(f"/profiles/{profile['id']}").json()
+def _get(client, profile: dict, token: str | None = None) -> dict:
+    """Pass the owner's token for a profile that may be in the bottom half:
+    it's off the leaderboard then, so nobody else can read it."""
+    headers = auth(token) if token else {}
+    return client.get(f"/profiles/{profile['id']}", headers=headers).json()
 
 
 def test_submitted_profile_starts_at_1500(client):
@@ -17,8 +20,9 @@ def test_submitted_profile_starts_at_1500(client):
 def test_comparison_updates_both_elos_and_rds(client):
     # both profiles are brand new (rd=350), so this is a first-comparison
     # update for both sides.
-    winner = create_profile(client)
-    loser = create_profile(client)
+    owner = fresh_token(client)
+    winner = create_profile(client, token=owner)
+    loser = create_profile(client, token=owner)
 
     response = client.post(
         "/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]}
@@ -35,8 +39,8 @@ def test_comparison_updates_both_elos_and_rds(client):
     assert comparison["winner_rd_after"] < 350.0
     assert comparison["loser_rd_after"] < 350.0
 
-    winner_after = _get(client, winner)
-    loser_after = _get(client, loser)
+    winner_after = _get(client, winner, owner)
+    loser_after = _get(client, loser, owner)
     assert winner_after["elo"] == comparison["winner_elo_after"]
     assert loser_after["elo"] == comparison["loser_elo_after"]
     assert winner_after["rating_deviation"] == comparison["winner_rd_after"]
@@ -97,12 +101,13 @@ def test_established_profile_moves_less_than_fresh_profile(client):
 
 
 def test_comparison_log_appears_in_profile_history(client):
-    winner = create_profile(client)
-    loser = create_profile(client)
+    owner = fresh_token(client)
+    winner = create_profile(client, token=owner)
+    loser = create_profile(client, token=owner)
     client.post("/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]})
 
-    winner_comparisons = client.get(f"/profiles/{winner['id']}/comparisons").json()
-    loser_comparisons = client.get(f"/profiles/{loser['id']}/comparisons").json()
+    winner_comparisons = client.get(f"/profiles/{winner['id']}/comparisons", headers=auth(owner)).json()
+    loser_comparisons = client.get(f"/profiles/{loser['id']}/comparisons", headers=auth(owner)).json()
 
     assert len(winner_comparisons) == 1
     assert len(loser_comparisons) == 1

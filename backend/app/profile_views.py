@@ -79,6 +79,13 @@ class RankContext:
         "above" a hypothetical value below its own rating."""
         return min(sum(1 for elo in self.elos if elo > value) + 1, len(self.elos))
 
+    def in_top_half(self, profile: Profile) -> bool:
+        """Whether a submitted profile ranks in the top half of every rated
+        profile - the only ones the leaderboard shows. With an odd count the
+        middle profile is included, so a lone profile is its own leader;
+        profiles tied at the cut-off share a rank and are all included."""
+        return profile.status == SUBMITTED and 2 * self._rank_for(profile.elo) <= len(self.elos) + 1
+
     def ranking(self, profile: Profile) -> RankingRead | None:
         if profile.status != SUBMITTED:
             return None

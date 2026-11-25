@@ -213,10 +213,12 @@ def test_duplicate_makes_an_editable_draft_sharing_the_same_photos(client):
 
 def test_deleted_profile_disappears_but_its_votes_still_count(client):
     token = fresh_token(client)
+    other_owner = fresh_token(client)
     doomed = create_profile(client, token=token)
-    other = create_profile(client)
+    other = create_profile(client, token=other_owner)
     client.post("/comparisons", json={"winner_id": doomed["id"], "loser_id": other["id"]})
-    other_after_vote = client.get(f"/profiles/{other['id']}").json()
+    # Fetched as its owner, since losing put it in the bottom half.
+    other_after_vote = client.get(f"/profiles/{other['id']}", headers=auth(other_owner)).json()
 
     assert client.delete(f"/profiles/{doomed['id']}", headers=auth(token)).status_code == 204
 
@@ -231,7 +233,7 @@ def test_deleted_profile_disappears_but_its_votes_still_count(client):
 
     # The vote it was in still counts for the other profile, which no longer
     # ranks against it.
-    other_now = client.get(f"/profiles/{other['id']}").json()
+    other_now = client.get(f"/profiles/{other['id']}", headers=auth(other_owner)).json()
     assert other_now["elo"] == other_after_vote["elo"]
     assert other_now["ranking"]["total_profiles"] == other_after_vote["ranking"]["total_profiles"] - 1
 
@@ -298,18 +300,40 @@ def test_private_profile_still_counts_toward_rank_of_public_profiles(client):
     public_a = create_profile(client, token=owner)
     public_b = create_profile(client, token=owner)
 
-    # The private profile beats both public ones, so it has the highest elo
-    # of the three, but it should never be returned to another viewer.
-    for loser in (public_a, public_b):
-        response = client.post(
-            "/comparisons", json={"winner_id": private["id"], "loser_id": loser["id"]}
-        )
-        assert response.status_code == 200
+    # The private profile beats public_a, so it has the highest elo of the
+    # three, but it should never be returned to another viewer. public_a,
+    # last of three, is in the bottom half and off the leaderboard too.
+    response = client.post(
+        "/comparisons", json={"winner_id": private["id"], "loser_id": public_a["id"]}
+    )
+    assert response.status_code == 200
 
-    profiles = {p["id"]: p for p in client.get("/profiles").json()}
-    assert set(profiles) == {public_a["id"], public_b["id"]}
-    for profile in profiles.values():
-        # total_profiles counts every rated profile, including the hidden one,
-        # and neither visible profile can claim rank #1 because of it.
-        assert profile["ranking"]["total_profiles"] == 3
-        assert profile["ranking"]["rank"] > 1
+    profiles = client.get("/profiles").json()
+    assert [p["id"] for p in profiles] == [public_b["id"]]
+    # total_profiles counts every rated profile, including the hidden one,
+    # and the visible profile can't claim rank #1 because of it.
+    assert profiles[0]["ranking"]["total_profiles"] == 3
+    assert profiles[0]["ranking"]["rank"] == 2
+
+
+def test_leaderboard_hides_the_bottom_half(client):
+    owner = fresh_token(client)
+    profiles = [create_profile(client, token=owner) for _ in range(4)]
+    # A strict order: profile i beats every profile after it.
+    for i, winner in enumerate(profiles):
+        for loser in profiles[i + 1 :]:
+            response = client.post(
+                "/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]}
+            )
+            assert response.status_code == 200
+
+    leaderboard = client.get("/profiles").json()
+    assert [p["id"] for p in leaderboard] == [profiles[0]["id"], profiles[1]["id"]]
+    # Nor can anyone else fetch a bottom-half profile directly. Its owner's
+    # leaderboard leaves it out too, but they can still open it themselves.
+    assert client.get(f"/profiles/{profiles[3]['id']}").status_code == 404
+    assert [p["id"] for p in client.get("/profiles", headers=auth(owner)).json()] == [
+        profiles[0]["id"],
+        profiles[1]["id"],
+    ]
+    assert client.get(f"/profiles/{profiles[3]['id']}", headers=auth(owner)).status_code == 200

@@ -66,7 +66,8 @@ and find out which one works best.
   fresh — a known, accepted simplification.) See
   [backend/app/elo.py](backend/app/elo.py) for the full implementation, with
   each function's docstring cross-referenced to the paper's equations.
-- **Leaderboard**: every *public* submitted profile, ranked by
+- **Leaderboard**: the leaders only — *public* submitted profiles in the top
+  half of all rated profiles (the bottom 50% never appear), ranked by
   rating, with a `~95%` confidence range shown as a bar
   (`rating ± 1.96 × RD`). A profile can be switched private at any time: it's
   still compared and rated, but only its owner sees where it ranks.
@@ -81,7 +82,7 @@ and find out which one works best.
 |-------------|----------------|----------------------------------------------------------|
 | `/`         | anyone         | Redirects to `/profiles` if logged in, `/welcome` if not  |
 | `/welcome`  | anyone         | Landing page (the "Profile Ranking" logo links here when logged out) |
-| `/leaderboard` | anyone      | Ranked public profiles; click one to see its full card    |
+| `/leaderboard` | anyone      | The top half of ranked public profiles; click one to see its full card |
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
 | `/feedback` | anyone         | Send a bug report or suggestion; it's saved and emailed to the site owner |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
@@ -214,10 +215,10 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
 | `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public: anyone, private: logged-in voters) |
-| `GET /profiles` | optional | leaderboard: submitted profiles that are public, plus your own private ones |
+| `GET /profiles` | optional | leaderboard: top-half submitted profiles that are public, plus your own private ones |
 | `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
 | `POST /profiles` | required | `{label, ...card fields}` → new draft |
-| `GET /profiles/{id}` | optional | owner: any status but deleted; others: public submitted only |
+| `GET /profiles/{id}` | optional | owner: any status but deleted; others: public submitted in the top half only |
 | `PATCH /profiles/{id}` | required, owner only | `label`/`is_public` any time; card fields drafts only (409 otherwise) |
 | `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
 | `DELETE /profiles/{id}` | required, owner only | a draft is removed; a submitted profile is stripped and hidden for good (its votes still count for others) |
