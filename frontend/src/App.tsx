@@ -10,7 +10,6 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Container from "@mui/material/Container";
 import Divider from "@mui/material/Divider";
@@ -30,7 +29,9 @@ import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate }
 
 import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
+import WalletMenu from "./components/WalletMenu";
 import AccountPage from "./pages/AccountPage";
+import CheckoutPage from "./pages/CheckoutPage";
 import ComparePage from "./pages/ComparePage";
 import FeedbackPage from "./pages/FeedbackPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
@@ -39,8 +40,8 @@ import LoginPage from "./pages/LoginPage";
 import PhotosPage from "./pages/PhotosPage";
 import ProfileEditPage from "./pages/ProfileEditPage";
 import ProfilesPage from "./pages/ProfilesPage";
+import StorePage from "./pages/StorePage";
 import WelcomePage from "./pages/WelcomePage";
-import { karmaSummary, useKarmaRules } from "./karmaRules";
 
 type NavTab = { path: string; label: string; icon: ReactElement };
 
@@ -72,7 +73,6 @@ function NavBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const rules = useKarmaRules();
   const tabs = user ? AUTHENTICATED_TABS : PUBLIC_TABS;
   // A profile's own page (/profiles/:id) still highlights "My profiles".
   const currentTab =
@@ -115,14 +115,7 @@ function NavBar() {
         </Tabs>
         {user ? (
           <>
-            <Tooltip title={rules ? karmaSummary(rules) : ""}>
-              <Chip
-                label={user.credits > 0 ? `${user.karma} karma · ${user.credits} credits` : `${user.karma} karma`}
-                size="small"
-                variant="outlined"
-                sx={{ mr: 1, flexShrink: 0, color: "inherit", borderColor: "currentColor" }}
-              />
-            </Tooltip>
+            <WalletMenu user={user} />
             <AccountMenu email={user.email} />
           </>
         ) : (
@@ -251,12 +244,17 @@ function DefaultRoute() {
 // effects in development.
 const PAGE_VIEW_DELAY_MS = 300;
 
+// Pages whose ?from= says where the link to them was (see store.ts).
+const PAGES_WITH_FROM = new Set(["/store", "/checkout"]);
+
 function usePageViews() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const from = PAGES_WITH_FROM.has(pathname) ? new URLSearchParams(search).get("from") : null;
 
   useEffect(() => {
-    const timer = setTimeout(() => track("page_view"), PAGE_VIEW_DELAY_MS);
+    const timer = setTimeout(() => track("page_view", from ? { from } : {}), PAGE_VIEW_DELAY_MS);
     return () => clearTimeout(timer);
+    // Only a new page counts as a new view; from is read along with it.
   }, [pathname]);
 }
 
@@ -311,6 +309,22 @@ function AppShell() {
               element={
                 <RequireAuth>
                   <PhotosPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/store"
+              element={
+                <RequireAuth>
+                  <StorePage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/checkout"
+              element={
+                <RequireAuth>
+                  <CheckoutPage />
                 </RequireAuth>
               }
             />

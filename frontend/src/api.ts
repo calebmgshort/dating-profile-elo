@@ -300,6 +300,42 @@ export function takeBackVotes(profileId: string): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}/allocation`, { method: "DELETE" });
 }
 
+// How many votes a profile has typically needed to reach a ready result:
+// from real profiles once enough have, from the simulator until then.
+export interface ResultCost {
+  median_votes: number;
+  // 4 in 5 results were ready by this many votes.
+  p80_votes: number;
+  source: "real" | "simulation";
+  results_counted: number;
+}
+
+export function getResultCost(): Promise<ResultCost> {
+  return request<ResultCost>("/karma/result-cost");
+}
+
+// ---- the credit store (not selling yet) ----
+
+export interface Pack {
+  id: string;
+  credits: number;
+  price_cents: number;
+}
+
+export function getPacks(): Promise<Pack[]> {
+  return request<Pack[]>("/store/packs");
+}
+
+// "Continue to payment": payments aren't live, so this only records it.
+export function recordPurchaseIntent(pack: string, from: string | null): Promise<void> {
+  return request<void>("/store/intent", jsonBody("POST", { pack, from }));
+}
+
+// "Email me when credits are available".
+export function askForCreditsEmail(pack: string): Promise<void> {
+  return request<void>("/store/notify", jsonBody("POST", { pack }));
+}
+
 // ---- comparisons ----
 
 export function getNextComparison(): Promise<ComparisonPair> {

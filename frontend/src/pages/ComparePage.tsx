@@ -2,13 +2,16 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
+import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
 import { ApiError, type ComparisonPair, getNextComparison, submitComparison } from "../api";
 import ProfileCard from "../components/ProfileCard";
+import { storeLink } from "../store";
 
 type LoadState =
   | { status: "loading" }
@@ -86,7 +89,11 @@ export default function ComparePage() {
         <Typography variant="h4">Which profile do you prefer?</Typography>
         <Typography variant="body2" color="text.secondary">
           Tap the left or right side of a photo to move through the album. Each vote earns you
-          karma, which you can allocate to your own profiles to get them votes.
+          karma, which you can allocate to your own profiles to get them votes. You can also{" "}
+          <Link component={RouterLink} to={storeLink("compare")} data-track="compare_store_link">
+            get credits
+          </Link>
+          .
         </Typography>
       </Box>
       <Stack

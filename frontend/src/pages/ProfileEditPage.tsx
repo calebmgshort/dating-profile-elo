@@ -17,6 +17,7 @@ import Divider from "@mui/material/Divider";
 import Fab from "@mui/material/Fab";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
+import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Snackbar from "@mui/material/Snackbar";
@@ -27,7 +28,7 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 
 import {
   ApiError,
@@ -48,6 +49,7 @@ import {
 } from "../api";
 import { useAuth } from "../AuthContext";
 import { useKarmaRules } from "../karmaRules";
+import { type StoreSource, storeLink } from "../store";
 import { cmToFeetInches, feetInchesToCm, setHeightUnit, useHeightUnit } from "../height";
 import ProfileCard from "../components/ProfileCard";
 import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
@@ -569,6 +571,8 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
   const [currency, setCurrency] = useState<Currency>(profile.funding ?? "karma");
   const [votes, setVotes] = useState("5");
   const [error, setError] = useState<string | null>(null);
+  // The karma-test limit stopped the last allocation: credits are the way round it.
+  const [limitHit, setLimitHit] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (!rules || !user) return null;
@@ -582,11 +586,13 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
   const run = async (fn: () => Promise<Profile>) => {
     setBusy(true);
     setError(null);
+    setLimitHit(false);
     try {
       onChange(await fn());
       await refreshUser();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
+      setLimitHit(err instanceof ApiError && err.status === 409 && currency === "karma" && profile.funding !== "karma");
     } finally {
       setBusy(false);
     }
@@ -642,11 +648,23 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
         )}
       </Stack>
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-        {currency === "credits" && user.credits === 0
-          ? "You have no credits."
-          : valid && cost > balance
-            ? `That needs ${cost} ${currency}; you have ${balance}.`
-            : switching
+        {currency === "credits" && user.credits === 0 ? (
+          <>
+            You have no credits. <StoreLink from="allocate_credits">Get credits</StoreLink>
+          </>
+        ) : valid && cost > balance ? (
+          currency === "karma" ? (
+            <>
+              That needs {cost} karma; you have {balance}.{" "}
+              <Link component={RouterLink} to="/compare">
+                Vote to earn more
+              </Link>
+              , or <StoreLink from="out_of_karma">get credits</StoreLink>.
+            </>
+          ) : (
+            `That needs ${cost} credits; you have ${balance}.`
+          )
+        ) : switching
               ? `Switching to ${currency} returns the ${profile.funding} still allocated to your wallet.`
               : `Each vote costs ${voteCost(rules, currency)} ${currency}. ` +
                 (currency === "karma"
@@ -656,9 +674,23 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
       {error && (
         <Alert severity="error" sx={{ mt: 2 }}>
           {error}
+          {limitHit && (
+            <>
+              {" "}
+              <StoreLink from="karma_test_limit">Get credits</StoreLink>
+            </>
+          )}
         </Alert>
       )}
     </Paper>
+  );
+}
+
+function StoreLink({ from, children }: { from: StoreSource; children: ReactNode }) {
+  return (
+    <Link component={RouterLink} to={storeLink(from)} data-track="store_link" data-track-from={from}>
+      {children}
+    </Link>
   );
 }
 

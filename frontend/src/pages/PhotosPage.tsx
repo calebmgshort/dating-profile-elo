@@ -74,7 +74,7 @@ export default function PhotosPage() {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Upload once, then use any photo on as many profiles as you like. Only you see this
         library; a photo is shown to others only once a profile using it is submitted for
-        rating. Location data is stripped on upload. Only upload photos of yourself.
+        rating. Location data is stripped on upload.
       </Typography>
       <Alert severity="warning" sx={{ mb: 3 }}>
         Photos containing nudity or children are not allowed.

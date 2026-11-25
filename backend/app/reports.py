@@ -191,6 +191,8 @@ class WeekStats:
     # be emailed once credits are on sale.
     pay_clickers: set[str]
     opt_ins: set[str]
+    # Views of the store page, by where the link to it was (app.store).
+    store_visits: Counter
 
     @property
     def free_votes(self) -> int:
@@ -340,6 +342,11 @@ def build_week(session: Session, week: Week, exclusions: Exclusions) -> WeekStat
         votes_paid_with_credits=sum(1 for comparison in comparisons if comparison.credits_charged),
         pay_clickers={event.user_id for event in events if event.name == PAY_CLICK and event.user_id},
         opt_ins={event.user_id for event in events if event.name == NOTIFY_OPT_IN and event.user_id},
+        store_visits=Counter(
+            (event.properties or {}).get("from") or "direct"
+            for event in events
+            if event.name == "page_view" and event.path == "/store"
+        ),
     )
 
 
@@ -498,6 +505,8 @@ def format_report(
         ),
         "",
         *_would_pay_section(would_pay_people),
+        f"  Store page views this week: {sum(this.store_visits.values())}"
+        + (f", from {_top(this.store_visits)}" if this.store_visits else ""),
         "",
         "WHERE VISITS CAME FROM",
         f"  Referrers:   {_top(this.referrers)}",

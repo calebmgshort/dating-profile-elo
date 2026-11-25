@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, col, or_, select
 
 from app.account_deletion import strip_rated_profile
-from app.allocation import allocate, take_back
+from app.allocation import KarmaTestLimitHit, allocate, karma_tests, take_back
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
@@ -288,11 +288,21 @@ def allocate_votes(
     allocation: AllocationCreate,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
 ):
     """Allocate votes' worth of karma or credits from the wallet to this
     profile (see app.allocation)."""
     profile = _get_owned_profile(profile_id, current_user, session)
-    allocate(session, current_user, profile, allocation.currency, allocation.votes)
+    try:
+        allocate(session, current_user, profile, allocation.currency, allocation.votes)
+    except KarmaTestLimitHit:
+        # How often the limit sends people toward credits.
+        record_event(
+            session, visit, "karma_test_limit_hit", current_user.id,
+            karma_tests_active=len(karma_tests(session, current_user)),
+        )
+        session.commit()
+        raise
     session.commit()
     session.refresh(profile)
     return to_read(profile, session, current_user)

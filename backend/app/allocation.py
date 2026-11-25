@@ -45,6 +45,10 @@ def take_back(session: Session, user: User, profile: Profile) -> None:
     session.add(profile)
 
 
+class KarmaTestLimitHit(HTTPException):
+    """Allocating karma would go over KARMA_TEST_LIMIT."""
+
+
 def karma_tests(session: Session, user: User) -> list[Profile]:
     return list(
         session.exec(
@@ -70,7 +74,7 @@ def allocate(session: Session, user: User, profile: Profile, currency: str, vote
     if currency == KARMA and profile.funding != KARMA:
         others = [p for p in karma_tests(session, user) if p.id != profile.id]
         if len(others) >= KARMA_TEST_LIMIT:
-            raise HTTPException(
+            raise KarmaTestLimitHit(
                 status_code=409,
                 detail=f'Karma can fund {KARMA_TEST_LIMIT} profile at a time, and "{others[0].label}" '
                 "is using it. Take its karma back first, or use credits for this one.",

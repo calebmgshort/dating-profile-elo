@@ -223,6 +223,19 @@ def test_people_who_would_pay(session):
     assert f"    {carol.id[:8]}: asked to be emailed" in report
 
 
+def test_store_visits_by_where_the_link_was(session):
+    _event(session, "page_view", 1, path="/store", properties={"from": "header"})
+    _event(session, "page_view", 2, path="/store", properties={"from": "header"})
+    _event(session, "page_view", 3, path="/store", properties={"from": "compare"})
+    _event(session, "page_view", 4, path="/store")
+    _event(session, "page_view", 5, path="/checkout", properties={"from": "header"})
+    stats = build_week(session, WEEK, Exclusions())
+    assert stats.store_visits == {"header": 2, "compare": 1, "direct": 1}
+    assert "Store page views this week: 4, from header 2, compare 1, direct 1" in build_report(
+        session, WEEK, NOW, include_internal=True
+    )
+
+
 def test_payments_trigger(session):
     for name in ("alice", "bob"):
         _event(session, "purchase_notify_opt_in", 1, user=_user(session, f"{name}@example.com"))

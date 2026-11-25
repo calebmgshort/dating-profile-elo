@@ -235,6 +235,26 @@ class ResultCost(SQLModel):
     results_counted: int
 
 
+# ---- the fake-door store ----
+
+
+class PackRead(SQLModel):
+    id: str
+    credits: int
+    price_cents: int
+
+
+class PurchaseIntent(SQLModel):
+    pack: str
+    # Where the link to the store was (app.store.STORE_SOURCES). "from" is
+    # a Python keyword, hence the alias.
+    from_: str | None = Field(default=None, alias="from", max_length=40)
+
+
+class NotifyOptIn(SQLModel):
+    pack: str
+
+
 # ---- comparisons ----
 
 

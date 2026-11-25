@@ -26,6 +26,8 @@ ServerEventName = Literal[
     # "Continue to payment", and asking to be emailed once credits are on sale.
     "purchase_intent",
     "purchase_notify_opt_in",
+    # The karma-test limit stopped someone funding another profile with karma.
+    "karma_test_limit_hit",
 ]
 
 _BROWSER_ID = re.compile(r"[0-9a-f]{32}")

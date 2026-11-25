@@ -88,6 +88,8 @@ and find out which one works best.
 | `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
 | `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and delete |
 | `/photos`   | logged in only | Your photo library                                        |
+| `/store`    | logged in only | Credits explained, and the packs. Not selling yet: a fake door to learn whether anyone would pay (`?from=` says where the link was) |
+| `/checkout` | logged in only | A pack's order summary; "Continue to payment" says payments aren't live yet and offers an email when they are |
 | `/login`    | anyone         | Combined log in / sign up form                            |
 
 ## Project layout
@@ -227,5 +229,8 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `POST /feedback` | optional | `{message, contact_email?, page?}` — saved, then emailed to `FEEDBACK_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
 | `GET /karma/rules` | — | the karma and credit numbers (earned per vote, cost per vote received, karma-test limit, starting karma, paid votes per voter) |
 | `GET /karma/result-cost` | — | how many votes a profile has typically needed to reach a ready result (median and 80th percentile); from real profiles once 20 have got there, from the simulator until then (`source`) |
+| `GET /store/packs` | — | the credit packs and their prices |
+| `POST /store/intent` | required | `{pack, from?}`: records a click on "Continue to payment" (the price and the user's karma tests looked up server-side); charges nothing |
+| `POST /store/notify` | required | `{pack}`: records a request to be emailed when credits go on sale |
 | `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |
 | `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted |
