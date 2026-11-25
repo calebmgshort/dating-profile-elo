@@ -1,4 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlmodel import Session
+
+from app.db import get_session
 
 from app.models import (
     CREDITS,
@@ -9,7 +12,8 @@ from app.models import (
     STARTING_KARMA,
     VOTE_COST,
 )
-from app.schemas import KarmaRules
+from app.result_cost import result_cost
+from app.schemas import KarmaRules, ResultCost
 
 router = APIRouter(prefix="/karma", tags=["karma"])
 
@@ -24,3 +28,8 @@ def get_rules():
         paid_votes_per_voter=PAID_VOTES_PER_VOTER,
         starting_karma=STARTING_KARMA,
     )
+
+
+@router.get("/result-cost", response_model=ResultCost)
+def get_result_cost(session: Session = Depends(get_session)):
+    return result_cost(session)

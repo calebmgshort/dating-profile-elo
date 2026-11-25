@@ -224,6 +224,17 @@ class KarmaRules(SQLModel):
     starting_karma: int
 
 
+class ResultCost(SQLModel):
+    """What a ready result typically takes, in votes (app.result_cost)."""
+
+    median_votes: int
+    # 4 in 5 results were ready by this many votes.
+    p80_votes: int
+    # "real" (the site's own profiles) or "simulation" (too few real ones yet).
+    source: Literal["real", "simulation"]
+    results_counted: int
+
+
 # ---- comparisons ----
 
 

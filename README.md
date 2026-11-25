@@ -164,6 +164,16 @@ browser you've marked as yours by visiting a page with `?internal=1`
 trying the report out locally. See `backend/app/reports.py` for what each
 number means.
 
+The store quotes how many votes a result typically takes. Until enough real
+profiles have reached a ready result, that comes from the simulator, in
+`backend/app/result_cost_estimate.json`. Regenerate it after changing the
+rating math, matchmaking or the ready target:
+
+```bash
+cd backend
+.venv/bin/python -m sim.result_cost
+```
+
 After changing `VOTER_TASTE_SPREAD` in `backend/app/elo.py` (or the rating
 math generally), recompute every profile's rating from the stored votes:
 
@@ -215,6 +225,7 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
 | `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
 | `POST /feedback` | optional | `{message, contact_email?, page?}` — saved, then emailed to `FEEDBACK_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
-| `GET /karma/rules` | — | the karma and credit numbers (earned per vote, cost per vote received, karma-test limit, starting karma) |
+| `GET /karma/rules` | — | the karma and credit numbers (earned per vote, cost per vote received, karma-test limit, starting karma, paid votes per voter) |
+| `GET /karma/result-cost` | — | how many votes a profile has typically needed to reach a ready result (median and 80th percentile); from real profiles once 20 have got there, from the simulator until then (`source`) |
 | `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |
 | `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted |

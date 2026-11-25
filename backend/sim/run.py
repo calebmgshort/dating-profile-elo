@@ -27,6 +27,9 @@ class CheckpointResult:
     # Metrics per group of photos present at the checkpoint: "all", plus
     # "karma" and "free" when the scenario has a karma tier.
     groups: dict[str, Metrics]
+    # For each photo whose result was ready by this checkpoint, how many
+    # votes it had been in when it first was.
+    votes_at_target: dict[str, int]
 
     @property
     def metrics(self) -> Metrics:
@@ -89,7 +92,7 @@ def run_once(
             for name, members in (("karma", karma_ids), ("free", set(world.photo_ids) - karma_ids)):
                 group_ids = [photo_id for photo_id in present if photo_id in members]
                 groups[name] = measure(world, system, present, group_ids, votes_at_target, target_rd)
-        results.append(CheckpointResult(target, votes_cast, groups))
+        results.append(CheckpointResult(target, votes_cast, groups, dict(votes_at_target)))
     return results
 
 
