@@ -40,18 +40,24 @@ and find out which one works best.
   is paid from that allocation: 2 karma or 1 credit. Karma can fund one
   profile at a time; credits have no limit. Unspent allocation can be taken
   back at any time, and goes back to the wallet when a profile is deleted.
-  A profile pays for at most 3 votes from any one voter, since repeat votes
-  from one person count less; past that, their votes on it are free and the
-  rest of the allocation waits for other voters.
-  See [backend/app/allocation.py](backend/app/allocation.py). Credit-funded
-  profiles are shown first, then karma-funded ones, taking turns by how long
-  each has waited since its last vote, whether or not their result is ready
-  (they're owed the votes they were allocated). Everyone else comes after,
-  those still short of a reliable result first and, within that, the
-  profiles we know least about. The opponent is picked to tell us the most about the subject —
-  a close, well-established profile — mixed with plenty of random opponents,
-  which the simulator showed is needed to keep confidence ranges honest. A
-  result counts as *ready* once its RD reaches a target that loosens when
+  See [backend/app/allocation.py](backend/app/allocation.py). To choose
+  each voter's next pair, every pair they haven't compared gets a score:
+  for each side, its *priority* times the *benefit* of this vote to it,
+  summed. Benefit is how much the vote would tell us about the profile —
+  most for a close match against a well-known opponent, less with each
+  repeat opinion from the same voter. Priority is how much the profile is
+  owed a vote: funded profiles are strongly favoured (credits most), and
+  take turns, more so the longer one has waited, whether or not their
+  result is ready (they're owed the votes they were allocated); free
+  profiles get less, the closer they are to ready. The pair is drawn at
+  random by score, and half the time its opponent is swapped for a random
+  one, which the simulator showed is needed to keep confidence ranges
+  honest. The side contributing more to the score is the subject and pays,
+  but only for a vote worth paying for: one worth under 0.3 of a fresh
+  close vote to it (say a voter's 5th–6th opinion on it, or a lopsided
+  match against an unknown opponent) is free, and for such a vote a funded
+  profile gets no more priority than a free one.
+  A result counts as *ready* once its RD reaches a target that loosens when
   few people are voting. See [backend/app/matchmaking.py](backend/app/matchmaking.py).
 - **Rating**: each profile has a rating (starting at 1500, same scale as Elo)
   and a rating deviation (RD) — a measure of how uncertain that rating still

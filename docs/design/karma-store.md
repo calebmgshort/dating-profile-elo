@@ -141,136 +141,91 @@ deletion) should share one helper, so they can't drift apart.
 
 ## Part 2: matchmaking
 
-### Tiers
+### The matchmaking score
 
-Today's tiers (`app/matchmaking.py`) mix funding with readiness. The new
-order keeps them separate: funded tiers ignore readiness completely, and
-readiness only orders the free tier.
+Built 2026-12-01, replacing three earlier rules: strict tiers (credits,
+then karma, then free), a cap of 3 paid votes per voter per profile, and a
+planned guard giving karma a share of votes. Those were blunt rules patched
+on top of each other: a credit-funded profile always beat everything,
+however little this voter's vote would help it, and the cap and the guard
+existed only to soften that. The cap also stranded allocations in small
+communities, since it limited a profile to 3 × the number of voters.
 
-| Tier | Who | Order within the tier |
-|---|---|---|
-| 0. credits | credits allocated | fair share (below) |
-| 1. karma | karma allocated | fair share |
-| 2. free | nothing allocated | not-ready results first, then as today (high RD, novelty) |
-| — deleted | never shown at all, as subject or opponent | — |
+Now every pair this voter hasn't compared gets a score, and the pair is
+drawn with probability proportional to score²:
 
-**Fair share within a funded tier.** Today's within-tier order favours
-profiles we know least about. That would starve a well-established profile
-whose owner paid for more votes. Instead, funded profiles take turns: each is
-drawn with weight proportional to how long it has waited since its last vote
-as the subject, times the existing novelty weighting (so a voter who has
-already said a lot about a profile is less likely to spend its allocation).
-Built in step 2; tier 0 exists but stays empty until credits can be bought.
+> **score(x, y) = priority(x) × benefit(x | y) + priority(y) × benefit(y | x)**
 
-**Spread over voters.** A profile's allocation pays for at most
-`PAID_VOTES_PER_VOTER` (3) votes from any one voter. Without this, a lone
-funded profile is the subject of every vote until its allocation runs out,
-so whoever happens to be voting at the time could spend most of it, and each
-repeat vote from one person counts less (by the rating math, a voter's
-fourth vote on a profile counts about a third as much as their first). Past the cap, that voter's votes on the profile
-are free, the profile drops out of the funded tiers for them, and the rest
-of the allocation waits for other voters. The trade-off: in a very small
-community an allocation can outlast the voters able to spend it; the owner
-can take it back. Built after step 2. **Temporary:** the matchmaking score
-(below) replaces it.
+- **Benefit:** how much this vote would tell us about the profile, as a
+  share of a fresh voter's close vote against a well-known opponent (1). It
+  falls for a lopsided match, an uncertain opponent, and each repeat opinion
+  from the same voter (about 0.73, 0.55, 0.43 for their 2nd, 3rd, 4th),
+  using the same voter-aware rule the rating math uses. This replaces the
+  per-voter cap: a stale repeat vote loses to a fresh one elsewhere.
+- **Priority:** how much the profile is owed a vote now.
+  - Funded: `P × (1 + turns behind)`, with `P` = 3 for karma and 30 for
+    credits. Turns behind = votes cast on the site since its last paid
+    vote ÷ the number of funded profiles, capped at 5, so funded profiles
+    take turns. It's owed its votes whether or not its result is ready.
+  - Free: `(RD / target)² − 1`, kept between 0.05 (ready profiles still get
+    the occasional vote) and 1 (never above a funded profile; a brand-new
+    profile's distance can be ~20 in a big pool).
+- Both sides of a vote learn from it, so the pair is scored as a whole. The
+  side contributing more is the subject, and its allocation pays; the
+  opponent's vote is free, as before.
+- **Owners only pay for votes that count.** A funded profile pays only for a
+  vote worth at least 0.3 to it (`MIN_PAID_BENEFIT`), judged on the ratings
+  from before the vote. That's about a voter's 5th–6th opinion on it, or a
+  lopsided match against an unknown opponent. Weaker votes are free, and for
+  them a funded profile gets only free priority, so funded priority is never
+  spent on a vote it wouldn't pay for. Typical votes, including most against
+  a random opponent (~0.5–0.65), are paid. This is a value-based successor
+  to the per-voter cap: one voter's repeat votes on a profile eventually
+  stop being charged, without stranding allocations.
+- Half the time the opponent is then swapped for a uniformly random one. The
+  simulator showed that profiles which only meet close neighbours get
+  overconfident ranges.
+- Work per request stays flat however big the pool: only the 12 most
+  promising subjects are considered, each against at most 50 sampled
+  opponents.
+- A voter is never shown the same pair twice. Showing one again tells us
+  nothing new in practice, and is a bad experience. So with very few
+  profiles, a ready result may be out of reach; the site does the best the
+  pairs allow.
 
-Readiness ("a result counts as ready once its RD reaches the target")
-stays a display concept and the free-tier ordering. It no longer affects
-anyone who allocated votes.
+What the prototype simulation showed (2–100 users, voters leaving once their
+own result is ready), against the tiers and cap:
+- 2–5 users: no difference. The number of distinct pairs is the limit.
+- 10–20 users: funded profiles got their result 2–2.7× sooner, and no
+  allocation was stranded. Karma profiles were about the same as before.
+- 50–100 users: about the same as the tiers.
+- Calibration unchanged: about 95% of ranges contain the truth.
 
-### Don't starve karma users
+Paying only for votes that count, against charging every vote (the app's
+real code, karma voters and lurkers, no buyers): 5–8% of votes that would
+have been charged were free. Karma per result fell by 0–22% (most at 5–10
+users), and karma profiles reached a result up to 11% sooner, since funded
+priority goes to useful votes. The cost: funded profiles keep their funding
+longer, so lurkers' free profiles got fewer votes (at 20–50 users, roughly
+half as many reached a result before the voters left).
 
-If credit-funded profiles always took the next subject slot, karma profiles
-could stall whenever voters are scarce. That would be bad for its own sake.
-It would also break the economy, because the people voting to earn karma are
-also the voters who supply everyone's votes.
-
-**Guard:** when choosing a subject, with probability `KARMA_TIER_SHARE`
-(starting guess: 0.25), skip tier 0 and start at tier 1. If tier 1 is empty,
-fall back to the normal order, so no slot is wasted. A random draw needs no
-state and is easy to test with a seeded RNG.
-
-**Simulator check before real payments:** extend the simulator with
-allocations in both currencies and a limited voter supply. For a few values
-of `KARMA_TIER_SHARE`, measure:
-- how fast credit-funded profiles receive their allocated votes. This is
-  what payers buy, so priority has to be noticeably faster.
-- how fast karma-funded profiles receive theirs.
-- that ratings stay calibrated now that funded profiles keep getting votes
-  past "ready", and that free-tier profiles still converge.
-
-Pick the share that keeps both speeds acceptable, and publish it.
-
-The matchmaking score (next section) replaces this guard: karma's
-multiplier sets its share instead, and the simulator check tunes that.
-
-### Later: one matchmaking score instead of tiers
-
-The tiers, the per-voter cap and the karma guard are three blunt rules
-patched on top of each other. A credit-funded profile always beats
-everything, however little this voter's vote would help it, and the cap
-and the guard exist only to soften that. The goal is to replace all three
-with one score, worked out for the voter in front of us, and to draw the
-next subject with probability proportional to it:
-
-> **score = usefulness × need × priority**
-
-- **Usefulness:** how much this voter's vote would still count on this
-  profile, which is the existing novelty (about 0.84 for someone who has
-  never voted on it, falling with each repeat). It applies to everyone, so
-  a stale repeat vote can lose to a fresh vote somewhere else, and no cap
-  is needed.
-- **Need:** how much the profile is owed a vote right now.
-  - Funded profiles: rises with the time since its last paid vote, so
-    funded profiles take turns. It stays high whether or not the result is
-    ready, because the owner paid for the votes.
-  - Free profiles: how far the result is from ready, for example
-    `(RD / target)² − 1` with a small floor, so free profiles that aren't
-    ready still get votes and ready ones get few.
-- **Priority:** a multiplier for the currency: credits `P_c`, karma `P_k`,
-  free 1, with `P_c > P_k > 1`.
-
-Opponents don't change: still free, still chosen to tell us the most about
-the subject.
-
-What this gets right that the tiers don't:
-- Payers still get their votes much sooner, through a large `P_c`, but not
-  by spending them on voters who have little left to say.
-- Karma users and free users get slots in proportion to how much a vote
-  would help them, not only whatever credits leave over.
-- One formula to explain, test and simulate, instead of rules that
-  interact.
-
-**What the simulator has to settle** (this replaces D8), with a limited
-supply of voters and allocations in both currencies:
-- `P_c` and `P_k`, and the exact shape of need for funded and free
-  profiles.
-- How long a credit-funded profile takes to receive its allocation,
-  compared with a karma-funded one. This is the number payers buy.
-- That free profiles still reach ready, and that ratings stay calibrated.
-
-The public wording changes from "credits come first" to a measured
-promise, such as "credit-funded profiles get their votes about N times
-faster than karma-funded ones", with N taken from the simulator and later
-from real data.
-
-**When:** with real payments (step 7), alongside the simulator check.
-Until several funded profiles compete for scarce voters, the score and the
-tiers choose nearly the same pairs. The multipliers decide what payers
-actually get, so they should be measured, not guessed, and set once before
-anyone has paid. Until then the tiers and the per-voter cap stand.
+`P_k` = 3 is chosen so karma beats every free profile at least 3 to 1.
+`P_c` = 30 comes from the prototype and is untuned (D8). Credits are tabled
+until the site has 20+ users; below that, the simulation found paying
+bought almost nothing.
 
 ### Saying it publicly
 
 On the store, `/how-it-works` and the wallet tooltip:
 
-> Profiles with credits allocated are shown to voters ahead of profiles
-> running on karma, so they get their votes sooner. At least 1 in 4 votes
-> still goes to karma-funded profiles. Credits never change how much a vote
-> counts: paying gets you answers sooner, never a different answer.
+> Profiles with credits allocated are shown to voters more often than
+> profiles running on karma, so they get their votes sooner. Credits never
+> change how much a vote counts: paying gets you answers sooner, never a
+> different answer.
 
-Use the real share in place of "1 in 4". Once the matchmaking score
-replaces the tiers, say how much faster credits are instead (see above).
+Before credits go on sale, replace "more often" with a measured promise,
+such as "credit-funded profiles get their votes about N times faster than
+karma-funded ones", with N from the simulator and later from real data.
 
 ## Changes
 
@@ -324,8 +279,8 @@ replaces the tiers, say how much faster credits are instead (see above).
 
 ### With real payments (once the payments trigger is met)
 
-- Selling credits, the simulator check, and the matchmaking score, which
-  replaces the tiers, the per-voter cap and the karma guard.
+- Selling credits, and the simulator check that tunes `P_c` (D8). The
+  matchmaking score itself is already built.
 - Stripe Checkout (see *Checkout*) and a webhook that adds credits to the
   wallet once Stripe confirms payment.
 
@@ -573,14 +528,16 @@ advice, but the general picture:
 4. The `/karma/rules` and result-cost-stats endpoints.
 5. `/store` and `/checkout` pages and entry points.
 6. `POST /store/intent`, the opt-in, and server events.
-7. Once the payments trigger is met: the patent check, the simulator check
-   and the matchmaking score, credits, and Stripe Checkout.
+7. Built ahead of payments: the matchmaking score (Part 2), replacing the
+   tiers and the per-voter cap.
+8. Once the payments trigger is met: the patent check, the simulator check
+   for `P_c`, credits, and Stripe Checkout.
 
 ## Decision still open
 
-- **D8:** the matchmaking score's multipliers (`P_c`, `P_k`) and need
-  terms, set by the simulator. They replace the `KARMA_TIER_SHARE` guess of
-  0.25.
+- **D8:** the credits multiplier `P_c` (30 for now, untuned), set by the
+  simulator before credits go on sale. Credits are tabled until 20+ users.
+  `P_k` = 3 and the need terms are settled for now (Part 2).
 
 Settled:
 - **D1:** karma costs 2 per vote received and earns 1 per vote cast; 1

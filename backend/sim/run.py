@@ -11,7 +11,7 @@ import math
 import random
 from dataclasses import dataclass, fields
 
-from app.matchmaking import target_rating_deviation
+from app.matchmaking import Candidate, pays_for, target_rating_deviation
 
 from sim.metrics import Metrics, measure
 from sim.pairing import POLICIES, KarmaLedger
@@ -77,11 +77,17 @@ def run_once(
             if pair is None:
                 exhausted_voters.add(voter_id)
                 continue
-            subject_id, _ = pair
+            subject_id, opponent_id = pair
+            # Whether the subject pays is decided on the ratings before the vote, as in the app.
+            paid = pays_for(
+                Candidate(subject_id, *system.estimate(subject_id), system.voter_information(voter_id, subject_id),
+                          funding=karma.funding(subject_id)),
+                Candidate(opponent_id, *system.estimate(opponent_id)),
+            )
             winner_id, loser_id = world.cast_vote(voter_id, *pair, rng)
             system.record_vote(voter_id, winner_id, loser_id)
             pairing.record_pair(voter_id, *pair)
-            karma.charge(subject_id)
+            karma.charge(subject_id, paid)
             votes_cast += 1
             for photo_id in pair:
                 appearances[photo_id] += 1

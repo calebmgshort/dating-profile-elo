@@ -1,15 +1,16 @@
 """Choosing the next pair for a voter from the database. The ranking itself
 lives in app.matchmaking; this module gathers the candidates and the facts
 it needs about them."""
+import math
 import random
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 
-from sqlalchemy import func
-
-from app.allocation import can_pay_for_a_vote, paid_votes_by, pays_for_vote_by
-from app.matchmaking import Candidate, pick_opponent, pick_subject, target_rating_deviation
+from app.allocation import can_pay_for_a_vote
+from app.matchmaking import MAX_TURNS_BEHIND, Candidate, target_rating_deviation
+from app.matchmaking import pick_pair as choose_pair
 from app.models import SUBMITTED, Comparison, Profile, VoterProfileInformation
 
 # Someone counts as an active voter if they've voted within this window.
@@ -47,24 +48,36 @@ def _as_utc(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
-def waiting_seconds(session: Session, profiles: list[Profile], now: datetime) -> dict[str, float]:
-    """For each funded profile, the seconds since it was last the subject of
-    a vote, or since it was submitted if it never has been."""
+def votes_since_paid(session: Session, profiles: list[Profile]) -> dict[str, int]:
+    """For each funded profile, how many votes have been cast on the site
+    since its last paid vote, or since it was submitted if it hasn't had
+    one. Matchmaking only needs this up to MAX_TURNS_BEHIND turns of all the
+    funded profiles, so it counts no further than that."""
     funded = [profile for profile in profiles if can_pay_for_a_vote(profile)]
     if not funded:
         return {}
-    last_vote = dict(
+    last_paid = dict(
         session.exec(
             select(Comparison.subject_id, func.max(Comparison.created_at))
-            .where(col(Comparison.subject_id).in_([profile.id for profile in funded]))
+            .where(
+                col(Comparison.subject_id).in_([profile.id for profile in funded]),
+                or_(col(Comparison.karma_charged) > 0, col(Comparison.credits_charged) > 0),
+            )
             .group_by(Comparison.subject_id)
         ).all()
     )
-    waits = {}
+    limit = math.ceil(MAX_TURNS_BEHIND * len(funded)) + 1
+    recent = [
+        _as_utc(moment)
+        for moment in session.exec(
+            select(Comparison.created_at).order_by(col(Comparison.created_at).desc()).limit(limit)
+        ).all()
+    ]
+    counts = {}
     for profile in funded:
-        since = last_vote.get(profile.id) or profile.submitted_at or profile.created_at
-        waits[profile.id] = max((now - _as_utc(since)).total_seconds(), 0.0)
-    return waits
+        since = _as_utc(last_paid.get(profile.id) or profile.submitted_at or profile.created_at)
+        counts[profile.id] = sum(1 for moment in recent if moment > since)
+    return counts
 
 
 def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None:
@@ -83,37 +96,29 @@ def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None
             select(Comparison.winner_id, Comparison.loser_id).where(Comparison.voter_id == voter_id)
         ).all()
     }
-    partners = {
-        profile_id: [other for other in by_id if other != profile_id and frozenset((profile_id, other)) not in compared]
-        for profile_id in by_id
-    }
-
     information = {
         row.profile_id: row.information
         for row in session.exec(
             select(VoterProfileInformation).where(VoterProfileInformation.voter_id == voter_id)
         ).all()
     }
-    waits = waiting_seconds(session, profiles, datetime.now(timezone.utc))
-    # A funded profile this voter has already given their share of paid
-    # votes is free for them, so its allocation goes to other voters.
-    paid_by_voter = paid_votes_by(session, voter_id, list(waits))
+    since_paid = votes_since_paid(session, profiles)
     active_voters = active_voter_ids(session) | {voter_id}
 
-    def candidate(profile: Profile) -> Candidate:
-        return Candidate(
+    candidates = [
+        Candidate(
             id=profile.id,
             rating=profile.elo,
             rating_deviation=profile.rating_deviation,
             voter_information=information.get(profile.id, 0.0),
-            funding=profile.funding if pays_for_vote_by(profile, paid_by_voter.get(profile.id, 0)) else None,
-            waiting_seconds=waits.get(profile.id, 0.0),
+            funding=profile.funding if can_pay_for_a_vote(profile) else None,
+            votes_since_paid=since_paid.get(profile.id, 0),
             target_rating_deviation=ready_target(profile, active_voters),
         )
-
-    subjects = [candidate(by_id[profile_id]) for profile_id, others in partners.items() if others]
-    if not subjects:
+        for profile in profiles
+    ]
+    pair = choose_pair(candidates, compared, _rng)
+    if pair is None:
         return None
-    subject = pick_subject(subjects, _rng)
-    opponent = pick_opponent(subject, [candidate(by_id[other]) for other in partners[subject.id]], _rng)
+    subject, opponent = pair
     return by_id[subject.id], by_id[opponent.id]

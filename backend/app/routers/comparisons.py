@@ -98,8 +98,14 @@ def create_comparison(
         response_ms=comparison_in.response_ms,
         shown_first_id=comparison_in.shown_first_id,
     )
-    subject = {winner.id: winner, loser.id: loser}.get(comparison_in.subject_id)
-    comparison.karma_charged, comparison.credits_charged = settle_vote(session, current_user, subject)
+    sides = {
+        winner.id: (winner, loser, winner_information.information),
+        loser.id: (loser, winner, loser_information.information),
+    }
+    subject, opponent, subject_information = sides.get(comparison_in.subject_id, (None, None, 0.0))
+    comparison.karma_charged, comparison.credits_charged = settle_vote(
+        session, current_user, subject, opponent, subject_information
+    )
 
     winner.elo = new_winner.rating
     winner.rating_deviation = new_winner.rating_deviation

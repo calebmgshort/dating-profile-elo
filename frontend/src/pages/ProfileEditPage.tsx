@@ -606,7 +606,7 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {profile.funding
           ? `${profile.votes_remaining} vote${profile.votes_remaining === 1 ? "" : "s"} left, paid with ${profile.funding}. ` +
-            "It's shown to voters ahead of profiles with nothing allocated."
+            "Voters are shown it more often than profiles with nothing allocated."
           : "Nothing allocated: it only gets occasional free votes. Allocate karma or credits to get it votes sooner."}
       </Typography>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "flex-start" }}>

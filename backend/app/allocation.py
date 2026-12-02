@@ -7,18 +7,17 @@ A profile is funded in one currency at a time. Unspent allocation can be
 taken back at any time, and goes back automatically when the profile is
 deleted."""
 from fastapi import HTTPException
-from sqlalchemy import func, or_
-from sqlmodel import Session, col, select
+from sqlmodel import Session, select
+
+from app.matchmaking import Candidate, pays_for
 
 from app.models import (
     CREDITS,
     KARMA,
     KARMA_PER_VOTE_CAST,
     KARMA_TEST_LIMIT,
-    PAID_VOTES_PER_VOTER,
     SUBMITTED,
     VOTE_COST,
-    Comparison,
     Profile,
     User,
 )
@@ -102,38 +101,23 @@ def can_pay_for_a_vote(profile: Profile) -> bool:
     return profile.funding is not None and profile.allocation_remaining >= VOTE_COST[profile.funding]
 
 
-def paid_votes_by(session: Session, voter_id: str, profile_ids: list[str]) -> dict[str, int]:
-    """How many of each profile's paid votes this voter has cast."""
-    if not profile_ids:
-        return {}
-    return dict(
-        session.exec(
-            select(Comparison.subject_id, func.count())
-            .where(
-                Comparison.voter_id == voter_id,
-                col(Comparison.subject_id).in_(profile_ids),
-                or_(col(Comparison.karma_charged) > 0, col(Comparison.credits_charged) > 0),
-            )
-            .group_by(Comparison.subject_id)
-        ).all()
-    )
-
-
-def pays_for_vote_by(profile: Profile, paid_by_this_voter: int) -> bool:
-    """Whether the profile's allocation pays for this voter's next vote on
-    it: it has enough left, and the voter hasn't used up their
-    PAID_VOTES_PER_VOTER on it."""
-    return can_pay_for_a_vote(profile) and paid_by_this_voter < PAID_VOTES_PER_VOTER
-
-
-def settle_vote(session: Session, voter: User, subject: Profile | None) -> tuple[int, int]:
-    """The voter earns karma; the subject's allocation, if it pays for this
-    voter's vote, is charged. Returns (karma_charged, credits_charged)."""
+def settle_vote(
+    session: Session, voter: User, subject: Profile | None, opponent: Profile | None = None,
+    subject_voter_information: float = 0.0,
+) -> tuple[int, int]:
+    """The voter earns karma; the subject's allocation is charged if it has
+    enough left and the vote is worth paying for (app.matchmaking.pays_for:
+    owners only pay for votes that count). Call it with the ratings from
+    before the vote; subject_voter_information is how much this voter had
+    already told us about the subject. Returns (karma_charged, credits_charged)."""
     voter.karma += KARMA_PER_VOTE_CAST
     session.add(voter)
-    if subject is None or not can_pay_for_a_vote(subject):
+    if subject is None or opponent is None or not can_pay_for_a_vote(subject):
         return 0, 0
-    if not pays_for_vote_by(subject, paid_votes_by(session, voter.id, [subject.id]).get(subject.id, 0)):
+    as_candidate = Candidate(
+        subject.id, subject.elo, subject.rating_deviation, subject_voter_information, funding=subject.funding
+    )
+    if not pays_for(as_candidate, Candidate(opponent.id, opponent.elo, opponent.rating_deviation)):
         return 0, 0
     currency = subject.funding
     cost = VOTE_COST[currency]

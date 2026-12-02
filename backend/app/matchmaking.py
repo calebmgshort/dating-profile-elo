@@ -1,32 +1,46 @@
 """Matchmaking: which two profiles a voter is shown next.
 
-Every vote is *for* one profile, the subject; the other profile, the
-opponent, is chosen to tell us as much as possible about the subject.
+Every possible pair gets a score, and the pair is drawn at random with
+probability proportional to score^PAIR_SHARPNESS:
 
-  1. Pick the subject. Profiles fall into tiers, and only the best
-     non-empty tier is drawn from:
-       0. credits: its owner allocated credits to it (app.allocation)
-       1. karma: its owner allocated karma to it
-       2. free, still short of the target RD
-       3. free, already at the target RD
-     A funded profile is owed the votes it was allocated whether or not its
-     result is ready, so readiness only orders the free tiers. Within a
-     funded tier each profile gets its turn: the longer it has waited since
-     its last vote, the likelier it is drawn. Within a free tier the draw
-     favours profiles we know least about (high RD). Either way, profiles
-     this voter has already said a lot about (low novelty) are drawn less.
-  2. Pick the opponent: a weighted draw favouring the opponents one vote
-     against would tell us most about the subject (opponent_score), mixed
-     with uniformly random opponents, which keep every profile tied to the
-     whole pool so its confidence range stays honest.
+    score(x, y | voter) = priority(x) * benefit(x | voter, y)
+                        + priority(y) * benefit(y | voter, x)
 
-The subject's allocation is what pays for the vote. Callers
-choose which profiles are candidates (e.g. not the voter's own, and not a
-pair this voter has already compared); this module only ranks them.
-backend/sim compares this against random pairing.
+  - benefit: how much this one vote would tell us about the profile, as a
+    share of the best a vote can do (a fresh voter's close match against a
+    well-known opponent is about 1). It's lower for a lopsided match, an
+    opponent whose own rating is a guess, and a voter who has already said
+    a lot about the profile: the same voter-aware rule app.elo rates with,
+    so a voter's repeat opinions on one profile fade toward 0.
+  - priority: how much the profile is owed a vote right now.
+      * Funded (its owner allocated karma or credits, app.allocation):
+        PRIORITY[currency] * (1 + turns it's behind), so funded profiles
+        take turns and one that has waited longer comes up sooner. A funded
+        profile is owed its votes whether or not its result is ready. But
+        it only pays for a vote worth at least MIN_PAID_BENEFIT to it
+        (pays_for); for a weaker one it's treated as free, priority and all.
+      * Free: how far it is from a ready result, (RD / target)^2 - 1, kept
+        between a small floor (ready profiles still get the occasional
+        vote) and 1 (below any funded profile).
+
+Both sides of a vote learn from it, so the pair is scored as a whole. The
+side contributing more to the score is the subject, and its allocation (if
+any) pays for the vote if it's worth paying for; the opponent's vote is free.
+
+To keep each request cheap however big the pool gets, only the
+SHORTLIST_SIZE most promising subjects are considered, each against at most
+OPPONENT_SAMPLE_SIZE opponents. And EXPLORATION_RATE of the time the opponent
+is then swapped for a uniformly random one: backend/sim showed that a
+profile which only ever meets close neighbours gets confidence ranges that
+are too narrow, and random opponents keep it tied to the whole pool.
+
+Callers choose the candidates (e.g. not the voter's own profiles) and say
+which pairs this voter has already compared; a voter is never shown the
+same pair twice.
 """
 import math
 import random
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from app.elo import (
@@ -34,7 +48,6 @@ from app.elo import (
     VOTER_TASTE_SPREAD,
     expected_score,
     game_information,
-    vote_weight,
     voter_precision,
 )
 
@@ -50,26 +63,46 @@ TARGET_RATING_DEVIATION = 75.0
 # from each of them can make it (see target_rating_deviation).
 VOTES_PER_VOTER_FOR_READY = 4
 
-# Opponents are drawn with probability proportional to opponent_score^this
-# (0 would be uniform), and EXPLORATION_RATE of them uniformly at random.
-# Both are deliberately mild. backend/sim shows that tight matching makes RD
-# shrink faster than the ratings actually improve: a profile that only ever
-# meets neighbours is tied to the rest of the pool only through them, which
-# Glicko doesn't account for, so its 95% ranges get too narrow (sharpness 3
-# with 5% exploration covered the truth only ~88% of the time). These values
-# keep coverage at ~95% in every simulated scenario.
-OPPONENT_SHARPNESS = 2.0
+# How strongly a funded profile is favoured, per currency. Free profiles'
+# priority is at most MAX_FREE_PRIORITY, so karma's 3 puts a funded profile
+# well ahead of every free one, without making a near-useless vote on it
+# beat a useful one elsewhere.
+# The credits value is from the prototype simulation and untuned: settle it
+# with the simulator before credits go on sale (docs/design/karma-store.md, D8).
+PRIORITY = {"credits": 30.0, "karma": 3.0}
+# A funded profile's priority grows by 1x for each turn it's behind, up to this.
+MAX_TURNS_BEHIND = 5.0
+# A free profile's priority is its distance from ready, between these: a
+# ready one still gets the occasional vote, and a brand-new one (whose
+# distance can be ~20 in a big pool) never outranks a funded profile.
+MIN_FREE_PRIORITY = 0.05
+MAX_FREE_PRIORITY = 1.0
+
+# A funded profile only pays for (and only gets its funded priority from) a
+# vote worth at least this much to it, in benefit's units (a fresh voter's
+# close vote is 1). Weaker votes, such as a voter's 5th-6th opinion on it or
+# a lopsided match against an unknown opponent, are free: owners pay only
+# for votes that count. Typical votes, including most against a random
+# opponent (~0.5-0.65), are still paid.
+MIN_PAID_BENEFIT = 0.3
+
+# Pairs are drawn with probability proportional to score^this: favours the
+# best pairs strongly without always taking the single best.
+PAIR_SHARPNESS = 2.0
+# The share of opponents swapped for a uniformly random one. Deliberately
+# high: backend/sim shows tight matching makes RD shrink faster than the
+# ratings actually improve (sharp matching with 5% exploration covered the
+# truth only ~88% of the time); this keeps coverage at ~95%.
 EXPLORATION_RATE = 0.5
 
-CREDITS_TIER = 0
-KARMA_TIER = 1
-FREE_TIER_NEEDS_VOTES = 2
-FREE_TIER_READY = 3
-
-_FUNDED_TIERS = {"credits": CREDITS_TIER, "karma": KARMA_TIER}
+# Work per request: this many subjects, each scored against at most this
+# many opponents, whatever the size of the pool.
+SHORTLIST_SIZE = 12
+OPPONENT_SAMPLE_SIZE = 50
 
 # The information one close vote against a well-known opponent carries
-# (E = 0.5, opponent RD = 0): the yardstick novelty() is measured with.
+# (E = 0.5, opponent RD = 0), and what it's worth from a fresh voter: the
+# yardstick benefit is measured against.
 _TYPICAL_GAME_INFORMATION = game_information(0.0, 0.5)
 
 
@@ -85,9 +118,9 @@ class Candidate:
     # The currency ("credits" or "karma") its allocation will pay for this
     # vote in, or None if it has nothing allocated.
     funding: str | None = None
-    # Seconds since it was last the subject of a vote (or was submitted):
-    # how funded profiles take turns.
-    waiting_seconds: float = 0.0
+    # For a funded profile: how many votes have been cast on the site since
+    # it last had a paid vote (or was submitted).
+    votes_since_paid: int = 0
     # Its result is ready once its RD is at most this (target_rating_deviation).
     target_rating_deviation: float = TARGET_RATING_DEVIATION
 
@@ -103,33 +136,16 @@ def target_rating_deviation(eligible_voters: int, taste_spread: float = VOTER_TA
     return max(TARGET_RATING_DEVIATION, reachable)
 
 
-def subject_tier(candidate: Candidate) -> int:
-    if candidate.funding is not None:
-        return _FUNDED_TIERS[candidate.funding]
-    if candidate.rating_deviation > candidate.target_rating_deviation:
-        return FREE_TIER_NEEDS_VOTES
-    return FREE_TIER_READY
-
-
-def novelty(voter_information: float, taste_spread: float = VOTER_TASTE_SPREAD) -> float:
-    """How much this voter's next vote on a profile would still count, from
-    1 (they've never voted on it) toward 0 (they've said all they can).
-    It's the voter-aware weight app.elo gives a typical vote."""
-    return vote_weight(voter_information, _TYPICAL_GAME_INFORMATION, taste_spread)
-
-
-def subject_weight(candidate: Candidate) -> float:
-    if candidate.funding is not None:
-        need = candidate.waiting_seconds + 1.0
-    else:
-        need = candidate.rating_deviation**2
-    return need * novelty(candidate.voter_information)
-
-
-def pick_subject(candidates: list[Candidate], rng: random.Random) -> Candidate:
-    best_tier = min(subject_tier(c) for c in candidates)
-    pool = [c for c in candidates if subject_tier(c) == best_tier]
-    return rng.choices(pool, weights=[subject_weight(c) for c in pool])[0]
+def priority(candidate: Candidate, funded_profiles: int, paying: bool = True) -> float:
+    """How much the profile is owed a vote right now. funded_profiles is how
+    many candidates are funded: with n of them taking turns, each is due a
+    paid vote about every n votes. paying=False: a funded profile's priority
+    for a vote it wouldn't pay for, the same as if it were free."""
+    if candidate.funding is not None and paying:
+        turns_behind = min(MAX_TURNS_BEHIND, candidate.votes_since_paid / max(funded_profiles, 1))
+        return PRIORITY[candidate.funding] * (1 + turns_behind)
+    need = (candidate.rating_deviation / candidate.target_rating_deviation) ** 2 - 1
+    return min(MAX_FREE_PRIORITY, max(MIN_FREE_PRIORITY, need))
 
 
 def predicted_outcome(subject: Candidate, opponent: Candidate) -> float:
@@ -141,19 +157,91 @@ def predicted_outcome(subject: Candidate, opponent: Candidate) -> float:
     return expected_score(subject.rating, opponent.rating, combined_rating_deviation)
 
 
-def opponent_score(subject: Candidate, opponent: Candidate) -> float:
-    """How much one vote against this opponent would tell us about the
-    subject: q^2 * g(RD_opponent)^2 * E * (1 - E). Highest for a coin-flip
-    match (E near 0.5) against an opponent whose rating is well known."""
-    return game_information(opponent.rating_deviation, predicted_outcome(subject, opponent))
+def _new_precision(voter_information: float, game_info: float, taste_spread: float) -> float:
+    return voter_precision(voter_information + game_info, taste_spread) - voter_precision(voter_information, taste_spread)
 
 
-def pick_opponent(
-    subject: Candidate, candidates: list[Candidate], rng: random.Random,
-    sharpness: float = OPPONENT_SHARPNESS, exploration_rate: float = EXPLORATION_RATE,
-) -> Candidate:
+def benefit(candidate: Candidate, opponent: Candidate | None = None, taste_spread: float = VOTER_TASTE_SPREAD) -> float:
+    """How much this voter's vote against `opponent` would tell us about the
+    candidate, relative to a fresh voter's close vote against a well-known
+    opponent (about 1; falls with each repeat from the same voter, a lopsided
+    match or an uncertain opponent). Without an opponent: a typical close vote."""
+    game_info = (
+        _TYPICAL_GAME_INFORMATION if opponent is None
+        else game_information(opponent.rating_deviation, predicted_outcome(candidate, opponent))
+    )
+    return _new_precision(candidate.voter_information, game_info, taste_spread) / _new_precision(
+        0.0, _TYPICAL_GAME_INFORMATION, taste_spread
+    )
+
+
+def pays_for(candidate: Candidate, opponent: Candidate) -> bool:
+    """Whether the candidate's allocation pays for this voter's vote against
+    `opponent`: it's funded, and the vote is worth paying for. (Whether the
+    allocation has enough left is the caller's business: Candidate.funding
+    is only set when it does.)"""
+    return candidate.funding is not None and benefit(candidate, opponent) >= MIN_PAID_BENEFIT
+
+
+def score_pair(a: Candidate, b: Candidate, funded_profiles: int) -> tuple[float, float]:
+    """Each side's share of the pair's score: (priority(a) * benefit(a | b),
+    priority(b) * benefit(b | a)), where a funded side only counts as funded
+    if it would pay for this vote. The pair's score is their sum."""
+    benefit_a, benefit_b = benefit(a, b), benefit(b, a)
+    return (
+        priority(a, funded_profiles, paying=benefit_a >= MIN_PAID_BENEFIT) * benefit_a,
+        priority(b, funded_profiles, paying=benefit_b >= MIN_PAID_BENEFIT) * benefit_b,
+    )
+
+
+def _pair_key(a: str, b: str) -> frozenset[str]:
+    return frozenset((a, b))
+
+
+def pick_pair(
+    candidates: list[Candidate], compared: Collection[frozenset[str]], rng: random.Random,
+    exploration_rate: float = EXPLORATION_RATE,
+) -> tuple[Candidate, Candidate] | None:
+    """(subject, opponent) for this voter, never a pair in `compared` (the
+    frozensets of profile ids they've already compared), or None if every
+    pair has been."""
+    funded_profiles = sum(1 for c in candidates if c.funding is not None)
+
+    def partners(subject: Candidate) -> list[Candidate]:
+        return [c for c in candidates if c.id != subject.id and _pair_key(subject.id, c.id) not in compared]
+
+    # Shortlist: the subjects most worth a vote, judged on a typical close
+    # vote, among those with someone new left to meet.
+    def promise(c: Candidate) -> float:
+        typical = benefit(c)
+        return priority(c, funded_profiles, paying=typical >= MIN_PAID_BENEFIT) * typical
+
+    ranked = sorted(candidates, key=promise, reverse=True)
+    shortlist: list[tuple[Candidate, list[Candidate]]] = []
+    for candidate in ranked:
+        options = partners(candidate)
+        if options:
+            shortlist.append((candidate, options))
+            if len(shortlist) == SHORTLIST_SIZE:
+                break
+    if not shortlist:
+        return None
+
+    pairs: list[tuple[Candidate, Candidate]] = []
+    weights: list[float] = []
+    seen: set[frozenset[str]] = set()
+    for candidate, options in shortlist:
+        if len(options) > OPPONENT_SAMPLE_SIZE:
+            options = rng.sample(options, OPPONENT_SAMPLE_SIZE)
+        for other in options:
+            key = _pair_key(candidate.id, other.id)
+            if key in seen:  # both on the shortlist: score it once
+                continue
+            seen.add(key)
+            mine, theirs = score_pair(candidate, other, funded_profiles)
+            pairs.append((candidate, other) if mine >= theirs else (other, candidate))
+            weights.append(max(mine + theirs, 1e-12) ** PAIR_SHARPNESS)
+    subject, opponent = rng.choices(pairs, weights=weights)[0]
     if rng.random() < exploration_rate:
-        return rng.choice(candidates)
-    scores = [opponent_score(subject, c) for c in candidates]
-    best = max(scores)
-    return rng.choices(candidates, weights=[(score / best) ** sharpness for score in scores])[0]
+        opponent = rng.choice(partners(subject))
+    return subject, opponent

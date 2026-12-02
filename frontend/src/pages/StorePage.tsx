@@ -71,13 +71,13 @@ export default function StorePage() {
           </li>
           <li>
             <Typography variant="body2">
-              Profiles with credits are shown to voters first, ahead of karma.
+              Profiles with credits are shown to voters more often than those running on karma.
             </Typography>
           </li>
           <li>
             <Typography variant="body2">
-              Votes come from ordinary voters who can't tell who paid, and at most{" "}
-              {rules.paid_votes_per_voter} from any one person.
+              Votes come from ordinary voters who can't tell who paid, spread over as many different people as
+              possible.
             </Typography>
           </li>
           <li>

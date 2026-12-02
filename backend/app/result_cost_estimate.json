@@ -1,7 +1,7 @@
 {
-  "median_votes": 43,
-  "p80_votes": 47,
-  "share_ready": 1.0,
+  "median_votes": 42,
+  "p80_votes": 45,
+  "share_ready": 0.998,
   "scenario": "realistic_skew",
   "seeds": 20
 }

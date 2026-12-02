@@ -278,7 +278,6 @@ export interface KarmaRules {
   karma_per_vote_received: number;
   credits_per_vote_received: number;
   karma_test_limit: number;
-  paid_votes_per_voter: number;
   starting_karma: number;
 }
 

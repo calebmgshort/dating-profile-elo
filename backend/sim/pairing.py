@@ -11,7 +11,7 @@ the app.
 """
 import random
 
-from app.matchmaking import TARGET_RATING_DEVIATION, Candidate, pick_opponent, pick_subject
+from app.matchmaking import TARGET_RATING_DEVIATION, Candidate, pick_pair
 
 from sim.systems import RatingSystem
 
@@ -23,15 +23,25 @@ class KarmaLedger:
 
     def __init__(self, balances: dict[str, int] | None = None):
         self._balances = dict(balances or {})
+        self._votes = 0
+        self._last_paid: dict[str, int] = {}
 
     def funding(self, photo_id: str) -> str | None:
         """"karma" while the photo can pay for a vote, as an allocation does
         in the app."""
         return "karma" if self._balances.get(photo_id, 0) >= 1 else None
 
-    def charge(self, photo_id: str) -> None:
-        if photo_id in self._balances:
+    def votes_since_paid(self, photo_id: str) -> int:
+        """Votes cast since this photo last paid for one (or since the start)."""
+        return self._votes - self._last_paid.get(photo_id, 0)
+
+    def charge(self, photo_id: str, paid: bool = True) -> None:
+        """Called once per vote with its subject: charges it if the vote is
+        worth paying for (app.matchmaking.pays_for) and it can pay."""
+        self._votes += 1
+        if paid and self.funding(photo_id) is not None:
             self._balances[photo_id] -= 1
+            self._last_paid[photo_id] = self._votes
 
 
 class PairingPolicy:
@@ -132,8 +142,8 @@ class PerVoterUniquePairs(PairingPolicy):
 
 
 class InformativePairs(PerVoterUniquePairs):
-    """app.matchmaking: a subject chosen by karma tier and need, then the
-    opponent a vote against would tell us most about it. Same
+    """app.matchmaking: every pair scored by priority x benefit for this
+    voter, drawn by score, with random opponents mixed in. Same
     once-per-voter pair rule as per_voter."""
 
     name = "informative"
@@ -146,17 +156,20 @@ class InformativePairs(PerVoterUniquePairs):
             rating_deviation=rating_deviation,
             voter_information=self._system.voter_information(voter_id, photo_id),
             funding=self._karma.funding(photo_id),
+            votes_since_paid=self._karma.votes_since_paid(photo_id),
             target_rating_deviation=self._target_rating_deviation,
         )
 
     def next_pair(self, voter_id, rng):
         remaining = self._remaining(voter_id)
-        subjects = [self._candidate(voter_id, photo_id) for photo_id, partners in remaining.items() if partners]
-        if not subjects:
-            return None
-        subject = pick_subject(subjects, rng)
-        opponents = [self._candidate(voter_id, photo_id) for photo_id in sorted(remaining[subject.id])]
-        return subject.id, pick_opponent(subject, opponents, rng).id
+        compared = {
+            frozenset((photo_id, other))
+            for photo_id in self._photo_ids
+            for other in self._photo_ids
+            if other != photo_id and other not in remaining[photo_id]
+        }
+        pair = pick_pair([self._candidate(voter_id, photo_id) for photo_id in self._photo_ids], compared, rng)
+        return None if pair is None else (pair[0].id, pair[1].id)
 
 
 class RandomPairs(PairingPolicy):
