@@ -4,6 +4,7 @@ import random
 import pytest
 
 from app.elo import INITIAL_RATING_DEVIATION
+from sim import critical_mass
 from sim.run import run_scenario, run_scenario_groups
 from sim.scenarios import SCENARIOS
 from sim.systems import CurrentGlicko, VoterAwareGlicko
@@ -107,3 +108,22 @@ def test_informative_pairing_catches_up_profiles_that_join_late():
     informative = _checkpoint("arrivals", "informative", 2000)
     assert informative["ready_share"].mean > random_pairs["ready_share"].mean
     assert informative["mean_abs_error"].mean < random_pairs["mean_abs_error"].mean
+
+
+def test_credits_buy_nothing_in_a_tiny_community():
+    # sim.critical_mass: with 10 users (~2 voting a day) there aren't enough
+    # different voters for any result to be ready within a week, paid or not.
+    for seed in range(2):
+        outcome = critical_mass.simulate(critical_mass.Config(n_users=10, arm="credits", horizon=7, seed=seed))
+        assert outcome.days_to_ready is None
+
+
+def test_credits_beat_karma_on_a_busy_site_with_enough_voters():
+    busy = critical_mass.SCENARIOS["busy"]
+    for seed in range(2):
+        days = {
+            arm: critical_mass.simulate(critical_mass.Config(n_users=50, arm=arm, seed=seed, **busy)).days_to_ready
+            for arm in ("credits", "karma")
+        }
+        assert days["credits"] is not None and days["credits"] < 2.5
+        assert days["karma"] is None or days["karma"] > days["credits"]

@@ -210,9 +210,9 @@ longer, so lurkers' free profiles got fewer votes (at 20–50 users, roughly
 half as many reached a result before the voters left).
 
 `P_k` = 3 is chosen so karma beats every free profile at least 3 to 1.
-`P_c` = 30 comes from the prototype and is untuned (D8). Credits are tabled
-until the site has 20+ users; below that, the simulation found paying
-bought almost nothing.
+`P_c` = 30 comes from the prototype and is untuned (D8). Credits stay off
+sale until the site is big and busy enough for them to be worth buying; see
+*When credits are worth buying*.
 
 ### Saying it publicly
 
@@ -467,6 +467,58 @@ deadline:
 Writing the trigger down before launch keeps a small, noisy result from
 being read as whatever we hoped for, in either direction.
 
+### When credits are worth buying
+
+Credits buy queue priority, so they're only worth money when (a) enough
+different people vote for a result to arrive quickly at all, and (b)
+profiles are competing for those votes. `backend/sim/critical_mass.py`
+simulates days of a community of N registered users (20% active on a
+given day) with the app's real matchmaking, ratings and karma rules, and
+times one new profile's result funded with 60 credits, with karma (its
+owner voting 15 times a day), or with nothing. Medians, 16 seeds
+(2026-12-03):
+
+| Users (voting a day) | Healthy: credits / karma / free | Busy: credits / karma / free | Busy, 15% buyers: credits / karma |
+|---|---|---|---|
+| 10 (2) | none within 2 weeks | 11d / none / none | none / none |
+| 20 (4) | 3.8d / 4.5d / 5.1d | 5.3d / 6.8d / none | 6.1d / 12d |
+| 35 (7) | 29h / 34h / 2.0d | 2.3d / 4.7d / none | 3.7d / 11d |
+| 50 (10) | 17h / 24h / 25h | 25h / 3.3d / 12d | 47h / 6.2d |
+| 100 (20) | 11h / 15h / 18h | 12h / 2.6d / none | 22h / 4.0d |
+| 250 (50) | 5h / 10h / 15h | 6h / 2.3d / 9d | 12h / 5.3d |
+
+"Healthy": 70% of users have a profile and vote ~15 times on an active
+day. "Busy": 90% have one, vote ~8 times, and nearly always submit a new
+variant after a result.
+
+What it says:
+- **Under ~20 users there's nothing to sell.** Results take days or never
+  come, however they're paid for: too few different people vote.
+- **~50 users (10 voting a day) is the floor.** A credit-funded result
+  arrives within about a day. **~100 (20 a day)** keeps that true with
+  several buyers competing.
+- **Credits are only worth much on a busy site.** On a healthy one, karma
+  is within ~1.5× of credits for 15–25 votes of effort; on a busy one,
+  credits are 3–6× faster than karma, which takes ~45–60 votes.
+- Buyers slow karma users down (to 4–6 days at 15% buyers). Watch for that
+  once credits are on sale.
+
+So, alongside the payments trigger above, **don't put credits on sale
+until both**:
+1. at least ~15–20 people vote on a typical day (~40+ voters in 30 days),
+   so credits can deliver; and
+2. the median time to a ready result for karma-funded profiles is over
+   ~2 days, so there's a wait worth paying to skip.
+
+Both can be read from the site's own data. A rough break-even check, not
+simulated: $10–25 a month of hosting is 2–5 $5 packs, which at an assumed
+1–3% of monthly actives buying is ~100–250 monthly actives.
+
+The thresholds rise if voters are ever filtered (e.g. by gender or voter
+targeting), since fewer people could vote on each profile. Re-run
+`python -m sim.critical_mass` after changing matchmaking, the ready target
+or the karma rules.
+
 ### Measuring progress
 
 The project's success isn't measured by the fake door. These milestones
@@ -536,7 +588,8 @@ advice, but the general picture:
 ## Decision still open
 
 - **D8:** the credits multiplier `P_c` (30 for now, untuned), set by the
-  simulator before credits go on sale. Credits are tabled until 20+ users.
+  simulator before credits go on sale. Credits stay off sale until the
+  conditions in *When credits are worth buying* hold.
   `P_k` = 3 and the need terms are settled for now (Part 2).
 
 Settled:

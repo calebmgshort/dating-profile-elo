@@ -183,6 +183,15 @@ cd backend
 .venv/bin/python -m sim.result_cost
 ```
 
+How big and busy the site must be before credits are worth buying (see
+`docs/design/karma-store.md`, "When credits are worth buying") comes from a
+day-by-day community simulation. It takes a few minutes on all cores:
+
+```bash
+cd backend
+.venv/bin/python -m sim.critical_mass
+```
+
 After changing `VOTER_TASTE_SPREAD` in `backend/app/elo.py` (or the rating
 math generally), recompute every profile's rating from the stored votes:
 
