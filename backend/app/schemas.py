@@ -219,8 +219,11 @@ class KarmaRules(SQLModel):
     karma_per_vote_cast: int
     karma_per_vote_received: int
     credits_per_vote_received: int
-    karma_test_limit: int
+    # None: karma can fund any number of profiles at once.
+    karma_test_limit: int | None
     starting_karma: int
+    # Whether the store offers packs and "Continue to payment" (app.store.CHECKOUT_OPEN).
+    checkout_open: bool
 
 
 class ResultCost(SQLModel):
@@ -251,7 +254,9 @@ class PurchaseIntent(SQLModel):
 
 
 class NotifyOptIn(SQLModel):
-    pack: str
+    # The pack they were looking at, or None when asked from the store page
+    # while checkout is closed.
+    pack: str | None = None
 
 
 # ---- comparisons ----

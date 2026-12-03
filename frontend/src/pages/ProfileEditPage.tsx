@@ -582,6 +582,9 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
   const cost = valid ? count * voteCost(rules, currency) : 0;
   const balance = currency === "karma" ? user.karma : user.credits;
   const switching = profile.funding !== null && profile.funding !== currency;
+  // Until checkout opens nobody can get credits, so offer only karma (unless
+  // credits are somehow already in play here).
+  const offerCredits = rules.checkout_open || user.credits > 0 || profile.funding === "credits";
 
   const run = async (fn: () => Promise<Profile>) => {
     setBusy(true);
@@ -607,22 +610,24 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
         {profile.funding
           ? `${profile.votes_remaining} vote${profile.votes_remaining === 1 ? "" : "s"} left, paid with ${profile.funding}. ` +
             "Voters are shown it more often than profiles with nothing allocated."
-          : "Nothing allocated: it only gets occasional free votes. Allocate karma or credits to get it votes sooner."}
+          : `Nothing allocated: it only gets occasional free votes. Allocate ${offerCredits ? "karma or credits" : "karma"} to get it votes sooner.`}
       </Typography>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "flex-start" }}>
-        <ToggleButtonGroup
-          exclusive
-          size="small"
-          value={currency}
-          onChange={(_, value: Currency | null) => value && setCurrency(value)}
-        >
-          <ToggleButton value="karma" data-track="votes_currency_karma">
-            Karma ({user.karma})
-          </ToggleButton>
-          <ToggleButton value="credits" data-track="votes_currency_credits">
-            Credits ({user.credits})
-          </ToggleButton>
-        </ToggleButtonGroup>
+        {offerCredits && (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={currency}
+            onChange={(_, value: Currency | null) => value && setCurrency(value)}
+          >
+            <ToggleButton value="karma" data-track="votes_currency_karma">
+              Karma ({user.karma})
+            </ToggleButton>
+            <ToggleButton value="credits" data-track="votes_currency_credits">
+              Credits ({user.credits})
+            </ToggleButton>
+          </ToggleButtonGroup>
+        )}
         <TextField
           label="Votes"
           type="number"
@@ -650,7 +655,8 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
         {currency === "credits" && user.credits === 0 ? (
           <>
-            You have no credits. <StoreLink from="allocate_credits">Get credits</StoreLink>
+            You have no credits.{" "}
+            {rules.checkout_open && <StoreLink from="allocate_credits">Get credits</StoreLink>}
           </>
         ) : valid && cost > balance ? (
           currency === "karma" ? (
@@ -659,22 +665,29 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
               <Link component={RouterLink} to="/compare">
                 Vote to earn more
               </Link>
-              , or <StoreLink from="out_of_karma">get credits</StoreLink>.
+              {rules.checkout_open && (
+                <>
+                  , or <StoreLink from="out_of_karma">get credits</StoreLink>
+                </>
+              )}
+              .
             </>
           ) : (
             `That needs ${cost} credits; you have ${balance}.`
           )
         ) : switching
               ? `Switching to ${currency} returns the ${profile.funding} still allocated to your wallet.`
-              : `Each vote costs ${voteCost(rules, currency)} ${currency}. ` +
-                (currency === "karma"
-                  ? `Karma can fund ${rules.karma_test_limit} profile at a time; credits have no limit.`
-                  : "Credit-funded profiles are shown to voters first.")}
+              : `Each vote costs ${voteCost(rules, currency)} ${currency}.` +
+                (currency === "credits"
+                  ? " Credit-funded profiles are shown to voters first."
+                  : rules.karma_test_limit !== null
+                    ? ` Karma can fund ${rules.karma_test_limit} profile${rules.karma_test_limit === 1 ? "" : "s"} at a time; credits have no limit.`
+                    : "")}
       </Typography>
       {error && (
         <Alert severity="error" sx={{ mt: 2 }}>
           {error}
-          {limitHit && (
+          {limitHit && rules.checkout_open && (
             <>
               {" "}
               <StoreLink from="karma_test_limit">Get credits</StoreLink>

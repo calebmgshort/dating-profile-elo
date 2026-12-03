@@ -47,7 +47,7 @@ Principles, in priority order:
 | How you get it | 1 per vote you cast, plus 10 at signup | bought in packs |
 | Cost per vote your profile receives | 2 | 1 |
 | Queue position | after credits | first |
-| Profiles it can be allocated to at once | 1 (`KARMA_TEST_LIMIT`) | unlimited |
+| Profiles it can be allocated to at once | unlimited for now; 1 once credits are on sale (`KARMA_TEST_LIMIT`) | unlimited |
 
 Opponent votes are free: each comparison informs both profiles' ratings, but
 only the subject's allocation pays. This keeps the system generous and keeps
@@ -90,10 +90,20 @@ need to.
 
 ### Karma tests
 
-A profile with karma allocated is a **karma test**. A user can have at most
-**one karma test at a time** (`KARMA_TEST_LIMIT = 1`). The limit is the main incentive to buy credits. Testing several
-variants at once is what credits are for. A karma test ends when its karma
-allocation is spent or taken back.
+A profile with karma allocated is a **karma test**. Once credits are on
+sale, a user can have at most **one karma test at a time**
+(`KARMA_TEST_LIMIT = 1`). The limit is the main incentive to buy credits.
+Testing several variants at once is what credits are for. A karma test ends
+when its karma allocation is spent or taken back.
+
+**Until then there's no limit** (`KARMA_TEST_LIMIT = None`, 2026-12-03).
+Before critical mass, credits can't help anyone (see *When credits are
+worth buying*), so the limit would only block comparing variants, the
+site's core use, and point at a store with nothing to sell. Surviving the
+early phase matters more. This goes against *change the economy once,
+early*, knowingly: when the limit arrives, announce it on the site with the
+reason and date it on `/how-it-works`, as for any rule change, and let
+karma tests already running finish.
 
 The trade-off, accepted deliberately: comparing variants is the site's
 core use case, and with a limit of 1 a free user can't compare two variants
@@ -293,6 +303,33 @@ before, announce the change on the site with the reason, and date it on
 
 ## Part 3: fake-door credit store
 
+### Before critical mass
+
+Decided 2026-12-03: the full fake door waits until the site is big enough
+for credits to be worth buying. Below that, credits would buy almost
+nothing, the few clicks would measure curiosity rather than demand, and
+steering a handful of early users toward a store makes the site look
+pay-to-play when growing it is what matters. So while
+`CHECKOUT_OPEN = False` (`backend/app/store.py`):
+
+- **No nudges.** None of the entry points below link to the store except
+  the header wallet, which shows karma and a quiet "Credits come later"
+  link instead of a credits balance and a "Get credits" button. The
+  profile page offers only karma.
+- **The store explains, and offers an email.** It says what credits will
+  do, that they go on sale once enough people are voting, shows the planned
+  prices without a way to choose one, and offers "Email me when credits are
+  available" (`POST /store/notify` with no pack).
+- **No "Continue to payment".** `/checkout` redirects to the store and
+  `POST /store/intent` is refused.
+- The karma-test limit is off (see *Karma tests*).
+
+**Open checkout at about 10 people voting a day** (roughly 50 users), where
+the simulation says credits start to deliver a result within a day and
+enough people would see the store for clicks to mean something. Turning it
+on restores the flow below. Then put the karma-test limit back to 1 when
+credits actually go on sale.
+
 ### User flow
 
 ```
@@ -464,6 +501,11 @@ deadline:
 > payment", or 2 have opted in to be emailed.** Until then, keep growing
 > users and talking to the ones who visit the store.
 
+Count both from when checkout opens (see *Before critical mass*). Opt-ins
+from the store page before then are worth reading, and worth talking to
+those people, but they come from a page with nothing to buy, so they don't
+count toward the trigger.
+
 Writing the trigger down before launch keeps a small, noisy result from
 being read as whatever we hoped for, in either direction.
 
@@ -596,11 +638,15 @@ Settled:
 - **D1:** karma costs 2 per vote received and earns 1 per vote cast; 1
   credit = 1 vote.
 - **D2:** no cart.
-- **D3:** one karma test at a time.
+- **D3:** one karma test at a time once credits are on sale; no limit
+  until then.
 - **D4:** no paused, hidden or retired states; owners delete a profile
   instead.
 - **D5:** no targeting teaser on the store.
 - **D6:** packs of 25 / 60 / 150 credits for $5 / $10 / $20.
-- **D7:** build real payments once 3 users click to pay or 2 opt in; no
-  failure condition.
+- **D7:** build real payments once 3 users click to pay or 2 opt in, counted
+  from when checkout opens; no failure condition.
+- **D9:** checkout (packs and "Continue to payment") stays closed until
+  about 10 people vote a day; until then the store only explains credits
+  and offers an email.
 - One currency per profile. Price testing is dropped.

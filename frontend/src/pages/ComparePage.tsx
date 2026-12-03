@@ -11,6 +11,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { ApiError, type ComparisonPair, getNextComparison, submitComparison } from "../api";
 import ProfileCard from "../components/ProfileCard";
+import { useKarmaRules } from "../karmaRules";
 import { storeLink } from "../store";
 
 type LoadState =
@@ -21,6 +22,7 @@ type LoadState =
 
 export default function ComparePage() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
+  const rules = useKarmaRules();
   const [submitting, setSubmitting] = useState(false);
   const { setKarma } = useAuth();
   // When the current pair appeared, for the vote's response time.
@@ -89,11 +91,17 @@ export default function ComparePage() {
         <Typography variant="h4">Which profile do you prefer?</Typography>
         <Typography variant="body2" color="text.secondary">
           Tap the left or right side of a photo to move through the album. Each vote earns you
-          karma, which you can allocate to your own profiles to get them votes. You can also{" "}
-          <Link component={RouterLink} to={storeLink("compare")} data-track="compare_store_link">
-            get credits
-          </Link>
-          .
+          karma, which you can allocate to your own profiles to get them votes.
+          {rules?.checkout_open && (
+            <>
+              {" "}
+              You can also{" "}
+              <Link component={RouterLink} to={storeLink("compare")} data-track="compare_store_link">
+                get credits
+              </Link>
+              .
+            </>
+          )}
         </Typography>
       </Box>
       <Stack

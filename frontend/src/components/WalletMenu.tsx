@@ -69,14 +69,28 @@ export default function WalletMenu({ user }: { user: User }) {
               track="wallet_vote"
               onAction={() => go("/compare")}
             />
-            <Balance
-              name="Credits"
-              amount={user.credits}
-              about="Get your profiles votes sooner."
-              action="Get credits"
-              track="wallet_get_credits"
-              onAction={() => go(storeLink("header"))}
-            />
+            {rules?.checkout_open || user.credits > 0 ? (
+              <Balance
+                name="Credits"
+                amount={user.credits}
+                about="Get your profiles votes sooner."
+                action="Get credits"
+                track="wallet_get_credits"
+                onAction={() => go(storeLink("header"))}
+              />
+            ) : (
+              <Typography variant="caption" color="text.secondary">
+                Credits come later, once enough people are voting for them to make a difference.{" "}
+                <Link
+                  component={RouterLink}
+                  to={storeLink("header")}
+                  onClick={() => setAnchor(null)}
+                  data-track="wallet_credits_later"
+                >
+                  About credits
+                </Link>
+              </Typography>
+            )}
           </Stack>
           <Divider sx={{ my: 2 }} />
           <Typography variant="subtitle2" gutterBottom>
@@ -88,7 +102,8 @@ export default function WalletMenu({ user }: { user: User }) {
             </Typography>
           ) : funded.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
-              Nothing yet. Allocate karma or credits on a profile's page to get it votes.
+              Nothing yet. Allocate {rules?.checkout_open || user.credits > 0 ? "karma or credits" : "karma"} on a
+              profile's page to get it votes.
             </Typography>
           ) : (
             <Stack spacing={0.5}>

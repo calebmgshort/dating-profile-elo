@@ -4,7 +4,9 @@ import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardActions from "@mui/material/CardActions";
 import CardContent from "@mui/material/CardContent";
+import Checkbox from "@mui/material/Checkbox";
 import CircularProgress from "@mui/material/CircularProgress";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
@@ -12,12 +14,16 @@ import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 
-import { type Pack, type ResultCost, getPacks, getResultCost } from "../api";
+import { useAuth } from "../AuthContext";
+import { type Pack, type ResultCost, askForCreditsEmail, getPacks, getResultCost } from "../api";
 import { useKarmaRules } from "../karmaRules";
 import { formatDollars, pricePerCredit } from "../store";
 
-/** The credit store. Nothing is on sale yet: choosing a pack leads to the
- *  checkout page, whose "Continue to payment" says so (a fake door, to learn
+/** The credit store. Nothing is on sale yet. While checkout is closed (until
+ *  the site is big enough for credits to be worth buying), it explains
+ *  credits, shows the planned prices and offers an email when they're
+ *  available. Once open, choosing a pack leads to the checkout page, whose
+ *  "Continue to payment" says payments aren't live (a fake door, to learn
  *  whether anyone would pay; see docs/design/karma-store.md). */
 export default function StorePage() {
   const navigate = useNavigate();
@@ -55,13 +61,17 @@ export default function StorePage() {
           Credits
         </Typography>
         <Typography color="text.secondary">
-          Get your profiles votes sooner, and test several versions at once.
+          {rules.checkout_open
+            ? "Get your profiles votes sooner, and test several versions at once."
+            : "Not on sale yet."}
         </Typography>
       </Box>
 
+      {!rules.checkout_open && <ComingLater />}
+
       <Paper sx={{ p: 3 }}>
         <Typography variant="h6" gutterBottom>
-          How credits work
+          {rules.checkout_open ? "How credits work" : "How credits will work"}
         </Typography>
         <Stack component="ul" spacing={0.5} sx={{ m: 0, pl: 2.5 }}>
           <li>
@@ -106,7 +116,7 @@ export default function StorePage() {
 
       <Box>
         <Typography variant="h6" gutterBottom>
-          Packs
+          {rules.checkout_open ? "Packs" : "Planned prices"}
         </Typography>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
           {packs.map((pack) => (
@@ -118,20 +128,22 @@ export default function StorePage() {
                   {pricePerCredit(pack)} per credit
                 </Typography>
               </CardContent>
-              <CardActions>
-                <Button
-                  variant="contained"
-                  fullWidth
-                  data-track="store_pack"
-                  data-track-pack={pack.id}
-                  data-track-from={from ?? ""}
-                  onClick={() =>
-                    navigate(`/checkout?pack=${pack.id}${from ? `&from=${encodeURIComponent(from)}` : ""}`)
-                  }
-                >
-                  Choose
-                </Button>
-              </CardActions>
+              {rules.checkout_open && (
+                <CardActions>
+                  <Button
+                    variant="contained"
+                    fullWidth
+                    data-track="store_pack"
+                    data-track-pack={pack.id}
+                    data-track-from={from ?? ""}
+                    onClick={() =>
+                      navigate(`/checkout?pack=${pack.id}${from ? `&from=${encodeURIComponent(from)}` : ""}`)
+                    }
+                  >
+                    Choose
+                  </Button>
+                </CardActions>
+              )}
             </Card>
           ))}
         </Stack>
@@ -144,5 +156,57 @@ export default function StorePage() {
         </Link>
       </Typography>
     </Stack>
+  );
+}
+
+/** While checkout is closed: why there's nothing to buy, and an optional
+ *  email for when there is. */
+function ComingLater() {
+  const { user } = useAuth();
+  const [asked, setAsked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+
+  const ask = async () => {
+    setBusy(true);
+    setError(false);
+    try {
+      await askForCreditsEmail(null);
+      setAsked(true);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Alert severity="info">
+      <Typography variant="body2" gutterBottom>
+        Credits will go on sale once enough people are voting for them to make a real difference. Until then,
+        karma is all you need: vote to earn it, and allocate it to as many of your profiles as you like.
+      </Typography>
+      <FormControlLabel
+        control={<Checkbox checked={asked} disabled={asked || busy} onChange={ask} data-track="store_notify" />}
+        label={
+          <Typography variant="body2">
+            Email me when credits are available{" "}
+            <Typography component="span" variant="body2" color="text.secondary">
+              (optional)
+            </Typography>
+          </Typography>
+        }
+      />
+      {asked && user?.email && (
+        <Typography variant="body2" color="text.secondary">
+          We'll email {user.email}.
+        </Typography>
+      )}
+      {error && (
+        <Typography variant="body2" color="error">
+          That didn't go through. Please try again.
+        </Typography>
+      )}
+    </Alert>
   );
 }

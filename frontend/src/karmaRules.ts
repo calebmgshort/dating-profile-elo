@@ -39,7 +39,7 @@ export function karmaSummary(rules: KarmaRules): string {
     `or ${plural(rules.credits_per_vote_received, "credit")}. Funded profiles are shown to voters ` +
     `more often than unfunded ones, credits more than karma, and take turns so each gets its share. ` +
     `You only pay for votes that count: a vote that would add little to a profile, such as someone's ` +
-    `fifth opinion on it, is free. ` +
-    `Karma can fund ${plural(rules.karma_test_limit, "profile")} at a time.`
+    `fifth opinion on it, is free.` +
+    (rules.karma_test_limit === null ? "" : ` Karma can fund ${plural(rules.karma_test_limit, "profile")} at a time.`)
   );
 }

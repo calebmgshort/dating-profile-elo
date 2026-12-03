@@ -7,6 +7,7 @@ from app.auth import get_current_user
 from app.db import get_session
 from app.models import User
 from app.schemas import NotifyOptIn, PackRead, PurchaseIntent
+from app import store
 from app.store import PACKS, store_source
 
 router = APIRouter(prefix="/store", tags=["store"])
@@ -34,6 +35,8 @@ def record_purchase_intent(
     """Someone clicked "Continue to payment". Payments aren't live, so this
     only records it, with the price and the user's karma tests looked up
     here rather than taken from the browser. Changes no balances."""
+    if not store.CHECKOUT_OPEN:
+        raise HTTPException(status_code=409, detail="Checkout isn't open yet")
     pack = _pack(intent.pack)
     record_event(
         session,
@@ -59,7 +62,7 @@ def opt_in_to_credits_email(
 ):
     """Email me when credits are available. The account's email is the
     address; the report lists everyone who asked."""
-    pack = _pack(opt_in.pack)
-    record_event(session, visit, "purchase_notify_opt_in", current_user.id, pack=pack.id)
+    pack_properties = {} if opt_in.pack is None else {"pack": _pack(opt_in.pack).id}
+    record_event(session, visit, "purchase_notify_opt_in", current_user.id, **pack_properties)
     session.commit()
     return Response(status_code=204)

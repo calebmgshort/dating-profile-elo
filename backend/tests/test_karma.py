@@ -57,8 +57,9 @@ def test_rules_endpoint_reports_the_numbers(anon_client):
         "karma_per_vote_cast": KARMA_PER_VOTE_CAST,
         "karma_per_vote_received": KARMA_COST,
         "credits_per_vote_received": VOTE_COST["credits"],
-        "karma_test_limit": 1,
+        "karma_test_limit": None,
         "starting_karma": STARTING_KARMA,
+        "checkout_open": False,
     }
 
 
@@ -109,7 +110,15 @@ def test_only_the_owner_can_allocate_and_only_to_a_submitted_profile(client):
     assert _allocate(client, token, draft, "karma", 1).status_code == 409
 
 
-def test_karma_can_fund_only_one_profile_at_a_time(client, engine):
+def test_karma_can_fund_any_number_of_profiles_while_there_is_no_limit(client):
+    token, first, _ = _owned_profile(client)
+    second = create_profile(client, token=token, label="second")
+    assert _allocate(client, token, first, "karma", 1).status_code == 200
+    assert _allocate(client, token, second, "karma", 1).status_code == 200
+
+
+def test_karma_can_fund_only_one_profile_at_a_time_with_a_limit_of_1(client, engine, monkeypatch):
+    monkeypatch.setattr("app.allocation.KARMA_TEST_LIMIT", 1)
     token, first, user_id = _owned_profile(client)
     second = create_profile(client, token=token, label="second")
     _allocate(client, token, first, "karma", 1)

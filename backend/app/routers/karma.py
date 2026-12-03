@@ -11,6 +11,7 @@ from app.models import (
     STARTING_KARMA,
     VOTE_COST,
 )
+from app import store
 from app.result_cost import result_cost
 from app.schemas import KarmaRules, ResultCost
 
@@ -25,6 +26,7 @@ def get_rules():
         credits_per_vote_received=VOTE_COST[CREDITS],
         karma_test_limit=KARMA_TEST_LIMIT,
         starting_karma=STARTING_KARMA,
+        checkout_open=store.CHECKOUT_OPEN,
     )
 
 

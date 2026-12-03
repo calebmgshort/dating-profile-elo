@@ -14,6 +14,7 @@ import { Navigate, Link as RouterLink, useSearchParams } from "react-router-dom"
 
 import { useAuth } from "../AuthContext";
 import { type Pack, askForCreditsEmail, getPacks, recordPurchaseIntent } from "../api";
+import { useKarmaRules } from "../karmaRules";
 import { formatDollars, pricePerCredit } from "../store";
 
 /** The order summary for one pack. Built as it will be once payments are
@@ -26,6 +27,7 @@ export default function CheckoutPage() {
   const [pack, setPack] = useState<Pack | null | undefined>(undefined);
   const [continued, setContinued] = useState(false);
   const [busy, setBusy] = useState(false);
+  const rules = useKarmaRules();
 
   useEffect(() => {
     getPacks()
@@ -33,14 +35,15 @@ export default function CheckoutPage() {
       .catch(() => setPack(null));
   }, [packId]);
 
-  if (pack === undefined) {
+  if (pack === undefined || rules === null) {
     return (
       <Box display="flex" justifyContent="center" py={8}>
         <CircularProgress />
       </Box>
     );
   }
-  if (pack === null) {
+  // No such pack, or checkout isn't open yet: the store explains.
+  if (pack === null || !rules.checkout_open) {
     return <Navigate to={`/store${from ? `?from=${encodeURIComponent(from)}` : ""}`} replace />;
   }
 

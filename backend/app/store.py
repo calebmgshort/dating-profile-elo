@@ -4,6 +4,14 @@ it from. Nothing is sold yet. "Continue to payment" only records that
 someone tried (app.routers.store), and tells them payments aren't live."""
 from dataclasses import dataclass
 
+# Whether the store offers packs and "Continue to payment" (the fake door).
+# Off until the site is big enough for credits to be worth buying: with
+# under ~10 people voting a day they'd buy almost nothing, and the few clicks
+# would measure curiosity, not demand. Until then the store explains credits
+# and only offers "email me when they're available". Turn it on at ~10
+# people voting a day (docs/design/karma-store.md, "Before critical mass").
+CHECKOUT_OPEN = False
+
 
 @dataclass(frozen=True)
 class Pack:

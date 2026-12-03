@@ -196,7 +196,8 @@ def test_votes_split_by_what_paid_for_them(session):
     )
 
 
-def test_people_who_would_pay(session):
+def test_people_who_would_pay(session, monkeypatch):
+    monkeypatch.setattr("app.reports.KARMA_TEST_LIMIT", 1)
     alice, bob, carol = (_user(session, f"{name}@example.com") for name in ("alice", "bob", "carol"))
     # Alice clicked to pay twice this week (one person), Bob last week, and
     # Carol asked to be emailed this week.

@@ -277,8 +277,13 @@ export interface KarmaRules {
   karma_per_vote_cast: number;
   karma_per_vote_received: number;
   credits_per_vote_received: number;
-  karma_test_limit: number;
+  // null: karma can fund any number of profiles at once.
+  karma_test_limit: number | null;
   starting_karma: number;
+  // Whether the store offers packs and "Continue to payment". Until the site
+  // is big enough for credits to be worth buying, it only explains them and
+  // offers an email when they're available.
+  checkout_open: boolean;
 }
 
 export function getKarmaRules(): Promise<KarmaRules> {
@@ -330,8 +335,9 @@ export function recordPurchaseIntent(pack: string, from: string | null): Promise
   return request<void>("/store/intent", jsonBody("POST", { pack, from }));
 }
 
-// "Email me when credits are available".
-export function askForCreditsEmail(pack: string): Promise<void> {
+// "Email me when credits are available", from a pack's checkout or (pack
+// null) from the store page while checkout is closed.
+export function askForCreditsEmail(pack: string | null): Promise<void> {
   return request<void>("/store/notify", jsonBody("POST", { pack }));
 }
 

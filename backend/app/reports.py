@@ -386,7 +386,7 @@ def would_pay(session: Session, exclusions: Exclusions) -> list[WouldPay]:
             person.packs.append(str(properties["pack"]))
         if properties.get("from"):
             person.came_from.append(str(properties["from"]))
-        if properties.get("karma_tests_active", 0) >= KARMA_TEST_LIMIT:
+        if KARMA_TEST_LIMIT is not None and properties.get("karma_tests_active", 0) >= KARMA_TEST_LIMIT:
             person.at_karma_test_limit = True
     return sorted(people.values(), key=lambda person: (-person.pay_clicks, not person.opted_in, person.user_id))
 

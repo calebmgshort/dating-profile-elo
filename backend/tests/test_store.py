@@ -1,3 +1,4 @@
+import pytest
 from sqlmodel import Session, select
 
 from app.models import Event
@@ -9,6 +10,11 @@ def _events(engine, name: str) -> list[Event]:
         return list(session.exec(select(Event).where(Event.name == name)).all())
 
 
+@pytest.fixture
+def checkout_open(monkeypatch):
+    monkeypatch.setattr("app.store.CHECKOUT_OPEN", True)
+
+
 def test_packs_are_listed_with_their_prices(anon_client):
     assert anon_client.get("/store/packs").json() == [
         {"id": "25", "credits": 25, "price_cents": 500},
@@ -17,7 +23,7 @@ def test_packs_are_listed_with_their_prices(anon_client):
     ]
 
 
-def test_continue_to_payment_is_recorded_and_charges_nothing(client, engine):
+def test_continue_to_payment_is_recorded_and_charges_nothing(client, engine, checkout_open):
     me = client.get("/auth/me").json()
     response = client.post("/store/intent", json={"pack": "60", "from": "header"})
     assert response.status_code == 204
@@ -32,7 +38,7 @@ def test_continue_to_payment_is_recorded_and_charges_nothing(client, engine):
     assert (after["karma"], after["credits"]) == (me["karma"], me["credits"])
 
 
-def test_intent_looks_up_karma_tests_and_tidies_the_source(client, engine):
+def test_intent_looks_up_karma_tests_and_tidies_the_source(client, engine, checkout_open):
     token = fresh_token(client)
     profile = create_profile(client, token=token)
     client.post(f"/profiles/{profile['id']}/allocation", json={"currency": "karma", "votes": 1}, headers=auth(token))
@@ -43,7 +49,7 @@ def test_intent_looks_up_karma_tests_and_tidies_the_source(client, engine):
     assert second.properties["from"] == "other"
 
 
-def test_unknown_pack_is_rejected(client, engine):
+def test_unknown_pack_is_rejected(client, engine, checkout_open):
     assert client.post("/store/intent", json={"pack": "999"}).status_code == 404
     assert client.post("/store/notify", json={"pack": "999"}).status_code == 404
     assert _events(engine, "purchase_intent") == []
@@ -54,13 +60,25 @@ def test_store_needs_a_login(anon_client):
     assert anon_client.post("/store/notify", json={"pack": "25"}).status_code == 401
 
 
+def test_continue_to_payment_is_refused_while_checkout_is_closed(client, engine):
+    assert client.post("/store/intent", json={"pack": "60", "from": "header"}).status_code == 409
+    assert _events(engine, "purchase_intent") == []
+
+
+def test_opting_in_without_a_pack_is_recorded(client, engine):
+    assert client.post("/store/notify", json={}).status_code == 204
+    [event] = _events(engine, "purchase_notify_opt_in")
+    assert event.properties == {}
+
+
 def test_opting_in_to_the_credits_email_is_recorded(client, engine):
     assert client.post("/store/notify", json={"pack": "150"}).status_code == 204
     [event] = _events(engine, "purchase_notify_opt_in")
     assert event.properties == {"pack": "150"}
 
 
-def test_hitting_the_karma_test_limit_is_recorded(client, engine):
+def test_hitting_the_karma_test_limit_is_recorded(client, engine, monkeypatch):
+    monkeypatch.setattr("app.allocation.KARMA_TEST_LIMIT", 1)
     token = fresh_token(client)
     first, second = create_profile(client, token=token), create_profile(client, token=token)
     client.post(f"/profiles/{first['id']}/allocation", json={"currency": "karma", "votes": 1}, headers=auth(token))

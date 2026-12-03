@@ -57,9 +57,12 @@ CURRENCIES = (KARMA, CREDITS)
 KARMA_PER_VOTE_CAST = 1
 VOTE_COST = {KARMA: 2, CREDITS: 1}
 
-# How many profiles one user can fund with karma at once. Testing several
-# variants at the same time is what credits are for.
-KARMA_TEST_LIMIT = 1
+# How many profiles one user can fund with karma at once, or None for no
+# limit. Once credits are on sale, 1 makes testing several variants at the
+# same time what credits are for. Until then there's nothing to steer people
+# toward, and the limit would only block comparing variants, the site's core
+# use, so it's off (docs/design/karma-store.md, "Before critical mass").
+KARMA_TEST_LIMIT: int | None = None
 
 # Karma a new account starts with: enough to allocate 5 votes to its first
 # profile before its owner has voted.
