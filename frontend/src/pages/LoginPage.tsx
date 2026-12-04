@@ -1,7 +1,9 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import Container from "@mui/material/Container";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
@@ -20,6 +22,8 @@ export default function LoginPage() {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
+  const [emailNotifications, setEmailNotifications] = useState(true);
   const [gender, setGender] = useState<Gender | "">("");
   const [birthDate, setBirthDate] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +41,14 @@ export default function LoginPage() {
         if (ageOn(birthDate, new Date()) < MINIMUM_AGE) {
           throw new ApiError(403, `You must be at least ${MINIMUM_AGE} to sign up`);
         }
-        await signup({ email, password, gender, birth_date: birthDate });
+        await signup({
+          email,
+          password,
+          username,
+          gender,
+          birth_date: birthDate,
+          email_notifications: emailNotifications,
+        });
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
@@ -76,6 +87,15 @@ export default function LoginPage() {
           {mode === "signup" && (
             <>
               <TextField
+                label="Username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+                inputProps={{ maxLength: 20 }}
+                helperText="Shown to others instead of your email. 3–20 letters, numbers or underscores. You can change it later."
+                required
+              />
+              <TextField
                 select
                 label="Gender"
                 value={gender}
@@ -97,6 +117,16 @@ export default function LoginPage() {
                 helperText={`You must be at least ${MINIMUM_AGE}`}
                 InputLabelProps={{ shrink: true }}
                 required
+              />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={emailNotifications}
+                    onChange={(e) => setEmailNotifications(e.target.checked)}
+                    data-track="signup_email_notifications"
+                  />
+                }
+                label="Email me when I get feedback or replies"
               />
             </>
           )}

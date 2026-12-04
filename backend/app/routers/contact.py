@@ -9,12 +9,12 @@ from sqlmodel import Session, func, select
 from app import mailer
 from app.auth import get_current_user_optional
 from app.db import get_session
-from app.models import Feedback, User
-from app.schemas import FeedbackCreate
+from app.models import ContactMessage, User
+from app.schemas import ContactMessageCreate
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/feedback", tags=["feedback"])
+router = APIRouter(prefix="/contact", tags=["contact"])
 
 MIN_MESSAGE_LENGTH = 10
 MAX_MESSAGE_LENGTH = 5000
@@ -30,8 +30,8 @@ def _valid_email(email: str) -> bool:
 
 
 @router.post("", status_code=204)
-def create_feedback(
-    body: FeedbackCreate,
+def create_contact_message(
+    body: ContactMessageCreate,
     request: Request,
     background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
@@ -55,16 +55,16 @@ def create_feedback(
             raise HTTPException(status_code=400, detail="Invalid email address")
 
     ip = request.client.host if request.client else None
-    sender = Feedback.user_id == current_user.id if current_user else Feedback.ip == ip
+    sender = ContactMessage.user_id == current_user.id if current_user else ContactMessage.ip == ip
     recent = session.exec(
         select(func.count())
-        .select_from(Feedback)
-        .where(sender, Feedback.created_at > datetime.now(timezone.utc) - RATE_LIMIT_WINDOW)
+        .select_from(ContactMessage)
+        .where(sender, ContactMessage.created_at > datetime.now(timezone.utc) - RATE_LIMIT_WINDOW)
     ).one()
     if recent >= RATE_LIMIT:
-        raise HTTPException(status_code=429, detail="That's a lot of feedback at once. Please try again later.")
+        raise HTTPException(status_code=429, detail="That's a lot of messages at once. Please try again later.")
 
-    feedback = Feedback(
+    contact = ContactMessage(
         user_id=current_user.id if current_user else None,
         message=message,
         contact_email=contact_email,
@@ -72,45 +72,45 @@ def create_feedback(
         user_agent=(request.headers.get("user-agent") or "")[:300] or None,
         ip=ip,
     )
-    session.add(feedback)
+    session.add(contact)
     session.commit()
 
     # Sent after the response, so a slow or failing mail server never loses
-    # the feedback or keeps the sender waiting.
+    # the message or keeps the sender waiting.
     background_tasks.add_task(
-        _email_feedback, session.get_bind(), feedback.id, current_user.email if current_user else None
+        _email_contact_message, session.get_bind(), contact.id, current_user.email if current_user else None
     )
     return Response(status_code=204)
 
 
-def _email_feedback(engine: Engine, feedback_id: str, user_email: str | None) -> None:
-    to = os.environ.get("FEEDBACK_EMAIL_TO")
+def _email_contact_message(engine: Engine, message_id: str, user_email: str | None) -> None:
+    to = os.environ.get("CONTACT_EMAIL_TO")
     if not to:
-        logger.warning("FEEDBACK_EMAIL_TO isn't set; feedback %s not emailed", feedback_id)
+        logger.warning("CONTACT_EMAIL_TO isn't set; contact message %s not emailed", message_id)
         return
 
     with Session(engine) as session:
-        feedback = session.get(Feedback, feedback_id)
-        reply_to = user_email or feedback.contact_email
-        subject = f"[Profile Ranking] Feedback from {reply_to or 'an anonymous visitor'}"
+        contact = session.get(ContactMessage, message_id)
+        reply_to = user_email or contact.contact_email
+        subject = f"[Profile Ranking] Message from {reply_to or 'an anonymous visitor'}"
         body = "\n".join(
             [
-                feedback.message,
+                contact.message,
                 "",
                 "---",
-                f"From: {reply_to or 'anonymous'}" + (f" (user {feedback.user_id})" if feedback.user_id else ""),
-                f"Page: {feedback.page or 'unknown'}",
-                f"Browser: {feedback.user_agent or 'unknown'}",
-                f"Sent: {feedback.created_at:%Y-%m-%d %H:%M} UTC",
-                f"Feedback id: {feedback.id}",
+                f"From: {reply_to or 'anonymous'}" + (f" (user {contact.user_id})" if contact.user_id else ""),
+                f"Page: {contact.page or 'unknown'}",
+                f"Browser: {contact.user_agent or 'unknown'}",
+                f"Sent: {contact.created_at:%Y-%m-%d %H:%M} UTC",
+                f"Message id: {contact.id}",
             ]
         )
         try:
             mailer.send_email(to, subject, body, reply_to=reply_to)
         except Exception:
             # Kept with emailed_at unset, so it can be found and re-sent.
-            logger.exception("Couldn't email feedback %s", feedback_id)
+            logger.exception("Couldn't email contact message %s", message_id)
             return
-        feedback.emailed_at = datetime.now(timezone.utc)
-        session.add(feedback)
+        contact.emailed_at = datetime.now(timezone.utc)
+        session.add(contact)
         session.commit()

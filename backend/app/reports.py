@@ -11,7 +11,7 @@ Weeks run Monday to Sunday, Pacific time. The owner's own use is left out
 unless --include-internal: events from browsers marked with ?internal=1, the
 accounts in ANALYTICS_EXCLUDE_EMAILS, every browser that has ever been
 logged in as one of those, and every account ever used in one of those
-browsers. --send emails it to REPORT_EMAIL_TO (or FEEDBACK_EMAIL_TO)."""
+browsers. --send emails it to REPORT_EMAIL_TO (or CONTACT_EMAIL_TO)."""
 import argparse
 import os
 import statistics
@@ -591,9 +591,9 @@ def main(argv: list[str] | None = None) -> None:
     print(report)
 
     if args.send:
-        to = os.environ.get("REPORT_EMAIL_TO") or os.environ.get("FEEDBACK_EMAIL_TO")
+        to = os.environ.get("REPORT_EMAIL_TO") or os.environ.get("CONTACT_EMAIL_TO")
         if not to:
-            raise SystemExit("Set REPORT_EMAIL_TO (or FEEDBACK_EMAIL_TO) to send the report")
+            raise SystemExit("Set REPORT_EMAIL_TO (or CONTACT_EMAIL_TO) to send the report")
         mailer.send_email(to, f"[Profile Ranking] Weekly report: {week.label}", report)
 
 

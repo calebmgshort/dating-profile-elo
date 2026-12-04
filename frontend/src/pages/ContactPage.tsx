@@ -9,12 +9,12 @@ import { type FormEvent, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
-import { ApiError, submitFeedback } from "../api";
+import { ApiError, sendContactMessage } from "../api";
 
 const MIN_LENGTH = 10;
 const MAX_LENGTH = 5000;
 
-export default function FeedbackPage() {
+export default function ContactPage() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [message, setMessage] = useState("");
@@ -31,7 +31,7 @@ export default function FeedbackPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await submitFeedback({
+      await sendContactMessage({
         message,
         contact_email: user ? undefined : contactEmail || undefined,
         page: searchParams.get("from") ?? undefined,
@@ -39,7 +39,7 @@ export default function FeedbackPage() {
       });
       setSent(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not send your feedback");
+      setError(err instanceof ApiError ? err.message : "Could not send your message");
     } finally {
       setSubmitting(false);
     }
@@ -53,7 +53,7 @@ export default function FeedbackPage() {
   return (
     <Box sx={{ maxWidth: 600, mx: "auto" }}>
       <Typography variant="h5" fontWeight={700} gutterBottom>
-        Feedback
+        Contact
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Found a bug, or have an idea to make this better? I read every message.
@@ -69,14 +69,14 @@ export default function FeedbackPage() {
               ? "If I have a question I'll reply by email."
               : "You didn't leave an email, so I won't be able to reply, but I'll still read it."}
           </Typography>
-          <Button onClick={reset}>Send more feedback</Button>
+          <Button onClick={reset}>Send another message</Button>
         </Paper>
       ) : (
         <Paper component="form" onSubmit={submit} sx={{ p: 3 }}>
           <Stack spacing={2}>
             {error && <Alert severity="error">{error}</Alert>}
             <TextField
-              label="Your feedback"
+              label="Your message"
               multiline
               minRows={5}
               value={message}
@@ -111,7 +111,7 @@ export default function FeedbackPage() {
                 type="submit"
                 variant="contained"
                 disabled={submitting || length < MIN_LENGTH || length > MAX_LENGTH}
-                data-track="feedback_send"
+                data-track="contact_send"
               >
                 {submitting ? "Sending…" : "Send"}
               </Button>

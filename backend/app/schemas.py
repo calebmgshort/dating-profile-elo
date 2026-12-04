@@ -16,8 +16,16 @@ class LoginRequest(SQLModel):
 
 
 class SignupRequest(LoginRequest):
+    username: str
     gender: Gender
     birth_date: date
+    email_notifications: bool = True
+
+
+class AccountUpdate(SQLModel):
+    # Each is left as it is when missing.
+    username: str | None = None
+    email_notifications: bool | None = None
 
 
 class AccountDelete(SQLModel):
@@ -28,6 +36,8 @@ class AccountDelete(SQLModel):
 class UserRead(SQLModel):
     id: str
     email: str
+    username: str
+    email_notifications: bool
     gender: str
     birth_date: date
     karma: int
@@ -69,10 +79,10 @@ class EventBatch(SQLModel):
     internal: bool = False
 
 
-# ---- feedback ----
+# ---- contact ----
 
 
-class FeedbackCreate(SQLModel):
+class ContactMessageCreate(SQLModel):
     message: str
     contact_email: str | None = None
     page: str | None = None

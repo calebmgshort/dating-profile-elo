@@ -92,7 +92,7 @@ and find out which one works best.
 | `/welcome`  | anyone         | Landing page (the "Profile Ranking" logo links here when logged out) |
 | `/leaderboard` | anyone      | The top half of ranked public profiles; click one to see its full card |
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
-| `/feedback` | anyone         | Send a bug report or suggestion; it's saved and emailed to the site owner |
+| `/contact`  | anyone         | Send a bug report or suggestion; it's saved and emailed to the site owner |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
 | `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
 | `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and delete |
@@ -126,7 +126,7 @@ image files — both are gitignored. It also writes a `backend/.secret_key`
 file (a randomly generated JWT signing key) so login sessions survive
 server restarts; delete it to invalidate all existing tokens.
 
-Feedback notifications are emailed using settings in `backend/.env`
+Contact-page messages are emailed using settings in `backend/.env`
 (gitignored). Copy `backend/.env.example` to `backend/.env` and fill it in;
 for Gmail, `SMTP_PASSWORD` is an [app password](https://myaccount.google.com/apppasswords).
 Restart the server after editing it. Without it, emails are only logged
@@ -225,9 +225,10 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 
 | Endpoint | Auth | Notes |
 |---|---|---|
-| `POST /auth/signup` | — | `{email, password}` → token + user |
+| `POST /auth/signup` | — | `{email, password, username, gender, birth_date, email_notifications?}` → token + user; 409 if the username is taken (or held: a released name is kept for its previous owner for 30 days) |
 | `POST /auth/login` | — | `{email, password}` → token + user |
-| `GET /auth/me` | required | current user, including their wallet (`karma`, `credits`) |
+| `GET /auth/me` | required | current user, including their username, email setting and wallet (`karma`, `credits`) |
+| `PATCH /auth/me` | required | `{username?, email_notifications?}` → the updated user |
 | `POST /photos` | required | multipart upload into your library |
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
@@ -244,7 +245,7 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `POST /profiles/{id}/allocation` | required, owner only | `{currency: "karma" \| "credits", votes}`: moves that many votes' worth from the wallet to the profile; switching currency returns the other's unspent allocation first; 409 if the wallet is short or karma already funds another profile |
 | `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
 | `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
-| `POST /feedback` | optional | `{message, contact_email?, page?}` — saved, then emailed to `FEEDBACK_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
+| `POST /contact` | optional | `{message, contact_email?, page?}` — saved, then emailed to `CONTACT_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
 | `GET /karma/rules` | — | the karma and credit numbers (earned per vote, cost per vote received, karma-test limit or null for none, starting karma, whether checkout is open) |
 | `GET /karma/result-cost` | — | how many votes a profile has typically needed to reach a ready result (median and 80th percentile); from real profiles once 20 have got there, from the simulator until then (`source`) |
 | `GET /store/packs` | — | the credit packs and their prices |

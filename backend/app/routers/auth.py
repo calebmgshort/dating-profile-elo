@@ -8,8 +8,9 @@ from app.analytics import Visit, get_visit, record_event
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.db import get_session
 from app.models import MINIMUM_AGE, User, age_on
-from app.schemas import AccountDelete, LoginRequest, SignupRequest, Token, UserRead
+from app.schemas import AccountDelete, AccountUpdate, LoginRequest, SignupRequest, Token, UserRead
 from app.storage import delete_photo_file
+from app.usernames import check_username, set_username
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -23,8 +24,8 @@ def _normalize_email(email: str) -> str:
 
 def _user_read(user: User) -> UserRead:
     return UserRead(
-        id=user.id, email=user.email, gender=user.gender, birth_date=user.birth_date, karma=user.karma,
-        credits=user.credits,
+        id=user.id, email=user.email, username=user.username, email_notifications=user.email_notifications,
+        gender=user.gender, birth_date=user.birth_date, karma=user.karma, credits=user.credits,
     )
 
 
@@ -49,14 +50,16 @@ def signup(
     existing = session.exec(select(User).where(User.email == email)).first()
     if existing is not None:
         raise HTTPException(status_code=400, detail="An account with that email already exists")
+    username = check_username(session, user_in.username)
 
     user = User(
         email=email,
         password_hash=hash_password(user_in.password),
         gender=user_in.gender,
         birth_date=user_in.birth_date,
+        email_notifications=user_in.email_notifications,
     )
-    session.add(user)
+    set_username(session, user, username)
     record_event(session, visit, "signup", user.id)
     session.commit()
     session.refresh(user)
@@ -84,6 +87,23 @@ def login(
 
 @router.get("/me", response_model=UserRead)
 def read_current_user(current_user: User = Depends(get_current_user)):
+    return _user_read(current_user)
+
+
+@router.patch("/me", response_model=UserRead)
+def update_current_user(
+    body: AccountUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Change the username or the email notification setting."""
+    if body.username is not None:
+        set_username(session, current_user, check_username(session, body.username, current_user))
+    if body.email_notifications is not None:
+        current_user.email_notifications = body.email_notifications
+    session.add(current_user)
+    session.commit()
+    session.refresh(current_user)
     return _user_read(current_user)
 
 

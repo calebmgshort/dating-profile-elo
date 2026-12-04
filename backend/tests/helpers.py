@@ -1,4 +1,6 @@
+import hashlib
 import io
+import re
 from uuid import uuid4
 
 from PIL import Image
@@ -18,8 +20,17 @@ TINY_PNG = _tiny_png()
 SIGNUP_DEMOGRAPHICS = {"gender": "male", "birth_date": "1995-06-15"}
 
 
+def username_for(email: str) -> str:
+    """A valid username, different for every email: the start of its local
+    part, plus a short hash of the whole address."""
+    local = re.sub(r"[^A-Za-z0-9_]", "_", email.split("@")[0])[:12]
+    return f"{local}_{hashlib.sha1(email.encode()).hexdigest()[:7]}"
+
+
 def signup_body(email: str, password: str = "password123", **overrides) -> dict:
-    return {"email": email, "password": password, **SIGNUP_DEMOGRAPHICS, **overrides}
+    return {
+        "email": email, "password": password, "username": username_for(email), **SIGNUP_DEMOGRAPHICS, **overrides,
+    }
 
 
 def auth(token: str) -> dict:

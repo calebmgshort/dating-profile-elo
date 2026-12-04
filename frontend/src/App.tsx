@@ -1,7 +1,7 @@
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import CalculateIcon from "@mui/icons-material/Calculate";
 import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
-import FeedbackIcon from "@mui/icons-material/Feedback";
+import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import LeaderboardIcon from "@mui/icons-material/Leaderboard";
 import LogoutIcon from "@mui/icons-material/Logout";
 import PersonIcon from "@mui/icons-material/Person";
@@ -33,7 +33,7 @@ import WalletMenu from "./components/WalletMenu";
 import AccountPage from "./pages/AccountPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import ComparePage from "./pages/ComparePage";
-import FeedbackPage from "./pages/FeedbackPage";
+import ContactPage from "./pages/ContactPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
@@ -46,14 +46,14 @@ import WelcomePage from "./pages/WelcomePage";
 type NavTab = { path: string; label: string; icon: ReactElement };
 
 const LEADERBOARD_TAB = { path: "/leaderboard", label: "Leaderboard", icon: <LeaderboardIcon /> };
-const FEEDBACK_TAB = { path: "/feedback", label: "Feedback", icon: <FeedbackIcon /> };
+const CONTACT_TAB = { path: "/contact", label: "Contact", icon: <MailOutlineIcon /> };
 
 // The welcome page is reached through the logo, and How it works through the
 // footer once logged in, to keep the bar short.
 const PUBLIC_TABS: NavTab[] = [
   LEADERBOARD_TAB,
   { path: "/how-it-works", label: "How it works", icon: <CalculateIcon /> },
-  FEEDBACK_TAB,
+  CONTACT_TAB,
 ];
 
 const AUTHENTICATED_TABS: NavTab[] = [
@@ -61,12 +61,12 @@ const AUTHENTICATED_TABS: NavTab[] = [
   { path: "/profiles", label: "My profiles", icon: <PersonIcon /> },
   { path: "/photos", label: "Photos", icon: <PhotoLibraryIcon /> },
   LEADERBOARD_TAB,
-  FEEDBACK_TAB,
+  CONTACT_TAB,
 ];
 
-// Feedback links say where they came from, for context on bug reports.
-function feedbackLink(fromPath: string): string {
-  return fromPath === "/feedback" ? "/feedback" : `/feedback?from=${encodeURIComponent(fromPath)}`;
+// Contact links say where they came from, for context on bug reports.
+function contactLink(fromPath: string): string {
+  return fromPath === "/contact" ? "/contact" : `/contact?from=${encodeURIComponent(fromPath)}`;
 }
 
 function NavBar() {
@@ -94,7 +94,7 @@ function NavBar() {
         <Tabs
           value={currentTab}
           onChange={(_, value: string) =>
-            navigate(value === FEEDBACK_TAB.path ? feedbackLink(location.pathname) : value)
+            navigate(value === CONTACT_TAB.path ? contactLink(location.pathname) : value)
           }
           textColor="inherit"
           indicatorColor="secondary"
@@ -201,8 +201,8 @@ function Footer() {
         <Link component={RouterLink} to="/how-it-works" variant="body2" color="text.secondary" underline="hover">
           How it works
         </Link>
-        <Link component={RouterLink} to={feedbackLink(location.pathname)} variant="body2" color="text.secondary" underline="hover">
-          Feedback
+        <Link component={RouterLink} to={contactLink(location.pathname)} variant="body2" color="text.secondary" underline="hover">
+          Contact
         </Link>
       </Stack>
     </Box>
@@ -273,7 +273,7 @@ function AppShell() {
             <Route path="/welcome" element={<WelcomePage />} />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
-            <Route path="/feedback" element={<FeedbackPage />} />
+            <Route path="/contact" element={<ContactPage />} />
             <Route
               path="/login"
               element={

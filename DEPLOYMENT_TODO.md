@@ -30,22 +30,22 @@ local-only shortcut, and tick items off as they're done.
       `app/auth.py` generates `.secret_key` on disk, and on an ephemeral
       disk that logs everyone out on every deploy.
 - [ ] Move everything in `backend/.env` into the host's environment variables
-      (no `.env` file on the server): `FEEDBACK_EMAIL_TO`, `REPORT_EMAIL_TO`,
+      (no `.env` file on the server): `CONTACT_EMAIL_TO`, `REPORT_EMAIL_TO`,
       `ANALYTICS_EXCLUDE_EMAILS`, `MAIL_BACKEND` and the mail credentials.
 - [ ] **CORS.** `app/main.py` allows only `http://localhost:*`. Allow the real
       frontend origin, ideally from an environment variable.
 - [ ] **Frontend API URL.** Build with `VITE_API_URL` set to the live
       backend. It defaults to `http://localhost:8000`.
 - [ ] **SPA routing.** The static host must serve `index.html` for unknown
-      paths, so deep links like `/profiles/abc` and `/feedback` work on
+      paths, so deep links like `/profiles/abc` and `/contact` work on
       refresh.
 
 ## Behind a proxy
 
 - [ ] Run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy>` so
       `request.client.host` is the visitor's IP, not the proxy's. Both
-      per-IP rate limits depend on it: logged-out feedback
-      (`routers/feedback.py`) and `POST /events` (`routers/events.py`).
+      per-IP rate limits depend on it: logged-out contact messages
+      (`routers/contact.py`) and `POST /events` (`routers/events.py`).
 - [ ] The `POST /events` rate limit is kept in memory per process. With
       several workers or instances, each one counts separately. Move it to
       the database or Redis if that matters.
@@ -57,11 +57,11 @@ local-only shortcut, and tick items off as they're done.
       SMTP. Gmail SMTP with an app password is fine locally.
 - [ ] **Sending domain.** Verify a domain with the provider (SPF and DKIM
       records) and set `MAIL_FROM`, so the mail doesn't land in spam.
-- [ ] **Re-send unsent feedback.** Rows with `feedback.emailed_at IS NULL`
+- [ ] **Re-send unsent contact messages.** Rows with `contactmessage.emailed_at IS NULL`
       (the email failed, or the process restarted mid-send) should be
       re-sent on startup or from a cron job.
 - [ ] Turn on spam protection only if spam shows up: Cloudflare Turnstile on
-      the logged-out feedback form. The honeypot and rate limit are the only
+      the logged-out contact form. The honeypot and rate limit are the only
       defences for now.
 
 ## Usage metrics and the weekly report
@@ -96,6 +96,6 @@ local-only shortcut, and tick items off as they're done.
 - [ ] Clear out local test accounts and data. Start from an empty
       production database rather than copying `elo.db`.
 - [ ] Smoke test the live site: sign up, upload, submit a profile, vote,
-      send feedback (and check the email arrives), delete an account.
+      send a contact message (and check the email arrives), delete an account.
 - [ ] Error monitoring or at least log retention, so a 500 on the live site
       gets noticed.

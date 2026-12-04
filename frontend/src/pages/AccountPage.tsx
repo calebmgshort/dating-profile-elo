@@ -6,15 +6,17 @@ import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
+import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
-import { ApiError, GENDER_LABELS } from "../api";
+import { ApiError, GENDER_LABELS, updateAccount } from "../api";
 
 export default function AccountPage() {
   const { user } = useAuth();
@@ -36,6 +38,13 @@ export default function AccountPage() {
               label="Birth date"
               value={new Date(`${user.birth_date}T00:00`).toLocaleDateString()}
             />
+          </Stack>
+        </Paper>
+
+        <Paper sx={{ p: 3 }}>
+          <Stack spacing={3}>
+            <UsernameSetting />
+            <EmailNotificationsSetting />
           </Stack>
         </Paper>
 
@@ -72,6 +81,114 @@ function Detail({ label, value }: { label: string; value: string }) {
       <Typography variant="body2" sx={{ wordBreak: "break-all" }}>
         {value}
       </Typography>
+    </Stack>
+  );
+}
+
+function UsernameSetting() {
+  const { user, refreshUser } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const [username, setUsername] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (!user) return null;
+
+  const start = () => {
+    setUsername(user.username);
+    setError(null);
+    setEditing(true);
+  };
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      await updateAccount({ username });
+      await refreshUser();
+      setEditing(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not change your username");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <Stack direction="row" spacing={2} alignItems="center">
+        <Typography variant="body2" color="text.secondary" sx={{ width: 100, flexShrink: 0 }}>
+          Username
+        </Typography>
+        <Typography variant="body2" sx={{ flexGrow: 1, wordBreak: "break-all" }}>
+          {user.username}
+        </Typography>
+        <Button size="small" onClick={start} data-track="account_username_edit">
+          Change
+        </Button>
+      </Stack>
+    );
+  }
+
+  return (
+    <Stack component="form" spacing={2} onSubmit={save}>
+      {error && <Alert severity="error">{error}</Alert>}
+      <TextField
+        label="Username"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+        inputProps={{ maxLength: 20 }}
+        helperText="3–20 letters, numbers or underscores. Your old name is kept for you for 30 days, so nobody else can take it straight away."
+        autoFocus
+        required
+      />
+      <Stack direction="row" spacing={1}>
+        <Button type="submit" variant="contained" disabled={saving} data-track="account_username_save">
+          {saving ? "Saving…" : "Save"}
+        </Button>
+        <Button onClick={() => setEditing(false)} disabled={saving}>
+          Cancel
+        </Button>
+      </Stack>
+    </Stack>
+  );
+}
+
+function EmailNotificationsSetting() {
+  const { user, refreshUser } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (!user) return null;
+
+  const toggle = async (on: boolean) => {
+    setError(null);
+    setSaving(true);
+    try {
+      await updateAccount({ email_notifications: on });
+      await refreshUser();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not change the setting");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Stack spacing={1}>
+      {error && <Alert severity="error">{error}</Alert>}
+      <FormControlLabel
+        control={
+          <Switch
+            checked={user.email_notifications}
+            disabled={saving}
+            onChange={(e) => toggle(e.target.checked)}
+            data-track="account_email_notifications"
+          />
+        }
+        label="Email me when I get feedback or replies"
+      />
     </Stack>
   );
 }

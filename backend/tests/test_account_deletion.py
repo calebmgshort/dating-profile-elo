@@ -37,9 +37,19 @@ def test_email_is_free_to_sign_up_with_again(client):
     token, old_id = _signup(client)
     _delete(client, token)
 
-    response = client.post("/auth/signup", json=signup_body("leaver@example.com"))
+    # A new username: the old one is held for a while (test_usernames).
+    response = client.post("/auth/signup", json=signup_body("leaver@example.com", username="leaver_again"))
     assert response.status_code == 200
     assert response.json()["user"]["id"] != old_id
+
+
+def test_deleted_account_lets_go_of_its_username(client, session):
+    token, old_id = _signup(client)
+    _delete(client, token)
+
+    user = session.get(User, old_id)
+    assert user.username is None
+    assert user.username_key is None
 
 
 def test_wrong_password_blocks_deletion(client):

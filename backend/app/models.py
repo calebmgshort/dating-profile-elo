@@ -75,6 +75,14 @@ class User(SQLModel, table=True):
     # can log in as it, and the email is free to sign up with again.
     email: str | None = Field(default=None, unique=True, index=True)
     password_hash: str | None = None
+    # The account's public name (app.usernames), as typed. Only a face:
+    # everything else - blocks, reports, feedback - points at the id, so
+    # renaming dodges nothing. username_key is it lowercased, for
+    # uniqueness ignoring case. Both None once the account is deleted.
+    username: str | None = None
+    username_key: str | None = Field(default=None, unique=True, index=True)
+    # Whether to email them about feedback and replies. Chosen at signup.
+    email_notifications: bool = Field(default=True)
     # Both required at signup, which turns away anyone under MINIMUM_AGE.
     # Kept after deletion, the birth date cut to its month, so the votes
     # this user cast can still be split by who cast them.
@@ -86,6 +94,17 @@ class User(SQLModel, table=True):
     credits: int = Field(default=0)
     created_at: datetime = Field(default_factory=_utcnow)
     deleted_at: datetime | None = None
+
+
+class UsernameHold(SQLModel, table=True):
+    """A username someone let go of, by renaming or deleting their account.
+    Nobody else can take it for USERNAME_HOLD (app.usernames), so nobody can
+    pose as its previous owner straight away. The previous owner can take it
+    back."""
+
+    username_key: str = Field(primary_key=True)
+    user_id: str = Field(foreign_key="user.id", index=True)
+    released_at: datetime = Field(default_factory=_utcnow)
 
 
 class Photo(SQLModel, table=True):
@@ -202,9 +221,10 @@ class VoterProfileInformation(SQLModel, table=True):
     information: float = 0.0
 
 
-class Feedback(SQLModel, table=True):
-    """A bug report or suggestion from a visitor, logged in or not. Each one
-    is also emailed to FEEDBACK_EMAIL_TO (see app.routers.feedback)."""
+class ContactMessage(SQLModel, table=True):
+    """A bug report or suggestion from a visitor, logged in or not, sent from
+    the Contact page. Each one is also emailed to CONTACT_EMAIL_TO (see
+    app.routers.contact)."""
 
     id: str = Field(default_factory=_new_id, primary_key=True)
     # Set when the sender was logged in; cleared, along with the other

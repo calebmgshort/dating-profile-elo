@@ -31,6 +31,10 @@ export const GENDER_LABELS: Record<Gender, string> = {
 export interface User {
   id: string;
   email: string;
+  // Public name: 3-20 letters, numbers or underscores.
+  username: string;
+  // Whether we email them about feedback and replies.
+  email_notifications: boolean;
   gender: Gender;
   // ISO date, e.g. "1995-06-15".
   birth_date: string;
@@ -373,9 +377,9 @@ export function submitComparison(
   );
 }
 
-// ---- feedback ----
+// ---- contact ----
 
-export interface FeedbackDetails {
+export interface ContactMessage {
   message: string;
   // Only used when logged out; logged-in users are replied to at their own.
   contact_email?: string;
@@ -385,8 +389,8 @@ export interface FeedbackDetails {
   website?: string;
 }
 
-export function submitFeedback(details: FeedbackDetails): Promise<void> {
-  return request<void>("/feedback", jsonBody("POST", details));
+export function sendContactMessage(details: ContactMessage): Promise<void> {
+  return request<void>("/contact", jsonBody("POST", details));
 }
 
 // ---- auth ----
@@ -394,9 +398,11 @@ export function submitFeedback(details: FeedbackDetails): Promise<void> {
 export interface SignupDetails {
   email: string;
   password: string;
+  username: string;
   gender: Gender;
   // ISO date, e.g. "1995-06-15".
   birth_date: string;
+  email_notifications: boolean;
 }
 
 export function signup(details: SignupDetails): Promise<AuthResponse> {
@@ -413,6 +419,15 @@ export function login(email: string, password: string): Promise<AuthResponse> {
 
 export function getCurrentUser(): Promise<User> {
   return request<User>("/auth/me");
+}
+
+export interface AccountChanges {
+  username?: string;
+  email_notifications?: boolean;
+}
+
+export function updateAccount(changes: AccountChanges): Promise<User> {
+  return request<User>("/auth/me", jsonBody("PATCH", changes));
 }
 
 // Permanent. The password is asked for again as a safeguard.
