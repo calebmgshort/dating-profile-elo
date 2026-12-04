@@ -41,14 +41,15 @@ def _get_owned_draft(profile_id: str, user: User, session: Session) -> Profile:
 
 def _get_viewable_profile(profile_id: str, user: User | None, session: Session) -> Profile:
     """The owner sees any of their profiles; anyone else only a submitted
-    public one in the top half - the same set the leaderboard shows them.
-    Nobody sees a deleted one."""
+    one of a public account, in the top half - the same set the leaderboard
+    shows them. Nobody sees a deleted one."""
     profile = session.get(Profile, profile_id)
     if profile is None or profile.status == DELETED:
         raise HTTPException(status_code=404, detail="Profile not found")
     if user is not None and user.id == profile.owner_id:
         return profile
-    if profile.status != SUBMITTED or not profile.is_public or not RankContext(session).in_top_half(profile):
+    owner = session.get(User, profile.owner_id)
+    if profile.status != SUBMITTED or not owner.is_public or not RankContext(session).in_top_half(profile):
         raise HTTPException(status_code=404, detail="Profile not found")
     return profile
 
@@ -66,17 +67,18 @@ def list_leaderboard(
     current_user: User | None = Depends(get_current_user_optional),
 ):
     """The leaders: submitted profiles in the top half of every rated
-    profile, limited to the public ones plus the viewer's own private ones.
-    Nothing in the bottom half appears, not even the viewer's own (they see
-    those ranks under /profiles/mine). Drafts and deleted profiles never
-    appear here."""
-    statement = select(Profile).where(Profile.status == SUBMITTED)
+    profile, limited to public accounts' plus the viewer's own. Nothing in
+    the bottom half appears, not even the viewer's own (they see those ranks
+    under /profiles/mine). Drafts and deleted profiles never appear here."""
+    statement = (
+        select(Profile)
+        .join(User, col(User.id) == col(Profile.owner_id))
+        .where(Profile.status == SUBMITTED)
+    )
     if current_user is None:
-        statement = statement.where(col(Profile.is_public))
+        statement = statement.where(col(User.is_public))
     else:
-        statement = statement.where(
-            or_(col(Profile.is_public), col(Profile.owner_id) == current_user.id)
-        )
+        statement = statement.where(or_(col(User.is_public), col(Profile.owner_id) == current_user.id))
     ranks = RankContext(session)
     profiles = session.exec(statement.order_by(col(Profile.elo).desc())).all()
     return [
@@ -136,8 +138,8 @@ def update_profile(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    """The label (private) and public/private flag can change at any time.
-    Card content can only change while the profile is a draft."""
+    """The label (private) can change at any time. Card content can only
+    change while the profile is a draft."""
     data = update.model_dump(exclude_unset=True)
     if any(field in data for field in CARD_FIELDS):
         profile = _get_owned_draft(profile_id, current_user, session)
@@ -146,9 +148,6 @@ def update_profile(
 
     if "label" in data:
         data["label"] = _clean_label(data["label"])
-    if data.get("is_public") is None:
-        data.pop("is_public", None)
-
     for field, value in data.items():
         setattr(profile, field, value)
     profile.updated_at = _utcnow()
@@ -240,8 +239,8 @@ def duplicate_profile(
     copy = Profile(
         **{field: getattr(original, field) for field in CARD_FIELDS},
         label=f"{original.label} (copy)",
-        is_public=original.is_public,
         owner_id=current_user.id,
+        duplicated_from_id=original.id,
     )
     session.add(copy)
     session.flush()
@@ -262,6 +261,44 @@ def duplicate_profile(
     session.commit()
     session.refresh(copy)
     return to_read(copy, session, current_user)
+
+
+@router.get("/{profile_id}/versions", response_model=list[ProfileRead])
+def list_versions(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Owner only: every version of this profile, oldest first - the profile
+    it was duplicated from, that one's, and so on back to the first, plus
+    every profile duplicated from any of them. Deleted versions are left
+    out, but the chain runs through them. A profile never duplicated is a
+    list of one."""
+    profile = _get_owned_profile(profile_id, current_user, session)
+
+    root = profile
+    while root.duplicated_from_id is not None:
+        parent = session.get(Profile, root.duplicated_from_id)
+        if parent is None or parent.owner_id != current_user.id:
+            break
+        root = parent
+
+    family, frontier = [root], [root.id]
+    while frontier:
+        children = session.exec(
+            select(Profile).where(
+                col(Profile.duplicated_from_id).in_(frontier), Profile.owner_id == current_user.id
+            )
+        ).all()
+        family.extend(children)
+        frontier = [child.id for child in children]
+
+    ranks = RankContext(session)
+    return [
+        to_read(version, session, current_user, ranks)
+        for version in sorted(family, key=lambda version: version.created_at)
+        if version.status != DELETED
+    ]
 
 
 @router.post("/{profile_id}/submit", response_model=ProfileRead)

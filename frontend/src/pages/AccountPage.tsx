@@ -7,13 +7,14 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import FormControlLabel from "@mui/material/FormControlLabel";
+import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { type FormEvent, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
 import { ApiError, GENDER_LABELS, updateAccount } from "../api";
@@ -44,6 +45,7 @@ export default function AccountPage() {
         <Paper sx={{ p: 3 }}>
           <Stack spacing={3}>
             <UsernameSetting />
+            <VisibilitySetting />
             <EmailNotificationsSetting />
           </Stack>
         </Paper>
@@ -151,6 +153,60 @@ function UsernameSetting() {
           Cancel
         </Button>
       </Stack>
+    </Stack>
+  );
+}
+
+function VisibilitySetting() {
+  const { user, refreshUser } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (!user) return null;
+
+  const toggle = async (on: boolean) => {
+    setError(null);
+    setSaving(true);
+    try {
+      await updateAccount({ is_public: on });
+      await refreshUser();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not change the setting");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Stack spacing={1}>
+      {error && <Alert severity="error">{error}</Alert>}
+      <FormControlLabel
+        control={
+          <Switch
+            checked={user.is_public}
+            disabled={saving}
+            onChange={(e) => toggle(e.target.checked)}
+            data-track="account_visibility"
+          />
+        }
+        label={user.is_public ? "Public account" : "Private account"}
+      />
+      <Typography variant="caption" color="text.secondary">
+        {user.is_public ? (
+          <>
+            Your profiles in the top half appear on the leaderboard, and anyone can see all your
+            submitted profiles on{" "}
+            <Link component={RouterLink} to={`/u/${user.username}`}>
+              your page
+            </Link>
+            . Ratings are shown only for profiles in the top half.
+          </>
+        ) : (
+          "Your profiles are still shown to people voting and giving feedback, but nobody else sees " +
+          "them or where they rank. Make your account public to appear on the leaderboard and get a " +
+          "page of your own."
+        )}
+      </Typography>
     </Stack>
   );
 }

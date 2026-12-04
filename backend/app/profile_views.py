@@ -4,6 +4,7 @@ from sqlmodel import Session, col, select
 
 from app.elo import STARTING_ELO, confidence_margin
 from app.models import MINIMUM_AGE, SUBMITTED, VOTE_COST, Profile, ProfilePhoto, User
+from app.pairing import active_voter_ids, ready_target
 from app.schemas import ProfileCardRead, ProfilePhotoRead, ProfileRead, RankingRead
 
 CARD_FIELDS = (
@@ -66,6 +67,8 @@ class RankContext:
     including profiles the viewer can't see."""
 
     def __init__(self, session: Session):
+        self._session = session
+        self._active_voters: set[str] | None = None
         rated = session.exec(select(Profile).where(Profile.status == SUBMITTED)).all()
         self.elos = [profile.elo for profile in rated]
         self.global_min = min(self.elos) if self.elos else STARTING_ELO
@@ -86,6 +89,12 @@ class RankContext:
         profiles tied at the cut-off share a rank and are all included."""
         return profile.status == SUBMITTED and 2 * self._rank_for(profile.elo) <= len(self.elos) + 1
 
+    def is_ready(self, profile: Profile) -> bool:
+        """Whether a submitted profile's result is ready (app.pairing)."""
+        if self._active_voters is None:
+            self._active_voters = active_voter_ids(self._session)
+        return profile.status == SUBMITTED and profile.rating_deviation <= ready_target(profile, self._active_voters)
+
     def ranking(self, profile: Profile) -> RankingRead | None:
         if profile.status != SUBMITTED:
             return None
@@ -100,18 +109,32 @@ class RankContext:
         )
 
 
+def suggest_going_public(owner: User, profile: Profile, ranks: RankContext) -> bool:
+    """Whether to ask the owner of this profile, on its page, to make their
+    account public: it's private, they haven't chosen since signup, and the
+    profile has a ready result in the top half - good news to ask on."""
+    return (
+        not owner.is_public
+        and owner.visibility_chosen_at is None
+        and ranks.in_top_half(profile)
+        and ranks.is_ready(profile)
+    )
+
+
 def to_read(
     profile: Profile, session: Session, viewer: User | None, ranks: RankContext | None = None
 ) -> ProfileRead:
     is_mine = viewer is not None and viewer.id == profile.owner_id
     ranks = ranks or RankContext(session)
+    owner = viewer if is_mine else session.get(User, profile.owner_id)
     return ProfileRead(
         **to_card(profile, session).model_dump(),
         label=profile.label if is_mine else "",
         is_mine=is_mine,
         status=profile.status,
         submitted_at=profile.submitted_at,
-        is_public=profile.is_public,
+        owner_username=owner.username if owner is not None and (is_mine or owner.is_public) else None,
+        suggest_going_public=is_mine and suggest_going_public(viewer, profile, ranks),
         funding=profile.funding if is_mine else None,
         votes_remaining=profile.allocation_remaining // VOTE_COST[profile.funding]
         if is_mine and profile.funding

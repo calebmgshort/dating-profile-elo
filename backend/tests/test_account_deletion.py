@@ -90,7 +90,7 @@ def test_drafts_are_deleted_and_rated_profiles_stripped(client, session):
     assert (profile.label, profile.display_name, profile.bio) == ("", "", "")
     assert profile.city is None and profile.religion is None
     assert profile.status == "deleted"
-    assert not profile.is_public and profile.funding is None
+    assert profile.funding is None
 
 
 def test_stripped_profiles_leave_the_leaderboard_and_voting_pool(client):

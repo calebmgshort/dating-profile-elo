@@ -113,7 +113,7 @@ def test_draft_photos_are_private_to_their_owner(anon_client):
 def test_submitted_profile_photos_are_visible_to_its_audience(anon_client):
     token = fresh_token(anon_client)
     public = create_profile(anon_client, token=token)
-    private = create_profile(anon_client, token=token, is_public=False)
+    private = create_profile(anon_client, token=fresh_token(anon_client, is_public=False))
     voter = fresh_token(anon_client)
 
     public_photo = public["photos"][0]["photo_id"]

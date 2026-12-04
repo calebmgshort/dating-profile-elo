@@ -41,6 +41,7 @@ import PhotosPage from "./pages/PhotosPage";
 import ProfileEditPage from "./pages/ProfileEditPage";
 import ProfilesPage from "./pages/ProfilesPage";
 import StorePage from "./pages/StorePage";
+import UserPage from "./pages/UserPage";
 import WelcomePage from "./pages/WelcomePage";
 
 type NavTab = { path: string; label: string; icon: ReactElement };
@@ -274,6 +275,7 @@ function AppShell() {
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/contact" element={<ContactPage />} />
+            <Route path="/u/:username" element={<UserPage />} />
             <Route
               path="/login"
               element={

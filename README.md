@@ -74,11 +74,18 @@ and find out which one works best.
   fresh — a known, accepted simplification.) See
   [backend/app/elo.py](backend/app/elo.py) for the full implementation, with
   each function's docstring cross-referenced to the paper's equations.
-- **Leaderboard**: the leaders only — *public* submitted profiles in the top
-  half of all rated profiles (the bottom 50% never appear), ranked by
-  rating, with a `~95%` confidence range shown as a bar
-  (`rating ± 1.96 × RD`). A profile can be switched private at any time: it's
-  still compared and rated, but only its owner sees where it ranks.
+- **Leaderboard**: the leaders only — submitted profiles of *public*
+  accounts in the top half of all rated profiles (the bottom 50% never
+  appear), ranked by rating, with a `~95%` confidence range shown as a bar
+  (`rating ± 1.96 × RD`). Accounts are private unless their owner chooses
+  public, at signup or on `/account`; a private account's profiles are still
+  compared and rated, but only their owner sees where they rank. A private
+  owner is asked once, on a profile's page, when it first has a ready result
+  in the top half.
+- **User pages** (`/u/:username`): a public account's submitted profiles, all
+  of them, with ratings only for those in the top half.
+- **Versions**: duplicating a profile records which one it came from, and
+  its owner sees every version side by side on the profile's page.
 - **Accounts**: just an email and a password. Auth is a JWT bearer token
   handed out on signup/login and sent as `Authorization: Bearer <token>` on
   every subsequent request; the frontend stores it in `localStorage`. Images
@@ -92,6 +99,7 @@ and find out which one works best.
 | `/welcome`  | anyone         | Landing page (the "Profile Ranking" logo links here when logged out) |
 | `/leaderboard` | anyone      | The top half of ranked public profiles; click one to see its full card |
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
+| `/u/:username` | anyone      | A public account's page: its submitted profiles, rated ones in the top half with their rating |
 | `/contact`  | anyone         | Send a bug report or suggestion; it's saved and emailed to the site owner |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
 | `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
@@ -225,22 +233,24 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 
 | Endpoint | Auth | Notes |
 |---|---|---|
-| `POST /auth/signup` | — | `{email, password, username, gender, birth_date, email_notifications?}` → token + user; 409 if the username is taken (or held: a released name is kept for its previous owner for 30 days) |
+| `POST /auth/signup` | — | `{email, password, username, gender, birth_date, email_notifications?, is_public?}` (public unless `is_public` is false) → token + user; 409 if the username is taken (or held: a released name is kept for its previous owner for 30 days) |
 | `POST /auth/login` | — | `{email, password}` → token + user |
 | `GET /auth/me` | required | current user, including their username, email setting and wallet (`karma`, `credits`) |
-| `PATCH /auth/me` | required | `{username?, email_notifications?}` → the updated user |
+| `PATCH /auth/me` | required | `{username?, email_notifications?, is_public?}` → the updated user |
+| `GET /users/{username}` | optional | a public account's page: username, month joined, submitted profiles (cards; `leaderboard` only for top-half ones); 404 for private or unknown |
 | `POST /photos` | required | multipart upload into your library |
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
-| `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public: anyone, private: logged-in voters) |
-| `GET /profiles` | optional | leaderboard: top-half submitted profiles that are public, plus your own private ones |
+| `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public account: anyone, private: logged-in voters) |
+| `GET /profiles` | optional | leaderboard: top-half submitted profiles of public accounts, plus your own |
 | `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
 | `POST /profiles` | required | `{label, ...card fields}` → new draft |
-| `GET /profiles/{id}` | optional | owner: any status but deleted; others: public submitted in the top half only |
-| `PATCH /profiles/{id}` | required, owner only | `label`/`is_public` any time; card fields drafts only (409 otherwise) |
+| `GET /profiles/{id}` | optional | owner: any status but deleted; others: a public account's submitted profile in the top half only |
+| `PATCH /profiles/{id}` | required, owner only | `label` any time; card fields drafts only (409 otherwise) |
 | `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
 | `DELETE /profiles/{id}` | required, owner only | a draft is removed; a submitted profile is stripped and hidden for good (its votes still count for others) |
-| `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos |
+| `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos, recording the original as its previous version |
+| `GET /profiles/{id}/versions` | required, owner only | every version of the profile, oldest first; deleted ones left out |
 | `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
 | `POST /profiles/{id}/allocation` | required, owner only | `{currency: "karma" \| "credits", votes}`: moves that many votes' worth from the wallet to the profile; switching currency returns the other's unspent allocation first; 409 if the wallet is short or karma already funds another profile |
 | `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |

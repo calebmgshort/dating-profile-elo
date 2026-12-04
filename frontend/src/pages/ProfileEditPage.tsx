@@ -15,14 +15,12 @@ import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import Fab from "@mui/material/Fab";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Snackbar from "@mui/material/Snackbar";
 import Stack from "@mui/material/Stack";
-import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
@@ -42,8 +40,10 @@ import {
   deleteProfile,
   duplicateProfile,
   getProfile,
+  listVersions,
   submitProfile,
   takeBackVotes,
+  updateAccount,
   updateProfile,
   voteCost,
 } from "../api";
@@ -748,6 +748,8 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
 
   return (
     <ProfileLayout profile={profile} preview={profile} previewTitle="As voters see it">
+      {profile.suggest_going_public && <GoPublicPrompt profile={profile} onChange={onChange} />}
+
       <Paper sx={{ p: 3 }}>
         <Typography variant="subtitle1" fontWeight={600} gutterBottom>
           Rating
@@ -779,25 +781,11 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
               Save
             </Button>
           </Stack>
-          <FormControlLabel
-            control={
-              <Switch
-                checked={profile.is_public}
-                data-track="profile_edit_toggle_public"
-                disabled={busy}
-                onChange={(e) =>
-                  run(async () => onChange(await updateProfile(profile.id, { is_public: e.target.checked })))
-                }
-              />
-            }
-            label={profile.is_public ? "Shown on the public leaderboard" : "Hidden from the public leaderboard"}
-          />
-          <Typography variant="caption" color="text.secondary">
-            Either way, it's still shown to voters and rated — this only controls whether others
-            can see where it ranks.
-          </Typography>
+          <AccountVisibilityNote />
         </Stack>
       </Paper>
+
+      <VersionsPanel profile={profile} />
 
       <Paper sx={{ p: 3 }}>
         <Typography variant="subtitle1" fontWeight={600} gutterBottom>
@@ -848,5 +836,150 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
         </DialogActions>
       </Dialog>
     </ProfileLayout>
+  );
+}
+
+function AccountVisibilityNote() {
+  const { user } = useAuth();
+  if (!user) return null;
+  return (
+    <Typography variant="body2" color="text.secondary">
+      {user.is_public
+        ? "Your account is public: if this profile is in the top half, it's on the leaderboard, and it's on "
+        : "Your account is private: this profile is shown to people voting and giving feedback, but only you see where it ranks. "}
+      {user.is_public && (
+        <>
+          <Link component={RouterLink} to={`/u/${user.username}`}>
+            your page
+          </Link>
+          {". "}
+        </>
+      )}
+      Change it on your{" "}
+      <Link component={RouterLink} to="/account">
+        account page
+      </Link>
+      .
+    </Typography>
+  );
+}
+
+/** Asked once, on a profile with a ready result in the top half, of an owner
+ *  whose account is private and who hasn't chosen since signup. */
+function GoPublicPrompt({ profile, onChange }: { profile: Profile; onChange: (p: Profile) => void }) {
+  const { refreshUser } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const answer = async (isPublic: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await updateAccount({ is_public: isPublic });
+      await refreshUser();
+      onChange(await getProfile(profile.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Alert severity="success">
+      <Typography variant="body2" fontWeight={600}>
+        This profile is in the top half.
+      </Typography>
+      <Typography variant="body2">
+        Make your account public? It will appear on the leaderboard, and anyone will be able to see
+        all your submitted profiles on your page. Ratings are shown only for profiles in the top half.
+      </Typography>
+      {error && (
+        <Typography variant="body2" color="error">
+          {error}
+        </Typography>
+      )}
+      <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+        <Button
+          color="success"
+          variant="contained"
+          size="small"
+          disabled={busy}
+          data-track="go_public_yes"
+          onClick={() => answer(true)}
+        >
+          Make my account public
+        </Button>
+        <Button color="inherit" size="small" disabled={busy} data-track="go_public_no" onClick={() => answer(false)}>
+          Not now
+        </Button>
+      </Stack>
+    </Alert>
+  );
+}
+
+/** Owner only: the profile this one was duplicated from, and so on, plus
+ *  everything duplicated from them, so they can see whether a change helped.
+ *  Hidden until there's more than one version. */
+function VersionsPanel({ profile }: { profile: Profile }) {
+  const [versions, setVersions] = useState<Profile[] | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    listVersions(profile.id)
+      .then((list) => current && setVersions(list))
+      .catch(() => current && setVersions(null));
+    return () => {
+      current = false;
+    };
+  }, [profile.id]);
+
+  if (!versions || versions.length < 2) return null;
+
+  return (
+    <Paper sx={{ p: 3 }}>
+      <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+        Versions
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Every version of this profile, oldest first. Only you see this.
+      </Typography>
+      <Stack divider={<Divider flexItem />} spacing={1.5}>
+        {versions.map((version, index) => {
+          const isThis = version.id === profile.id;
+          const rating = version.ranking
+            ? `${Math.round(version.elo)} · #${version.ranking.rank} of ${version.ranking.total_profiles} · ${version.games_played} vote${version.games_played === 1 ? "" : "s"}`
+            : STATUS_LABELS[version.status];
+          return (
+            <Stack key={version.id} direction="row" spacing={2} alignItems="center">
+              <Typography variant="body2" color="text.secondary" sx={{ width: 24, flexShrink: 0 }}>
+                {index + 1}
+              </Typography>
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                {isThis ? (
+                  <Typography variant="body2" fontWeight={600} noWrap>
+                    {version.label}
+                  </Typography>
+                ) : (
+                  <Link
+                    component={RouterLink}
+                    to={`/profiles/${version.id}`}
+                    variant="body2"
+                    noWrap
+                    display="block"
+                    data-track="profile_version_open"
+                  >
+                    {version.label}
+                  </Link>
+                )}
+                <Typography variant="caption" color="text.secondary">
+                  {rating}
+                </Typography>
+              </Box>
+              {isThis && <Chip size="small" label="This version" />}
+            </Stack>
+          );
+        })}
+      </Stack>
+    </Paper>
   );
 }

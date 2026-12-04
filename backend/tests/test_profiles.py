@@ -174,17 +174,12 @@ def test_submitted_profile_is_locked(client):
     assert client.post(f"/profiles/{profile['id']}/submit", headers=auth(token)).status_code == 409
 
 
-def test_label_and_visibility_can_change_after_submitting(client):
+def test_label_can_change_after_submitting(client):
     token = fresh_token(client)
     profile = create_profile(client, token=token)
-    response = client.patch(
-        f"/profiles/{profile['id']}",
-        json={"label": "renamed", "is_public": False},
-        headers=auth(token),
-    )
+    response = client.patch(f"/profiles/{profile['id']}", json={"label": "renamed"}, headers=auth(token))
     assert response.status_code == 200
     assert response.json()["label"] == "renamed"
-    assert response.json()["is_public"] is False
 
 
 def test_duplicate_makes_an_editable_draft_sharing_the_same_photos(client):
@@ -271,21 +266,22 @@ def test_my_profiles_lists_every_status_and_nobody_elses(client):
     assert {p["id"] for p in mine} == {draft["id"], submitted["id"]}
 
 
-def test_leaderboard_shows_public_rated_profiles_without_labels(anon_client):
+def test_leaderboard_shows_public_accounts_rated_profiles_without_labels(anon_client):
     owner = fresh_token(anon_client)
     public = create_profile(anon_client, token=owner, label="private nickname")
-    create_profile(anon_client, token=owner, is_public=False)
+    create_profile(anon_client, token=fresh_token(anon_client, is_public=False))
     create_draft(anon_client, owner)
 
     leaderboard = anon_client.get("/profiles").json()
     assert [p["id"] for p in leaderboard] == [public["id"]]
     assert leaderboard[0]["label"] == ""
     assert leaderboard[0]["is_mine"] is False
+    assert leaderboard[0]["owner_username"] is not None
 
 
 def test_owner_sees_own_private_profiles_on_the_leaderboard(client):
-    token = fresh_token(client)
-    private = create_profile(client, token=token, is_public=False)
+    token = fresh_token(client, is_public=False)
+    private = create_profile(client, token=token)
     create_draft(client, token)
 
     own_view = client.get("/profiles", headers=auth(token)).json()
@@ -296,7 +292,7 @@ def test_owner_sees_own_private_profiles_on_the_leaderboard(client):
 
 def test_private_profile_still_counts_toward_rank_of_public_profiles(client):
     owner = fresh_token(client)
-    private = create_profile(client, token=owner, is_public=False)
+    private = create_profile(client, token=fresh_token(client, is_public=False))
     public_a = create_profile(client, token=owner)
     public_b = create_profile(client, token=owner)
 

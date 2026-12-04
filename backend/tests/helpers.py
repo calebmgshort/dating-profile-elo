@@ -28,8 +28,11 @@ def username_for(email: str) -> str:
 
 
 def signup_body(email: str, password: str = "password123", **overrides) -> dict:
+    """Public, as the API defaults to; pass is_public=False for a private
+    account."""
     return {
-        "email": email, "password": password, "username": username_for(email), **SIGNUP_DEMOGRAPHICS, **overrides,
+        "email": email, "password": password, "username": username_for(email), "is_public": True,
+        **SIGNUP_DEMOGRAPHICS, **overrides,
     }
 
 
@@ -37,10 +40,10 @@ def auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def fresh_token(client) -> str:
+def fresh_token(client, **overrides) -> str:
     response = client.post(
         "/auth/signup",
-        json=signup_body(f"user-{uuid4().hex}@example.com"),
+        json=signup_body(f"user-{uuid4().hex}@example.com", **overrides),
     )
     assert response.status_code == 200
     return response.json()["access_token"]

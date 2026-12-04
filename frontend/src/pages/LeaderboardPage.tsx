@@ -1,20 +1,15 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Card from "@mui/material/Card";
-import CardActionArea from "@mui/material/CardActionArea";
-import CardContent from "@mui/material/CardContent";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Grid from "@mui/material/Grid";
-import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../AuthContext";
 import { type Profile, listLeaderboard } from "../api";
-import AuthImage from "../components/AuthImage";
 import ProfilePreviewDialog from "../components/ProfilePreviewDialog";
-import RatingSummary from "../components/RatingSummary";
+import ProfileTile from "../components/ProfileTile";
 
 export default function LeaderboardPage() {
   const { user } = useAuth();
@@ -53,35 +48,25 @@ export default function LeaderboardPage() {
         <Typography>No profiles have been submitted for rating yet.</Typography>
       ) : (
         <Grid container spacing={2}>
-          {visibleProfiles.map((profile) => {
-            const cover = profile.photos[0];
-            const name = profile.age ? `${profile.display_name}, ${profile.age}` : profile.display_name;
-            return (
-              <Grid key={profile.id} item xs={12} sm={6} md={4} lg={3}>
-                <Card>
-                  <CardActionArea data-track="leaderboard_preview" onClick={() => setPreviewing(profile)}>
-                    <Box sx={{ aspectRatio: "3 / 4", bgcolor: "grey.900" }}>
-                      {cover && (
-                        <AuthImage photoId={cover.photo_id} alt={name} sx={{ width: "100%", height: "100%" }} />
-                      )}
-                    </Box>
-                  </CardActionArea>
-                  <CardContent>
-                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                      <Typography variant="subtitle1" fontWeight={600}>
-                        {name}
-                      </Typography>
-                      {profile.is_mine && <Chip size="small" label={profile.label || "Mine"} />}
-                      {profile.is_mine && !profile.is_public && (
-                        <Chip size="small" variant="outlined" label="Private" />
-                      )}
-                    </Stack>
-                    <RatingSummary profile={profile} />
-                  </CardContent>
-                </Card>
-              </Grid>
-            );
-          })}
+          {visibleProfiles.map((profile) => (
+            <Grid key={profile.id} item xs={12} sm={6} md={4} lg={3}>
+              <ProfileTile
+                card={profile}
+                rated={profile}
+                ownerUsername={profile.is_mine ? null : profile.owner_username}
+                onPreview={() => setPreviewing(profile)}
+                trackAs="leaderboard_preview"
+                chips={
+                  profile.is_mine && (
+                    <>
+                      <Chip size="small" label={profile.label || "Mine"} />
+                      {!user?.is_public && <Chip size="small" variant="outlined" label="Private" />}
+                    </>
+                  )
+                }
+              />
+            </Grid>
+          ))}
         </Grid>
       )}
 

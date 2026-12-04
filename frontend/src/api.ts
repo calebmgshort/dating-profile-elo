@@ -35,6 +35,9 @@ export interface User {
   username: string;
   // Whether we email them about feedback and replies.
   email_notifications: boolean;
+  // Public: their profiles appear on the leaderboard (top half only) and on
+  // their page, /u/:username. Private: only they see where they rank.
+  is_public: boolean;
   gender: Gender;
   // ISO date, e.g. "1995-06-15".
   birth_date: string;
@@ -110,7 +113,12 @@ export interface Profile extends ProfileCardData {
   is_mine: boolean;
   status: ProfileStatus;
   submitted_at: string | null;
-  is_public: boolean;
+  // The owner's username, for a link to their page: only for public
+  // accounts, or for your own profiles.
+  owner_username: string | null;
+  // Owner only: true when it's a good moment to ask them to make their
+  // account public (private, never chosen, a ready top-half result).
+  suggest_going_public: boolean;
   // What the owner has allocated to it, and how many votes' worth is left.
   // Owner only: null and 0 for anyone else.
   funding: Currency | null;
@@ -249,7 +257,7 @@ export function createProfile(label: string, fields: Partial<CardFields> = {}): 
 
 export function updateProfile(
   profileId: string,
-  update: Partial<CardFields & { label: string; is_public: boolean }>,
+  update: Partial<CardFields & { label: string }>,
 ): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}`, jsonBody("PATCH", update));
 }
@@ -267,6 +275,34 @@ export function deleteProfile(profileId: string): Promise<void> {
 
 export function duplicateProfile(profileId: string): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}/duplicate`, { method: "POST" });
+}
+
+// Owner only: every version of this profile (what it was duplicated from,
+// and what was duplicated from it), oldest first.
+export function listVersions(profileId: string): Promise<Profile[]> {
+  return request<Profile[]>(`/profiles/${profileId}/versions`);
+}
+
+// ---- user pages ----
+
+export interface UserPageProfile {
+  card: ProfileCardData;
+  submitted_at: string | null;
+  // Only for profiles in the top half: what the leaderboard shows for it.
+  leaderboard: Profile | null;
+}
+
+export interface UserPage {
+  username: string;
+  // The first of the month they joined, e.g. "2026-12-01".
+  joined: string;
+  // Submitted profiles, newest first.
+  profiles: UserPageProfile[];
+}
+
+// A public account's page; 404 for a private or unknown one.
+export function getUserPage(username: string): Promise<UserPage> {
+  return request<UserPage>(`/users/${encodeURIComponent(username)}`);
 }
 
 export function submitProfile(profileId: string): Promise<Profile> {
@@ -403,6 +439,7 @@ export interface SignupDetails {
   // ISO date, e.g. "1995-06-15".
   birth_date: string;
   email_notifications: boolean;
+  is_public: boolean;
 }
 
 export function signup(details: SignupDetails): Promise<AuthResponse> {
@@ -424,6 +461,7 @@ export function getCurrentUser(): Promise<User> {
 export interface AccountChanges {
   username?: string;
   email_notifications?: boolean;
+  is_public?: boolean;
 }
 
 export function updateAccount(changes: AccountChanges): Promise<User> {

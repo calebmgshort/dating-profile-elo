@@ -91,15 +91,14 @@ account's profiles at once.
 | Username on feedback they write | Links to their page | Plain text |
 | Profiles compared, rated and given feedback | Yes | Yes |
 
-**Chosen at signup, private preselected** (see *Signup*). Later, when one of
+**Chosen at signup, public preselected** (see *Signup*). Later, when one of
 a private account's profiles first reaches the top half with a ready result,
 its owner is asked once more, on that profile's page: "This profile is in
 the top half. Make your account public? It will appear on the leaderboard,
 and anyone will be able to see all your submitted profiles on your page.
 Ratings are shown only for profiles in the top half." People who said no at
 signup get a second chance at the moment they have good news; the question
-says plainly that *all* profiles become visible; and nobody becomes public by
-accident. The switch is on `/account`, changeable any time. (Decision Q4.)
+says plainly that *all* profiles become visible. The switch is on `/account`, changeable any time. (Decision Q4.)
 
 ### Signup
 
@@ -108,9 +107,9 @@ date (the username and email choice in implementation step 1, the
 visibility choice in step 2, when it starts to mean something):
 
 - **Username** (required).
-- **Who can see your profiles:** *Private: only people voting and giving
-  feedback* (preselected) or *Public: on the leaderboard, with a page
-  anyone can see*. One line under each says what it means.
+- **Who can see your profiles:** *Public: on the leaderboard, with a page
+  anyone can see* (preselected) or *Private: only people voting and giving
+  feedback*. One line under each says what it means.
 - **Email me when I get feedback or replies:** a checkbox, ticked by
   default (Decision Q3).
 
@@ -366,7 +365,8 @@ All settled 2026-12-03:
   always means feedback on profiles.
 - **Q2:** no badge on the site owner's feedback.
 - **Q3:** email notifications are chosen at signup, on by default.
-- **Q4:** public or private is chosen at signup, private by default; private
+- **Q4:** public or private is chosen at signup, public by default (changed
+  from private on 2026-12-04); private
   accounts are asked once more when a profile first reaches the top half.
 - **Q5:** duplicated profiles link to the version they came from, visible to
   the owner only.

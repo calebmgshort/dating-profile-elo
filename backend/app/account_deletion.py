@@ -36,7 +36,6 @@ def strip_rated_profile(session: Session, profile: Profile, now: datetime) -> No
     for field, value in _CLEARED_PROFILE_FIELDS.items():
         setattr(profile, field, value)
     profile.status = DELETED
-    profile.is_public = False
     profile.funding = None
     profile.allocation_remaining = 0
     profile.updated_at = now
@@ -86,6 +85,7 @@ def delete_account(session: Session, user: User) -> list[str]:
 
     release_username(session, user)
     user.username = None
+    user.is_public = False
     user.email = None
     user.password_hash = None
     user.birth_date = user.birth_date.replace(day=1)

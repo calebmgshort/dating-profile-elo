@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, select
@@ -25,6 +25,7 @@ def _normalize_email(email: str) -> str:
 def _user_read(user: User) -> UserRead:
     return UserRead(
         id=user.id, email=user.email, username=user.username, email_notifications=user.email_notifications,
+        is_public=user.is_public,
         gender=user.gender, birth_date=user.birth_date, karma=user.karma, credits=user.credits,
     )
 
@@ -58,6 +59,7 @@ def signup(
         gender=user_in.gender,
         birth_date=user_in.birth_date,
         email_notifications=user_in.email_notifications,
+        is_public=user_in.is_public,
     )
     set_username(session, user, username)
     record_event(session, visit, "signup", user.id)
@@ -96,11 +98,16 @@ def update_current_user(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    """Change the username or the email notification setting."""
+    """Change the username, the email notification setting or whether the
+    account is public. Choosing public or private here, either way, also
+    answers the top-half question for good."""
     if body.username is not None:
         set_username(session, current_user, check_username(session, body.username, current_user))
     if body.email_notifications is not None:
         current_user.email_notifications = body.email_notifications
+    if body.is_public is not None:
+        current_user.is_public = body.is_public
+        current_user.visibility_chosen_at = datetime.now(timezone.utc)
     session.add(current_user)
     session.commit()
     session.refresh(current_user)

@@ -3,9 +3,13 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import Container from "@mui/material/Container";
+import FormControl from "@mui/material/FormControl";
 import FormControlLabel from "@mui/material/FormControlLabel";
+import FormLabel from "@mui/material/FormLabel";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
+import Radio from "@mui/material/Radio";
+import RadioGroup from "@mui/material/RadioGroup";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
@@ -24,6 +28,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [emailNotifications, setEmailNotifications] = useState(true);
+  const [isPublic, setIsPublic] = useState(true);
   const [gender, setGender] = useState<Gender | "">("");
   const [birthDate, setBirthDate] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +53,7 @@ export default function LoginPage() {
           gender,
           birth_date: birthDate,
           email_notifications: emailNotifications,
+          is_public: isPublic,
         });
       }
     } catch (err) {
@@ -118,6 +124,25 @@ export default function LoginPage() {
                 InputLabelProps={{ shrink: true }}
                 required
               />
+              <FormControl>
+                <FormLabel id="visibility-label">Who can see your profiles?</FormLabel>
+                <RadioGroup
+                  aria-labelledby="visibility-label"
+                  value={isPublic ? "public" : "private"}
+                  onChange={(e) => setIsPublic(e.target.value === "public")}
+                >
+                  <VisibilityOption
+                    value="public"
+                    title="Public"
+                    description="Your best profiles appear on the leaderboard, and anyone can see all your submitted profiles on your page."
+                  />
+                  <VisibilityOption
+                    value="private"
+                    title="Private"
+                    description="Only people voting and giving feedback see them. Only you see where they rank."
+                  />
+                </RadioGroup>
+              </FormControl>
               <FormControlLabel
                 control={
                   <Checkbox
@@ -157,5 +182,25 @@ export default function LoginPage() {
         </Stack>
       </Box>
     </Container>
+  );
+}
+
+function VisibilityOption({ value, title, description }: { value: string; title: string; description: string }) {
+  return (
+    <FormControlLabel
+      value={value}
+      control={<Radio data-track={`signup_visibility_${value}`} />}
+      sx={{ alignItems: "flex-start", mt: 1, "& .MuiRadio-root": { pt: 0.25 } }}
+      label={
+        <Box>
+          <Typography variant="body2" fontWeight={600}>
+            {title}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {description}
+          </Typography>
+        </Box>
+      }
+    />
   );
 }

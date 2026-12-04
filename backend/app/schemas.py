@@ -20,12 +20,14 @@ class SignupRequest(LoginRequest):
     gender: Gender
     birth_date: date
     email_notifications: bool = True
+    is_public: bool = True
 
 
 class AccountUpdate(SQLModel):
     # Each is left as it is when missing.
     username: str | None = None
     email_notifications: bool | None = None
+    is_public: bool | None = None
 
 
 class AccountDelete(SQLModel):
@@ -38,6 +40,7 @@ class UserRead(SQLModel):
     email: str
     username: str
     email_notifications: bool
+    is_public: bool
     gender: str
     birth_date: date
     karma: int
@@ -124,13 +127,11 @@ class ProfileCreate(SQLModel):
     religion: str | None = None
     politics: str | None = None
     bio: str = ""
-    is_public: bool = True
 
 
 class ProfileUpdate(SQLModel):
     # Changeable at any time.
     label: str | None = None
-    is_public: bool | None = None
     # Card content: drafts only.
     display_name: str | None = None
     gender: Gender | None = None
@@ -202,7 +203,13 @@ class ProfileRead(ProfileCardRead):
     is_mine: bool
     status: str
     submitted_at: datetime | None
-    is_public: bool
+    # The owner's username, for a link to their page: set only when the
+    # account is public, or for the owner themself.
+    owner_username: str | None = None
+    # Owner only: true when this is a good moment to ask them to make their
+    # account public - it's private, they haven't chosen since signup, and
+    # this profile has a ready result in the top half.
+    suggest_going_public: bool = False
     # What its owner has allocated to it (app.allocation): "karma",
     # "credits" or None, and how many votes' worth is left. Owner only:
     # None and 0 for anyone else.
@@ -215,6 +222,24 @@ class ProfileRead(ProfileCardRead):
     updated_at: datetime
     # None for drafts, which aren't rated.
     ranking: RankingRead | None
+
+
+class UserPageProfileRead(SQLModel):
+    """One profile on a public user page. Every submitted profile shows its
+    card; only those in the top half show their rating, as on the
+    leaderboard (`leaderboard` is then what the leaderboard returns)."""
+
+    card: ProfileCardRead
+    submitted_at: datetime | None
+    leaderboard: ProfileRead | None
+
+
+class UserPageRead(SQLModel):
+    username: str
+    # The first day of the month they joined; the page shows the month only.
+    joined: date
+    # Submitted profiles, newest first.
+    profiles: list[UserPageProfileRead]
 
 
 class AllocationCreate(SQLModel):

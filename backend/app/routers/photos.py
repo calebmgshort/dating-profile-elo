@@ -125,15 +125,16 @@ def get_photo_image(
     current_user: User | None = Depends(get_current_user_optional),
 ):
     """The owner can always see their photo. Anyone else only through a
-    profile that has been submitted for rating: a public one for anybody, a
-    private one for logged-in users (who may be shown it to vote on). Photos
-    used only on drafts, or on no profile, stay private."""
+    profile that has been submitted for rating: a public account's for
+    anybody, a private account's for logged-in users (who may be shown it to
+    vote on). Photos used only on drafts, or on no profile, stay private."""
     photo = session.get(Photo, photo_id)
     if photo is None:
         raise HTTPException(status_code=404, detail="Photo not found")
     if current_user is None or current_user.id != photo.owner_id:
+        owner = session.get(User, photo.owner_id)
         visible = any(
-            profile.status != DRAFT and (profile.is_public or current_user is not None)
+            profile.status != DRAFT and (owner.is_public or current_user is not None)
             for profile in _profiles_using(photo.id, session)
         )
         if not visible:

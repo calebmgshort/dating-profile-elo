@@ -83,6 +83,15 @@ class User(SQLModel, table=True):
     username_key: str | None = Field(default=None, unique=True, index=True)
     # Whether to email them about feedback and replies. Chosen at signup.
     email_notifications: bool = Field(default=True)
+    # Public accounts' profiles appear on the leaderboard (top half only)
+    # and on their page, /u/:username. Private accounts' profiles are still
+    # compared, rated and given feedback; only their owner sees where they
+    # rank. Chosen at signup, public by default.
+    is_public: bool = Field(default=True)
+    # When they last chose public or private on /account or in answer to
+    # the top-half question; None if never. Private accounts that haven't
+    # chosen since signup are asked once, when a profile first does well.
+    visibility_chosen_at: datetime | None = None
     # Both required at signup, which turns away anyone under MINIMUM_AGE.
     # Kept after deletion, the birth date cut to its month, so the votes
     # this user cast can still be split by who cast them.
@@ -151,10 +160,9 @@ class Profile(SQLModel, table=True):
 
     status: str = Field(default=DRAFT, index=True)
     submitted_at: datetime | None = None
-    # Whether the profile is shown on the public leaderboard. Private
-    # profiles are still compared and rated; only their owner sees where
-    # they rank. Changeable at any time, since it isn't card content.
-    is_public: bool = Field(default=True)
+    # The profile this one was duplicated from, if any: its previous
+    # version. Only its owner sees the chain (GET /profiles/{id}/versions).
+    duplicated_from_id: str | None = Field(default=None, foreign_key="profile.id", index=True)
     # What its owner has allocated to it from their wallet (app.allocation):
     # the currency (KARMA, CREDITS, or None for nothing allocated) and how
     # much of it is left, always a whole number of votes' worth. Funded
