@@ -24,8 +24,7 @@ What's in this design:
 4. **Threads**: replies between a profile's owner and the person who gave
    the feedback.
 5. **Notifications** so owners know feedback arrived.
-6. **Reporting, blocking and moderation** for everything users write or
-   upload.
+6. **Reporting and moderation** for everything users write or upload.
 
 Not in this design: private messages, avatars or account photos, karma for
 feedback, credits for feedback.
@@ -67,13 +66,14 @@ for the others below. (Decision Q1.)
   the site's name and the like.
 - **A username is only the public face of an account.** The account itself
   is what's identified: one per email address, with a fixed internal id.
-  Blocks, reports, suspensions, reputation and feedback all attach to the
+  Reports, warnings, suspensions, reputation and feedback all attach to the
   account, never to the username, so changing a username dodges nothing.
   Email addresses are never shown to anyone.
 - Changeable on `/account` any time. A freed name is held for 30 days before
   someone else can take it, so nobody can immediately pose as the previous
   owner.
-- Reportable (impersonation, offensive). Moderation can force a change.
+- Reportable (impersonation, offensive). Moderation can suspend the account;
+  there's no forced username change (dropped 2026-12-05).
 - A username is separate from a profile's display name. The display name is
   part of the dating card, and voters still never see the username.
 - After account deletion, everything the account wrote shows as
@@ -137,7 +137,7 @@ Linked from: the leaderboard (each profile's owner), feedback threads (the
 feedback giver's name, if they're public), and the feedback queue (the
 owner's name, if public). Not from the voting page.
 
-Buttons on it: **Report** and **Block**.
+Buttons on it: **Report**.
 
 ## 3. Feedback
 
@@ -173,7 +173,7 @@ Buttons: **Send** and **Skip**. After either, the next profile loads.
 
 Which profile comes next is decided by feedback-reputation.md: the owner with
 the highest give-to-get standing first, then their profile with the least
-feedback. Profiles from blocked users, in either direction, never appear.
+feedback.
 
 Empty queue: "You've given feedback on every profile there is. Thank you!
 New profiles will show up here." With the public rule from
@@ -213,8 +213,9 @@ profile's owner and the writer. Either can reply, any number of times.
 
 - Replies: 1–2000 characters, plain text, links not clickable.
 - Replies can't be edited, but each person can delete their own.
-- Either person can **Block** the other from the thread. That ends the thread
-  and is a full block (see section 6).
+- Either person can **Report** the other from the thread (see section 6).
+  There's no blocking: an admin warns or suspends someone who behaves
+  badly.
 - Rate limit: 100 replies per person per day.
 
 Where threads appear:
@@ -237,8 +238,12 @@ Without them, feedback sits unread and threads die. So:
   hour per person (batched). On or off is chosen at signup, on by default
   (Decision Q3). A link in every email, and a switch on `/account`, turns
   them off. It uses the existing mailer.
+- **Moderation outcomes** become notifications too, alongside the emails
+  step 3 already sends: a warning or suspension to the account, and "your
+  report was dismissed" or "they were warned" to the reporter. These emails
+  go out whatever the email setting, since they're about the account.
 
-## 6. Reporting, blocking and moderation
+## 6. Reporting and moderation
 
 ### Reporting
 
@@ -257,48 +262,72 @@ twice does nothing.
 `Report` model: reporter, target type and id, text, created, and
 resolution (open, actioned or dismissed; by whom; when).
 
-### Blocking
+Built (step 3): reporting needs a login, the same as voting, and nobody can
+report their own things. The flag sits over the photo on the voting page's
+cards and in profile previews, and next to the username on user pages.
+Photos can't be reported on their own (decided 2026-12-05, to keep
+moderation simple): report the profile they're on.
 
-Either user can block the other from a user page or a thread. A block is
-between two accounts, not usernames: it holds whatever either one renames
-itself to. It works in both directions:
+A report changes nothing by itself: the reported profile stays in the
+reporter's voting pool until an admin acts (on the voting page, a new pair
+loads after reporting, so they aren't left looking at it).
 
-- their profiles never appear to each other in the feedback queue or on the
-  voting page (matchmaking leaves out pairs involving a blocked owner);
-- neither can give the other feedback or reply to the other;
-- existing feedback between them is hidden from both.
+### No blocking
 
-A block isn't announced. Blocks are listed on `/account` and can be undone
-there.
+There's no blocking, of any kind (decided 2026-12-05). Users report; an
+admin dismisses, warns or suspends. Hiding people from each other on the
+voting page was built and then dropped:
+
+- voting isn't an interaction (no messages or contact), so there's little
+  to protect anyone from there;
+- every hide removes a pair of voters from each other's pool, which costs
+  the most while the site is small;
+- "I don't like how they look" is what the site measures, so it shouldn't
+  also be a way to take someone out of it.
+
+Feedback and threads (steps 4–5) don't get blocking either: someone who
+behaves badly there is reported, then warned or suspended.
 
 ### Moderation
 
 Admins are the accounts listed in `ADMIN_EMAILS` (like
-`ANALYTICS_EXCLUDE_EMAILS`). They get `/admin/reports`: open reports, oldest
+`ANALYTICS_EXCLUDE_EMAILS`). They get `/admin/reports` (one tab of the
+Admin page, `/admin`, alongside site stats, accounts and Contact messages): open reports, oldest
 first, each showing the reported content, the reporter's text and who
 reported it.
 
 Actions:
 
-- **Hide:** the content disappears for everyone except admins. Hidden
-  feedback counts 0 toward its writer's reputation. A hidden profile leaves
-  the voting pool and the leaderboard; its rating stays.
-- **Dismiss:** nothing changes.
+- **Dismiss:** nothing changes. Each reporter is emailed that the report
+  was looked at and no action taken, with the admin's message if they
+  wrote one, and their own report quoted.
+- **Warn & resolve:** nothing changes on the account, but it's emailed a
+  warning with the admin's message (required), what was reported, and that
+  doing it again may lead to suspension. Each reporter is emailed that the
+  account was warned (not the admin's message to it). The reports page
+  shows how many times an account has been warned, so a repeat offender
+  stands out; so does the Users tab.
 - **Suspend user:** they can't log in, and everything they wrote or
   submitted is hidden until an admin lifts it. If a report suggests someone
-  is under 18, suspend first and look into it after.
-- **Force username change.**
+  is under 18, suspend first and look into it after. The admin must write a
+  message; they're emailed that they were suspended, what was reported, the
+  message, and a link to the Contact page.
 
-The admins get an email, through the existing mailer, for **every report
-and every block**:
+There's no hiding a single profile or piece of content, and no forced
+username change: both were built and then dropped (2026-12-05) to keep
+moderation to three choices: dismiss, warn, suspend. Feedback (step 4) will be reported and moderated
+the same way.
 
-- **Report:** the reporter's text, the reported content (or a description
-  of it, for photos), both usernames, and a link to it on `/admin/reports`.
+Built (step 3): a suspension can be lifted from the report ("Lift
+suspension"). Resolving a report resolves every open report about the same
+thing. The admin's message is kept on the report (`resolution_note`) and
+shown on the Resolved tab.
+
+The admins get an email, through the existing mailer, for **every report**:
+
+- **Report:** the reporter's text, the reported content, both usernames, and a link to it on `/admin/reports`.
   The subject line starts with the beginning of the reporter's text, so
   urgent reports stand out in the inbox.
-- **Block:** who blocked whom, and where (a user page or a thread, with a
-  link). Blocks are often the first sign of harassment that nobody reports.
-  The blocked person is still never told.
 
 
 ## Account deletion
@@ -310,7 +339,6 @@ Extends `app/account_deletion.py`:
   sense, and nobody's reputation counts change retroactively.
 - Feedback on their profiles goes with the profiles.
 - Reports they made stay, without the reporter. Reports about them stay.
-- Blocks are deleted.
 
 Deleting a submitted profile deletes the feedback on it and the threads. The
 writers' `given` counts are kept (a bare row with no text), so nobody loses
@@ -328,7 +356,8 @@ Added to the weekly report (see also feedback-reputation.md's metrics):
 - Re-submissions: profiles duplicated from a profile that had feedback
   (from `duplicated_from_id`), and how often the new version rated higher.
   That's the loop this design is for.
-- Reports, time to resolve, and blocks.
+- Reports, time to resolve, and how they were resolved (dismissed, warned,
+  suspended).
 - Public accounts: how many chose public at signup, and how many said yes
   to the top-half question.
 - Email notifications left on at signup, and turned off later.
@@ -348,12 +377,12 @@ schema changes (no migrations before deploy).
    `Profile.is_public`, the visibility choice at signup and on `/account`,
    the leaderboard change, `/u/:username`, the top-half question. Version history (`duplicated_from_id` and the
    owner's Versions list) fits here too.
-3. **Reporting, blocking and moderation** for profiles, photos and user
-   pages, with `/admin/reports` and admin emails.
+3. **Reporting and moderation** for profiles and user pages, with `/admin/reports` and admin emails.
 4. **Feedback entries and the queue:** the form, `/give-feedback`, the
    reputation from feedback-reputation.md, Helpful, the owner's view,
-   reports and blocks for feedback.
-5. **Threads and notifications**, with `/feedback`.
+   reports for feedback.
+5. **Threads and notifications**, with `/feedback`. Notifications include
+   moderation outcomes (warnings, suspensions, and what came of a report).
 6. **Feedback from the voting page.**
 7. **Report and metrics changes.**
 

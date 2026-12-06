@@ -2,14 +2,21 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import Grid from "@mui/material/Grid";
+import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
-import { ApiError, type ProfileCardData, type UserPage as UserPageData, getUserPage } from "../api";
+import {
+  ApiError,
+  type ProfileCardData,
+  type UserPage as UserPageData,
+  getUserPage,
+} from "../api";
 import ProfilePreviewDialog from "../components/ProfilePreviewDialog";
 import ProfileTile from "../components/ProfileTile";
+import ReportButton from "../components/ReportDialog";
 
 /** A public account's page: every submitted profile, with ratings only for
  *  those in the top half (the rest show their card alone). */
@@ -43,15 +50,19 @@ export default function UserPage() {
     );
   }
 
+  const isMe = user?.id === page.id;
+
   const joined = new Date(`${page.joined}T00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
   return (
     <Box>
-      <Typography variant="h4">{page.username}</Typography>
+      <Stack direction="row" alignItems="center" spacing={1}>
+        <Typography variant="h4">{page.username}</Typography>
+        {!isMe && <ReportButton target={{ type: "user", id: page.id, label: page.username }} />}
+      </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Joined {joined}
       </Typography>
-
       {page.profiles.length === 0 ? (
         <Typography>No profiles submitted for rating yet.</Typography>
       ) : (
@@ -69,7 +80,15 @@ export default function UserPage() {
         </Grid>
       )}
 
-      {previewing && <ProfilePreviewDialog profile={previewing} open onClose={() => setPreviewing(null)} />}
+      {previewing && (
+        <ProfilePreviewDialog
+          profile={previewing}
+          open
+          onClose={() => setPreviewing(null)}
+          reportable={!isMe}
+        />
+      )}
+
     </Box>
   );
 }

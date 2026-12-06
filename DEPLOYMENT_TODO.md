@@ -31,7 +31,11 @@ local-only shortcut, and tick items off as they're done.
       disk that logs everyone out on every deploy.
 - [ ] Move everything in `backend/.env` into the host's environment variables
       (no `.env` file on the server): `CONTACT_EMAIL_TO`, `REPORT_EMAIL_TO`,
-      `ANALYTICS_EXCLUDE_EMAILS`, `MAIL_BACKEND` and the mail credentials.
+      `ANALYTICS_EXCLUDE_EMAILS`, `ADMIN_EMAILS`, `MAIL_BACKEND` and the mail
+      credentials.
+- [ ] **`SITE_URL`** must be the live frontend's address. Links in the admin
+      emails (reports, suspensions, dismissals) use it, and it defaults to
+      `http://localhost:5173`.
 - [ ] **CORS.** `app/main.py` allows only `http://localhost:*`. Allow the real
       frontend origin, ideally from an environment variable.
 - [ ] **Frontend API URL.** Build with `VITE_API_URL` set to the live

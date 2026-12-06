@@ -24,7 +24,7 @@ def get_user_page(
     username can't be used to find out whether a private account exists.
     Owners see their own page as everyone else does."""
     user = session.exec(select(User).where(User.username_key == username_key(username))).first()
-    if user is None or not user.is_public:
+    if user is None or not user.is_public or user.suspended_at is not None:
         raise HTTPException(status_code=404, detail="User not found")
 
     profiles = session.exec(
@@ -34,6 +34,7 @@ def get_user_page(
     ).all()
     ranks = RankContext(session)
     return UserPageRead(
+        id=user.id,
         username=user.username,
         joined=user.created_at.date().replace(day=1),
         profiles=[

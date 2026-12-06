@@ -64,8 +64,9 @@ def _decode_user(credentials: HTTPAuthorizationCredentials | None, session: Sess
     except jwt.PyJWTError:
         return None
     user = session.get(User, payload.get("sub"))
-    # A deleted account's tokens stop working at once, not when they expire.
-    if user is None or user.deleted_at is not None:
+    # A deleted or suspended account's tokens stop working at once, not
+    # when they expire.
+    if user is None or user.deleted_at is not None or user.suspended_at is not None:
         return None
     return user
 

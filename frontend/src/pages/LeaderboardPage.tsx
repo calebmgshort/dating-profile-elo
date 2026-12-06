@@ -71,7 +71,12 @@ export default function LeaderboardPage() {
       )}
 
       {previewing && (
-        <ProfilePreviewDialog profile={previewing} open onClose={() => setPreviewing(null)} />
+        <ProfilePreviewDialog
+          profile={previewing}
+          open
+          onClose={() => setPreviewing(null)}
+          reportable={!previewing.is_mine}
+        />
       )}
     </Box>
   );

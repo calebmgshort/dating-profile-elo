@@ -80,7 +80,7 @@ When a feedback giver asks for the next profile:
 
 1. **Candidates:** submitted profiles that aren't theirs, that they haven't
    given feedback on, that they haven't skipped in the last 7 days, and whose
-   owner hasn't blocked them (or they the owner).
+   owner isn't suspended.
 2. **Pick the owner** with the highest `standing`. Ties go to the owner
    who has waited longest since their last feedback (or since they submitted,
    if they've had none).

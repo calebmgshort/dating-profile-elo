@@ -28,6 +28,8 @@ ServerEventName = Literal[
     "purchase_notify_opt_in",
     # The karma-test limit stopped someone funding another profile with karma.
     "karma_test_limit_hit",
+    # Moderation (docs/design/qualitative-feedback.md, section 6).
+    "report_sent",
 ]
 
 _BROWSER_ID = re.compile(r"[0-9a-f]{32}")

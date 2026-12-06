@@ -12,6 +12,7 @@ from app.allocation import can_pay_for_a_vote
 from app.matchmaking import MAX_TURNS_BEHIND, Candidate, target_rating_deviation
 from app.matchmaking import pick_pair as choose_pair
 from app.models import SUBMITTED, Comparison, Profile, VoterProfileInformation
+from app.moderation import suspended_user_ids
 
 # Someone counts as an active voter if they've voted within this window.
 # The number of active voters sets how certain a profile can realistically
@@ -22,13 +23,16 @@ _rng = random.Random()
 
 
 def votable_profiles(session: Session, voter_id: str) -> list[Profile]:
-    """Submitted profiles that aren't the voter's own. Variants of the same
-    person are deliberately allowed to meet: that pair answers "which version
-    of them works better" directly."""
+    """Submitted profiles that aren't the voter's own, nor a suspended
+    account's. Variants of the same person are deliberately allowed to
+    meet: that pair answers "which version of them works better" directly."""
+    left_out = {voter_id} | suspended_user_ids(session)
     return [
         profile
-        for profile in session.exec(select(Profile).where(Profile.status == SUBMITTED)).all()
-        if profile.owner_id != voter_id
+        for profile in session.exec(
+            select(Profile).where(Profile.status == SUBMITTED)
+        ).all()
+        if profile.owner_id not in left_out
     ]
 
 

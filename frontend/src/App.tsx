@@ -1,4 +1,5 @@
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import CalculateIcon from "@mui/icons-material/Calculate";
 import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
@@ -31,6 +32,7 @@ import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
 import WalletMenu from "./components/WalletMenu";
 import AccountPage from "./pages/AccountPage";
+import AdminPage from "./pages/AdminPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import ComparePage from "./pages/ComparePage";
 import ContactPage from "./pages/ContactPage";
@@ -65,6 +67,9 @@ const AUTHENTICATED_TABS: NavTab[] = [
   CONTACT_TAB,
 ];
 
+// Only for the accounts in ADMIN_EMAILS.
+const ADMIN_TAB = { path: "/admin", label: "Admin", icon: <AdminPanelSettingsIcon /> };
+
 // Contact links say where they came from, for context on bug reports.
 function contactLink(fromPath: string): string {
   return fromPath === "/contact" ? "/contact" : `/contact?from=${encodeURIComponent(fromPath)}`;
@@ -74,7 +79,7 @@ function NavBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const tabs = user ? AUTHENTICATED_TABS : PUBLIC_TABS;
+  const tabs = user ? (user.is_admin ? [...AUTHENTICATED_TABS, ADMIN_TAB] : AUTHENTICATED_TABS) : PUBLIC_TABS;
   // A profile's own page (/profiles/:id) still highlights "My profiles".
   const currentTab =
     tabs.find((tab) => location.pathname === tab.path || location.pathname.startsWith(`${tab.path}/`))
@@ -335,6 +340,14 @@ function AppShell() {
               element={
                 <RequireAuth>
                   <AccountPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/admin/*"
+              element={
+                <RequireAuth>
+                  <AdminPage />
                 </RequireAuth>
               }
             />

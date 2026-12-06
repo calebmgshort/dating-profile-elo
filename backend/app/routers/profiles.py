@@ -9,6 +9,7 @@ from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
 from app.models import DELETED, DRAFT, SUBMITTED, Comparison, Photo, Profile, ProfilePhoto, User
+from app.moderation import is_admin, profile_shown
 from app.profile_views import CARD_FIELDS, RankContext, missing_for_submission, ordered_photo_links, to_read
 from app.schemas import AllocationCreate, ProfileCreate, ProfilePhotosSet, ProfileRead, ProfileUpdate
 
@@ -48,8 +49,15 @@ def _get_viewable_profile(profile_id: str, user: User | None, session: Session) 
         raise HTTPException(status_code=404, detail="Profile not found")
     if user is not None and user.id == profile.owner_id:
         return profile
+    if is_admin(user) and profile.status == SUBMITTED:
+        return profile
     owner = session.get(User, profile.owner_id)
-    if profile.status != SUBMITTED or not owner.is_public or not RankContext(session).in_top_half(profile):
+    if (
+        profile.status != SUBMITTED
+        or not owner.is_public
+        or not profile_shown(profile, owner)
+        or not RankContext(session).in_top_half(profile)
+    ):
         raise HTTPException(status_code=404, detail="Profile not found")
     return profile
 
@@ -73,7 +81,10 @@ def list_leaderboard(
     statement = (
         select(Profile)
         .join(User, col(User.id) == col(Profile.owner_id))
-        .where(Profile.status == SUBMITTED)
+        .where(
+            Profile.status == SUBMITTED,
+            col(User.suspended_at).is_(None),
+        )
     )
     if current_user is None:
         statement = statement.where(col(User.is_public))

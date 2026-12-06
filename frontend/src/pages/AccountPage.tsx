@@ -50,6 +50,7 @@ export default function AccountPage() {
           </Stack>
         </Paper>
 
+
         <Paper variant="outlined" sx={{ p: 3, borderColor: "error.main" }}>
           <Typography variant="subtitle1" fontWeight={600} gutterBottom>
             Delete account

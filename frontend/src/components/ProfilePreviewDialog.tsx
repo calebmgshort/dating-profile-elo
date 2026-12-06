@@ -14,10 +14,13 @@ export default function ProfilePreviewDialog({
   profile,
   open,
   onClose,
+  reportable = false,
 }: {
   profile: ProfileCardData;
   open: boolean;
   onClose: () => void;
+  // Someone else's profile: offer to report it.
+  reportable?: boolean;
 }) {
   return (
     <Dialog fullScreen open={open} onClose={onClose}>
@@ -46,7 +49,7 @@ export default function ProfilePreviewDialog({
           </IconButton>
         </Box>
 
-        <ProfileCard profile={profile} />
+        <ProfileCard profile={profile} reportable={reportable} />
 
         <Typography
           variant="caption"

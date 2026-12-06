@@ -6,6 +6,7 @@ from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
 from app.models import DRAFT, Photo, Profile, ProfilePhoto, User
+from app.moderation import is_admin, profile_shown
 from app.profile_views import ordered_photo_links
 from app.schemas import LibraryPhotoRead
 from app.storage import (
@@ -127,16 +128,23 @@ def get_photo_image(
     """The owner can always see their photo. Anyone else only through a
     profile that has been submitted for rating: a public account's for
     anybody, a private account's for logged-in users (who may be shown it to
-    vote on). Photos used only on drafts, or on no profile, stay private."""
+    vote on). Photos used only on drafts, or on no profile, stay private.
+    Nor does anyone else see a photo or profile an admin hid, or a suspended
+    account's; admins see every photo on a submitted profile."""
     photo = session.get(Photo, photo_id)
     if photo is None:
         raise HTTPException(status_code=404, detail="Photo not found")
     if current_user is None or current_user.id != photo.owner_id:
         owner = session.get(User, photo.owner_id)
-        visible = any(
-            profile.status != DRAFT and (owner.is_public or current_user is not None)
-            for profile in _profiles_using(photo.id, session)
-        )
+        submitted = [profile for profile in _profiles_using(photo.id, session) if profile.status != DRAFT]
+        if is_admin(current_user):
+            # Whatever moderation hid, so they can judge reports.
+            visible = bool(submitted)
+        else:
+            visible = any(
+                profile_shown(profile, owner) and (owner.is_public or current_user is not None)
+                for profile in submitted
+            )
         if not visible:
             raise HTTPException(status_code=404, detail="Photo not found")
     return FileResponse(photo_file_path(photo.filename), media_type=photo.content_type)

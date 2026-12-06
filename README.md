@@ -77,8 +77,8 @@ and find out which one works best.
 - **Leaderboard**: the leaders only — submitted profiles of *public*
   accounts in the top half of all rated profiles (the bottom 50% never
   appear), ranked by rating, with a `~95%` confidence range shown as a bar
-  (`rating ± 1.96 × RD`). Accounts are private unless their owner chooses
-  public, at signup or on `/account`; a private account's profiles are still
+  (`rating ± 1.96 × RD`). Accounts are public unless their owner chooses
+  private, at signup or on `/account`; a private account's profiles are still
   compared and rated, but only their owner sees where they rank. A private
   owner is asked once, on a profile's page, when it first has a ready result
   in the top half.
@@ -86,6 +86,19 @@ and find out which one works best.
   of them, with ratings only for those in the top half.
 - **Versions**: duplicating a profile records which one it came from, and
   its owner sees every version side by side on the profile's page.
+- **Reporting**: a flag on the voting page's cards, in profile previews
+  and on user pages, with one "What's wrong?" box. Every report is emailed
+  to the admins (`ADMIN_EMAILS`). A report changes nothing by itself; only a
+  suspension takes anyone out of sight. Admins work through reports on
+  `/admin/reports`: dismiss (the reporter is emailed, with an optional
+  message), warn (the account is emailed the warning, the reporter that it
+  was warned) or suspend the account (no login, nothing it submitted shown;
+  they're emailed, with a required message). A suspension can be lifted
+  there.
+- **Admin tab** (`/admin`, admins only): an overview of how the site is
+  doing (totals right now, the last 30 days day by day, and the weekly usage
+  report's numbers for this or last week), the reports, a searchable list of
+  accounts, and the Contact page's messages.
 - **Accounts**: just an email and a password. Auth is a JWT bearer token
   handed out on signup/login and sent as `Authorization: Bearer <token>` on
   every subsequent request; the frontend stores it in `localStorage`. Images
@@ -101,6 +114,11 @@ and find out which one works best.
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
 | `/u/:username` | anyone      | A public account's page: its submitted profiles, rated ones in the top half with their rating |
 | `/contact`  | anyone         | Send a bug report or suggestion; it's saved and emailed to the site owner |
+| `/account`  | logged in only | Username, public or private, email setting, delete account |
+| `/admin` | admins only | The Admin tab. Overview: the site right now, the last 30 days day by day, and the weekly usage report's numbers for this or last week |
+| `/admin/reports` | admins only | Open reports, oldest first, and resolved ones, with what to do about each |
+| `/admin/users` | admins only | Every account, newest first, searchable by username or email, with its profiles, votes, wallet, reports and warnings |
+| `/admin/messages` | admins only | The latest 100 Contact page messages, with who sent them and how to reply |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
 | `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
 | `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and delete |
@@ -241,11 +259,11 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `POST /photos` | required | multipart upload into your library |
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
-| `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public account: anyone, private: logged-in voters) |
+| `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public account: anyone, private: logged-in voters), never once an admin suspended its owner; admins see any photo on a submitted profile |
 | `GET /profiles` | optional | leaderboard: top-half submitted profiles of public accounts, plus your own |
 | `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
 | `POST /profiles` | required | `{label, ...card fields}` → new draft |
-| `GET /profiles/{id}` | optional | owner: any status but deleted; others: a public account's submitted profile in the top half only |
+| `GET /profiles/{id}` | optional | owner: any status but deleted; others: a public account's submitted profile in the top half only, unless its owner is suspended; admins: any submitted profile |
 | `PATCH /profiles/{id}` | required, owner only | `label` any time; card fields drafts only (409 otherwise) |
 | `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
 | `DELETE /profiles/{id}` | required, owner only | a draft is removed; a submitted profile is stripped and hidden for good (its votes still count for others) |
@@ -256,6 +274,13 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
 | `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
 | `POST /contact` | optional | `{message, contact_email?, page?}` — saved, then emailed to `CONTACT_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
+| `POST /reports` | required | `{target_type: "profile" \| "user", target_id, text}` (1-2000 characters); emailed to every admin; changes nothing by itself; reporting the same thing again while it's open does nothing; 400 for your own |
+| `GET /admin/reports?status=open\|resolved` | admins only | open reports oldest first, or the latest resolved ones, with the reported card |
+| `POST /admin/reports/{id}/resolve` | admins only | `{action: "dismiss" \| "warn" \| "suspend", message}`; resolves every open report on the same thing. Warn and suspend need a message, emailed to the account; warn and dismiss (open reports only) email each reporter what came of it, dismiss with the message if any |
+| `POST /admin/reports/{id}/lift-suspension` | admins only | lift the suspension of the account behind the report |
+| `GET /admin/overview?week=this\|last\|YYYY-MM-DD&include_internal=` | admins only | the dashboard's numbers (`app.admin_stats`); your own use left out as in the weekly report unless `include_internal=true` |
+| `GET /admin/users?q=&offset=` | admins only | accounts, 50 at a time, newest first; `q` matches username or email |
+| `GET /admin/messages` | admins only | the latest 100 Contact page messages |
 | `GET /karma/rules` | — | the karma and credit numbers (earned per vote, cost per vote received, karma-test limit or null for none, starting karma, whether checkout is open) |
 | `GET /karma/result-cost` | — | how many votes a profile has typically needed to reach a ready result (median and 80th percentile); from real profiles once 20 have got there, from the simulator until then (`source`) |
 | `GET /store/packs` | — | the credit packs and their prices |

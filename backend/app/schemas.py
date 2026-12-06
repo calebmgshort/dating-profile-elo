@@ -41,6 +41,8 @@ class UserRead(SQLModel):
     username: str
     email_notifications: bool
     is_public: bool
+    # In ADMIN_EMAILS: sees the Admin tab (/admin).
+    is_admin: bool = False
     gender: str
     birth_date: date
     karma: int
@@ -235,6 +237,8 @@ class UserPageProfileRead(SQLModel):
 
 
 class UserPageRead(SQLModel):
+    # For reporting, which points at the account, not the name.
+    id: str
     username: str
     # The first day of the month they joined; the page shows the month only.
     joined: date
@@ -321,3 +325,186 @@ class ComparisonCreate(SQLModel):
     # shown first. Recorded only, to help spot careless voting later.
     response_ms: int | None = None
     shown_first_id: str | None = None
+
+
+# ---- reporting and moderation ----
+
+ReportTarget = Literal["profile", "user"]
+ReportAction = Literal["dismiss", "warn", "suspend"]
+
+
+class ReportCreate(SQLModel):
+    target_type: ReportTarget
+    # A profile id, or a user's account id (UserPageRead.id).
+    target_id: str
+    # What's wrong, in the reporter's words: 1-2000 characters.
+    text: str
+
+
+class ReportRead(SQLModel):
+    """A report, as the admins see it on /admin/reports."""
+
+    id: str
+    created_at: datetime
+    text: str
+    reporter_username: str | None
+    target_type: str
+    target_id: str
+    target_user_id: str
+    target_username: str | None
+    # The reported profile's card (profiles only).
+    card: ProfileCardRead | None = None
+    # Where things stand now, whatever this report's resolution.
+    target_user_suspended: bool = False
+    # How many times an admin has warned the account behind it, all reports.
+    target_user_warnings: int = 0
+    # Open reports about the same thing, this one included.
+    open_reports_on_target: int = 1
+    status: str
+    action: str | None
+    resolved_by_username: str | None
+    resolved_at: datetime | None
+    # What the admin wrote, which went into the email about it.
+    resolution_note: str | None = None
+
+
+class ReportResolve(SQLModel):
+    action: ReportAction
+    # Required to warn or suspend (it goes in the email to the account);
+    # optional to dismiss (added to the email to the reporter). Up to 2000
+    # characters.
+    message: str = ""
+
+
+# ---- admin dashboard (/admin, app.admin_stats) ----
+
+
+class NamedCount(SQLModel):
+    name: str
+    count: int
+
+
+class AdminRow(SQLModel):
+    """One line of a this-week-against-last-week table."""
+
+    label: str
+    this: int
+    last: int
+
+
+class AdminFlaggedUser(SQLModel):
+    user_id: str
+    username: str | None
+    votes: int
+    visits: int
+    median_response_ms: int | None
+    reasons: list[str]
+
+
+class AdminPool(SQLModel):
+    in_pool: int
+    ready: int
+    waiting: int
+    median_days_waiting: float | None
+    waiting_without_votes_this_week: int
+
+
+class AdminWouldPayPerson(SQLModel):
+    user_id: str
+    username: str | None
+    pay_clicks: int
+    opted_in: bool
+    last_pack: str | None
+    came_from: str | None
+    at_karma_test_limit: bool
+
+
+class AdminWouldPay(SQLModel):
+    clickers: int
+    opt_ins: int
+    # Either one reached means it's time to build real payments.
+    clickers_needed: int
+    opt_ins_needed: int
+    people: list[AdminWouldPayPerson]
+
+
+class AdminNow(SQLModel):
+    """The site right now, everyone included."""
+
+    users: int
+    public_users: int
+    suspended_users: int
+    submitted_profiles: int
+    votes: int
+    open_reports: int
+    messages_this_week: int
+
+
+class AdminDay(SQLModel):
+    day: date
+    visitors: int
+    signups: int
+    votes: int
+
+
+class AdminOverview(SQLModel):
+    week_label: str
+    week_start: date
+    internal_included: bool
+    headline: list[AdminRow]
+    funnel: list[AdminRow]
+    referrers: list[NamedCount]
+    landing_pages: list[NamedCount]
+    exit_pages: list[NamedCount]
+    visits: int
+    single_page_visits: int
+    login_visits: int
+    login_visits_completed: int
+    returning: int
+    previous_signups: int
+    flagged_users: list[AdminFlaggedUser]
+    votes_paid_with_karma: int
+    karma_spent: int
+    votes_paid_with_credits: int
+    free_votes: int
+    store_visits: list[NamedCount]
+    pool: AdminPool
+    would_pay: AdminWouldPay
+    now: AdminNow
+    trend: list[AdminDay]
+
+
+class AdminUserRow(SQLModel):
+    id: str
+    username: str | None
+    email: str | None
+    created_at: datetime
+    is_public: bool
+    is_admin: bool
+    suspended: bool
+    deleted: bool
+    submitted_profiles: int
+    votes_cast: int
+    karma: int
+    credits: int
+    # Reports about them or their things, and how many of those are open.
+    reports: int
+    open_reports: int
+    # Times an admin warned them.
+    warnings: int
+
+
+class AdminUsersPage(SQLModel):
+    total: int
+    users: list[AdminUserRow]
+
+
+class AdminMessage(SQLModel):
+    id: str
+    created_at: datetime
+    message: str
+    sender_username: str | None
+    # The account's email if they were logged in, else the one they gave.
+    reply_to: str | None
+    page: str | None
+    user_agent: str | None

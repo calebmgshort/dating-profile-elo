@@ -76,7 +76,7 @@ class User(SQLModel, table=True):
     email: str | None = Field(default=None, unique=True, index=True)
     password_hash: str | None = None
     # The account's public name (app.usernames), as typed. Only a face:
-    # everything else - blocks, reports, feedback - points at the id, so
+    # everything else - reports, feedback - points at the id, so
     # renaming dodges nothing. username_key is it lowercased, for
     # uniqueness ignoring case. Both None once the account is deleted.
     username: str | None = None
@@ -103,6 +103,9 @@ class User(SQLModel, table=True):
     credits: int = Field(default=0)
     created_at: datetime = Field(default_factory=_utcnow)
     deleted_at: datetime | None = None
+    # Set by an admin (app.routers.admin): they can't log in, and nothing
+    # they submitted is shown to anyone, until an admin lifts it.
+    suspended_at: datetime | None = None
 
 
 class UsernameHold(SQLModel, table=True):
@@ -286,3 +289,40 @@ class Event(SQLModel, table=True):
     # From a browser marked as the site owner's (visiting any page with
     # ?internal=1), so reports can leave it out (see app.reports).
     internal: bool = Field(default=False)
+
+
+# What a Report is about.
+REPORT_TARGETS = ("profile", "user")
+# Report.status values.
+REPORT_OPEN = "open"
+REPORT_ACTIONED = "actioned"
+REPORT_DISMISSED = "dismissed"
+# What an admin did about a report (Report.action): nothing (dismiss; the
+# reporter is told), warn the account behind it (it's told, and so is the
+# reporter), or suspend it (it's told).
+REPORT_ACTIONS = ("dismiss", "warn", "suspend")
+
+
+class Report(SQLModel, table=True):
+    """Someone telling the admins something they saw is wrong
+    (docs/design/qualitative-feedback.md, "Reporting"). Free text only; each
+    one is emailed to ADMIN_EMAILS as it arrives."""
+
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    # None once the reporter deletes their account; the report stays.
+    reporter_id: str | None = Field(default=None, foreign_key="user.id", index=True)
+    # One of REPORT_TARGETS, and that row's id.
+    target_type: str
+    target_id: str = Field(index=True)
+    # The account behind the target: its owner, or the user themself.
+    target_user_id: str = Field(foreign_key="user.id", index=True)
+    text: str
+    created_at: datetime = Field(default_factory=_utcnow, index=True)
+    status: str = Field(default=REPORT_OPEN, index=True)
+    action: str | None = None
+    # What the admin wrote when resolving it: put in the email to the
+    # suspended account, or to the reporter of a dismissed report.
+    resolution_note: str | None = None
+    resolved_by_id: str | None = Field(default=None, foreign_key="user.id")
+    resolved_at: datetime | None = None
+

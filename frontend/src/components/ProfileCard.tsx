@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { GENDER_LABELS, type ProfileCardData } from "../api";
 import { type HeightUnit, formatHeight, useHeightUnit } from "../height";
 import AuthImage, { preloadPhotos } from "./AuthImage";
+import ReportButton from "./ReportDialog";
 
 function infoChips(profile: ProfileCardData, heightUnit: HeightUnit) {
   const chips: { icon: React.ReactElement; label: string }[] = [];
@@ -36,7 +37,18 @@ function infoChips(profile: ProfileCardData, heightUnit: HeightUnit) {
   return chips;
 }
 
-export default function ProfileCard({ profile }: { profile: ProfileCardData }) {
+/** The card exactly as a voter sees it. `reportable` adds a flag button over
+ *  the photo to report the profile; `onReported` is called once a report
+ *  is sent. */
+export default function ProfileCard({
+  profile,
+  reportable = false,
+  onReported,
+}: {
+  profile: ProfileCardData;
+  reportable?: boolean;
+  onReported?: () => void;
+}) {
   const photos = profile.photos;
   const [index, setIndex] = useState(0);
   const heightUnit = useHeightUnit();
@@ -119,6 +131,12 @@ export default function ProfileCard({ profile }: { profile: ProfileCardData }) {
               ))}
             </Stack>
           </>
+        )}
+
+        {reportable && (
+          <Box sx={{ position: "absolute", top: 16, right: 8, zIndex: 1 }}>
+            <ReportButton overlay target={{ type: "profile", id: profile.id, label: "this profile" }} onReported={onReported} />
+          </Box>
         )}
 
         <Box

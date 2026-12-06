@@ -8,6 +8,7 @@ from app.analytics import Visit, get_visit, record_event
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.db import get_session
 from app.models import MINIMUM_AGE, User, age_on
+from app.moderation import is_admin
 from app.schemas import AccountDelete, AccountUpdate, LoginRequest, SignupRequest, Token, UserRead
 from app.storage import delete_photo_file
 from app.usernames import check_username, set_username
@@ -25,7 +26,7 @@ def _normalize_email(email: str) -> str:
 def _user_read(user: User) -> UserRead:
     return UserRead(
         id=user.id, email=user.email, username=user.username, email_notifications=user.email_notifications,
-        is_public=user.is_public,
+        is_public=user.is_public, is_admin=is_admin(user),
         gender=user.gender, birth_date=user.birth_date, karma=user.karma, credits=user.credits,
     )
 
@@ -80,6 +81,11 @@ def login(
     user = session.exec(select(User).where(User.email == email)).first()
     if user is None or not verify_password(user_in.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    if user.suspended_at is not None:
+        raise HTTPException(
+            status_code=403,
+            detail="This account has been suspended. If you think that's a mistake, use the Contact page.",
+        )
 
     record_event(session, visit, "login", user.id)
     session.commit()

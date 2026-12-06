@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from sqlmodel import Session, select, update
 
-from app.models import DELETED, DRAFT, SUBMITTED, ContactMessage, Event, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
+from app.models import DELETED, DRAFT, SUBMITTED, ContactMessage, Report, Event, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
 from app.usernames import release_username
 
 # What a deleted rated profile keeps: enough to analyse votes by who
@@ -78,6 +78,10 @@ def delete_account(session: Session, user: User) -> list[str]:
         contact.user_agent = None
         contact.ip = None
         session.add(contact)
+
+    # Reports they made stay, without the reporter; reports about them stay
+    # as they are.
+    session.exec(update(Report).where(Report.reporter_id == user.id).values(reporter_id=None))
 
     # Usage events stay in the metrics, but no longer lead to the account.
     # One statement, as there can be thousands.

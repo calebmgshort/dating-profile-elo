@@ -51,12 +51,13 @@ def missing_for_submission(profile: Profile, session: Session) -> list[str]:
 
 
 def to_card(profile: Profile, session: Session) -> ProfileCardRead:
+    links = ordered_photo_links(profile.id, session)
     return ProfileCardRead(
         id=profile.id,
         **{field: getattr(profile, field) for field in CARD_FIELDS},
         photos=[
             ProfilePhotoRead(photo_id=link.photo_id, position=link.position, caption=link.caption)
-            for link in ordered_photo_links(profile.id, session)
+            for link in links
         ],
     )
 

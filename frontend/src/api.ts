@@ -38,6 +38,8 @@ export interface User {
   // Public: their profiles appear on the leaderboard (top half only) and on
   // their page, /u/:username. Private: only they see where they rank.
   is_public: boolean;
+  // Listed in the server's ADMIN_EMAILS: sees /admin/reports.
+  is_admin: boolean;
   gender: Gender;
   // ISO date, e.g. "1995-06-15".
   birth_date: string;
@@ -293,6 +295,8 @@ export interface UserPageProfile {
 }
 
 export interface UserPage {
+  // The account's id, which reports point at.
+  id: string;
   username: string;
   // The first of the month they joined, e.g. "2026-12-01".
   joined: string;
@@ -471,4 +475,177 @@ export function updateAccount(changes: AccountChanges): Promise<User> {
 // Permanent. The password is asked for again as a safeguard.
 export function deleteAccount(password: string): Promise<void> {
   return request<void>("/auth/me", jsonBody("DELETE", { password }));
+}
+
+// ---- reporting ----
+
+export type ReportTargetType = "profile" | "user";
+
+// What's wrong, in the reporter's words (1-2000 characters). It changes
+// nothing by itself; reporting the same thing again while it's open does
+// nothing.
+export function sendReport(targetType: ReportTargetType, targetId: string, text: string): Promise<void> {
+  return request<void>("/reports", jsonBody("POST", { target_type: targetType, target_id: targetId, text }));
+}
+
+// An account you've hidden.
+// ---- admins ----
+
+export type ReportAction = "dismiss" | "warn" | "suspend";
+
+export interface AdminReport {
+  id: string;
+  created_at: string;
+  text: string;
+  reporter_username: string | null;
+  target_type: ReportTargetType;
+  target_id: string;
+  target_user_id: string;
+  target_username: string | null;
+  // The reported profile's card (profiles only).
+  card: ProfileCardData | null;
+  // Where things stand now.
+  target_user_suspended: boolean;
+  // Times an admin has warned the account behind it.
+  target_user_warnings: number;
+  open_reports_on_target: number;
+  status: "open" | "actioned" | "dismissed";
+  action: ReportAction | null;
+  resolved_by_username: string | null;
+  resolved_at: string | null;
+  // What the admin wrote, which went into the email about it.
+  resolution_note: string | null;
+}
+
+export function listReports(status: "open" | "resolved"): Promise<AdminReport[]> {
+  return request<AdminReport[]>(`/admin/reports?status=${status}`);
+}
+
+// message: required to warn or suspend (it goes in the email to the
+// account), optional to dismiss (it goes in the email to the reporter).
+export function resolveReport(reportId: string, action: ReportAction, message: string): Promise<AdminReport> {
+  return request<AdminReport>(`/admin/reports/${reportId}/resolve`, jsonBody("POST", { action, message }));
+}
+
+export function liftSuspension(reportId: string): Promise<AdminReport> {
+  return request<AdminReport>(`/admin/reports/${reportId}/lift-suspension`, { method: "POST" });
+}
+
+// ---- admin dashboard (/admin) ----
+
+export interface NamedCount {
+  name: string;
+  count: number;
+}
+
+// One line of a this-week-against-last-week table.
+export interface AdminRow {
+  label: string;
+  this: number;
+  last: number;
+}
+
+export interface AdminOverview {
+  week_label: string;
+  week_start: string;
+  internal_included: boolean;
+  headline: AdminRow[];
+  funnel: AdminRow[];
+  referrers: NamedCount[];
+  landing_pages: NamedCount[];
+  exit_pages: NamedCount[];
+  visits: number;
+  single_page_visits: number;
+  login_visits: number;
+  login_visits_completed: number;
+  returning: number;
+  previous_signups: number;
+  flagged_users: {
+    user_id: string;
+    username: string | null;
+    votes: number;
+    visits: number;
+    median_response_ms: number | null;
+    reasons: string[];
+  }[];
+  votes_paid_with_karma: number;
+  karma_spent: number;
+  votes_paid_with_credits: number;
+  free_votes: number;
+  store_visits: NamedCount[];
+  pool: {
+    in_pool: number;
+    ready: number;
+    waiting: number;
+    median_days_waiting: number | null;
+    waiting_without_votes_this_week: number;
+  };
+  would_pay: {
+    clickers: number;
+    opt_ins: number;
+    clickers_needed: number;
+    opt_ins_needed: number;
+    people: {
+      user_id: string;
+      username: string | null;
+      pay_clicks: number;
+      opted_in: boolean;
+      last_pack: string | null;
+      came_from: string | null;
+      at_karma_test_limit: boolean;
+    }[];
+  };
+  now: {
+    users: number;
+    public_users: number;
+    suspended_users: number;
+    submitted_profiles: number;
+    votes: number;
+    open_reports: number;
+    messages_this_week: number;
+  };
+  trend: { day: string; visitors: number; signups: number; votes: number }[];
+}
+
+// week: "this", "last" or any date in it (YYYY-MM-DD).
+export function getAdminOverview(week: string, includeInternal: boolean): Promise<AdminOverview> {
+  const params = new URLSearchParams({ week, include_internal: String(includeInternal) });
+  return request<AdminOverview>(`/admin/overview?${params}`);
+}
+
+export interface AdminUser {
+  id: string;
+  username: string | null;
+  email: string | null;
+  created_at: string;
+  is_public: boolean;
+  is_admin: boolean;
+  suspended: boolean;
+  deleted: boolean;
+  submitted_profiles: number;
+  votes_cast: number;
+  karma: number;
+  credits: number;
+  reports: number;
+  open_reports: number;
+  warnings: number;
+}
+
+export function listAdminUsers(q: string, offset: number): Promise<{ total: number; users: AdminUser[] }> {
+  const params = new URLSearchParams({ q, offset: String(offset) });
+  return request(`/admin/users?${params}`);
+}
+
+export interface AdminMessage {
+  id: string;
+  created_at: string;
+  message: string;
+  sender_username: string | null;
+  reply_to: string | null;
+  page: string | null;
+  user_agent: string | null;
+}
+
+export function listAdminMessages(): Promise<AdminMessage[]> {
+  return request<AdminMessage[]>("/admin/messages");
 }

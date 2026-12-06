@@ -119,7 +119,7 @@ export default function ComparePage() {
               alignItems="center"
               sx={{ width: "100%", maxWidth: 380, opacity: submitting ? 0.6 : 1 }}
             >
-              <ProfileCard profile={profile} />
+              <ProfileCard profile={profile} reportable onReported={loadNextPair} />
               <Button
                 variant="contained"
                 size="large"
