@@ -200,6 +200,8 @@ function AccountMenu({ email }: { email: string }) {
           data-track="nav_log_out"
           onClick={() => {
             setAnchor(null);
+            // Leave first, so a signed-in-only page doesn't send us to /login.
+            navigate("/welcome", { replace: true });
             logout();
           }}
         >
