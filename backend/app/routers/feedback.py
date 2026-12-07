@@ -4,7 +4,7 @@ the owner's and writer's views and Helpful
 profile comes next is app.feedback, notifications app.notifications)."""
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlmodel import Session, col, func, select
 
 from app.analytics import Visit, get_visit, record_event
@@ -298,6 +298,27 @@ def _received(session: Session, user: User, profile_id: str | None = None) -> li
 def list_received(session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     """Feedback on all of your submitted profiles, newest activity first."""
     return _sorted_threads([thread_read(session, f, current_user) for f in _received(session, current_user)])
+
+
+@router.get("/feedback/mine", response_model=list[FeedbackRead])
+def my_feedback_on(
+    profile_ids: list[str] = Query(default=[], max_length=10),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Your own feedback, if any, on each of these profiles: for the voting
+    page's "Give feedback" / "Edit your feedback" links. Says nothing about
+    anyone else's feedback, so voting stays about the card."""
+    if not profile_ids:
+        return []
+    rows = session.exec(
+        select(Feedback).where(
+            Feedback.writer_id == current_user.id,
+            col(Feedback.profile_id).in_(profile_ids),
+            col(Feedback.text).is_not(None),
+        )
+    ).all()
+    return [feedback_read(session, feedback) for feedback in rows]
 
 
 @router.get("/feedback/given", response_model=list[FeedbackThreadRead])

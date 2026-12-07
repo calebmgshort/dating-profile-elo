@@ -522,6 +522,13 @@ export function giveFeedback(
   return request<FeedbackEntry>(`/profiles/${profileId}/feedback`, jsonBody("POST", { text, source }));
 }
 
+// Your own feedback, if any, on each of these profiles (the voting page's pair).
+export function getMyFeedback(profileIds: string[]): Promise<FeedbackEntry[]> {
+  const params = new URLSearchParams();
+  profileIds.forEach((id) => params.append("profile_ids", id));
+  return request<FeedbackEntry[]>(`/feedback/mine?${params}`);
+}
+
 // The queue won't show it again for a week.
 export function skipFeedbackProfile(profileId: string): Promise<void> {
   return request<void>("/feedback/skip", jsonBody("POST", { profile_id: profileId }));

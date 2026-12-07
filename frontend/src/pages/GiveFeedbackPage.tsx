@@ -18,10 +18,8 @@ import {
   giveFeedback,
   skipFeedbackProfile,
 } from "../api";
+import { FEEDBACK_PLACEHOLDER } from "../components/FeedbackDialog";
 import ProfileCard from "../components/ProfileCard";
-
-const PLACEHOLDER =
-  "Which photo works best, and which would you drop? What would you change in the bio? What's your first impression?";
 
 type LoadState =
   | { status: "loading" }
@@ -135,7 +133,7 @@ export default function GiveFeedbackPage() {
           )}
           <TextField
             label="Your feedback"
-            placeholder={PLACEHOLDER}
+            placeholder={FEEDBACK_PLACEHOLDER}
             InputLabelProps={{ shrink: true }}
             multiline
             minRows={8}

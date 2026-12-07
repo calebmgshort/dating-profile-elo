@@ -326,3 +326,34 @@ def test_deleting_the_writers_account_removes_the_text_but_keeps_the_row(anon_cl
     [thread] = anon_client.get(f"/profiles/{profile['id']}/feedback", headers=auth(owner)).json()
     assert thread["entry"]["text"] is None and thread["entry"]["writer_username"] is None
     assert session.exec(select(FeedbackSkip)).all() == []
+
+
+# ---- from the voting page ----
+
+
+def test_your_own_feedback_on_a_pair(anon_client, session):
+    first, second = create_profile(anon_client), create_profile(anon_client)
+    me = fresh_token(anon_client)
+    mine = _give(anon_client, me, first["id"], "From the voting page", source="compare").json()
+    _give(anon_client, fresh_token(anon_client), second["id"], "Someone else's")
+
+    response = anon_client.get(
+        f"/feedback/mine?profile_ids={first['id']}&profile_ids={second['id']}", headers=auth(me)
+    )
+    assert response.status_code == 200
+    assert [(f["id"], f["text"]) for f in response.json()] == [(mine["id"], "From the voting page")]
+    assert session.get(Feedback, mine["id"]).source == "compare"
+    assert anon_client.get("/feedback/mine", headers=auth(me)).json() == []
+    assert anon_client.get(f"/feedback/mine?profile_ids={first['id']}").status_code == 401
+
+
+def test_feedback_from_the_voting_page_counts_like_any_other(anon_client, session):
+    owner = fresh_token(anon_client)
+    profile = create_profile(anon_client, token=owner)
+    writer = fresh_token(anon_client)
+    _give(anon_client, writer, profile["id"], "Nice", source="compare")
+    owner_id, writer_id = _me(anon_client, owner)["id"], _me(anon_client, writer)["id"]
+    now = datetime.now(timezone.utc)
+    result = standings(session, {owner_id, writer_id}, now)
+    assert result[writer_id].given == 1 and result[owner_id].received == 1
+    assert _give(anon_client, fresh_token(anon_client), profile["id"], source="elsewhere").status_code == 422

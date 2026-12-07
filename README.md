@@ -87,7 +87,9 @@ and find out which one works best.
 - **Versions**: duplicating a profile records which one it came from, and
   its owner sees every version side by side on the profile's page.
 - **Feedback**: anyone logged in can write feedback (1-2000 characters) on
-  someone else's submitted profile, one entry each, from `/give-feedback`.
+  someone else's submitted profile, one entry each, from `/give-feedback`
+  or from a "Give feedback" link under each card on the voting page (a
+  dialog that never shows whose profile it is).
   The queue shows one profile at a time, ordered by a hidden give-to-get
   standing (`app/feedback.py`, docs/design/feedback-reputation.md): owners
   who give feedback, especially feedback marked helpful, get theirs sooner.
@@ -299,6 +301,7 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `POST /profiles/{id}/feedback` | required | `{text, source?}`: give feedback on someone else's submitted profile; 409 if you already have; 30 a day |
 | `PATCH /feedback/{id}` · `DELETE /feedback/{id}` | required, writer only | edit (marked "edited") or delete your entry |
 | `GET /profiles/{id}/feedback` | required, owner only | every entry on your submitted profile with its thread, newest activity first |
+| `GET /feedback/mine?profile_ids=` | required | your own feedback, if any, on up to 10 profiles (the voting page's pair) |
 | `GET /feedback/received` · `GET /feedback/given` | required | threads on your profiles, or ones you wrote, newest activity first |
 | `POST /feedback/{id}/replies` | required, owner or writer | `{text}` (1-2000 characters, 100 a day); notifies the other person |
 | `DELETE /replies/{id}` | required, author only | delete your reply |

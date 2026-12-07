@@ -203,6 +203,12 @@ pair. Closing or sending returns to the same pair; voting stays one click.
 The dialog doesn't show the owner's username, so voting stays about the card.
 The username appears later, in the thread.
 
+Built (step 6): the link sits under each card's vote button. Time spent in
+the dialog counts toward the vote's response time, like any other time
+spent looking at the pair; only very fast votes are flagged. Entries written
+here are stored with `source = "compare"`, for the metrics in step 7, and
+count toward standing exactly like ones from the queue.
+
 ### Version history (owner only)
 
 Duplicating a submitted profile records which profile the copy came from

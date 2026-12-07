@@ -9,7 +9,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
-import { ApiError, type ComparisonPair, getNextComparison, submitComparison } from "../api";
+import {
+  ApiError,
+  type ComparisonPair,
+  type FeedbackEntry,
+  getMyFeedback,
+  getNextComparison,
+  submitComparison,
+} from "../api";
+import FeedbackDialog from "../components/FeedbackDialog";
 import ProfileCard from "../components/ProfileCard";
 import { useKarmaRules } from "../karmaRules";
 import { storeLink } from "../store";
@@ -27,6 +35,12 @@ export default function ComparePage() {
   const { setKarma } = useAuth();
   // When the current pair appeared, for the vote's response time.
   const shownAt = useRef(0);
+  // Your own feedback on the pair's profiles, by profile id, for the
+  // "Give feedback" / "Edit your feedback" links.
+  const [myFeedback, setMyFeedback] = useState<Record<string, FeedbackEntry>>({});
+  // The profile the feedback dialog is open for. Time spent writing counts
+  // toward the vote's response time: it's time spent looking at the pair.
+  const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
 
   const loadNextPair = useCallback(() => {
     setState({ status: "loading" });
@@ -34,7 +48,11 @@ export default function ComparePage() {
       .then((pair) => {
         setKarma(pair.voter_karma);
         shownAt.current = performance.now();
+        setMyFeedback({});
         setState({ status: "ready", pair });
+        getMyFeedback([pair.profile_a.id, pair.profile_b.id])
+          .then((entries) => setMyFeedback(Object.fromEntries(entries.map((e) => [e.profile_id, e]))))
+          .catch(() => {});
       })
       .catch((error) => {
         if (error instanceof ApiError && error.status === 404) {
@@ -131,6 +149,19 @@ export default function ComparePage() {
               >
                 Pick this profile
               </Button>
+              <Link
+                component="button"
+                type="button"
+                variant="body2"
+                underline="hover"
+                color="text.secondary"
+                disabled={submitting}
+                data-track="compare_feedback_open"
+                data-track-side={index === 0 ? "first" : "second"}
+                onClick={() => setFeedbackFor(profile.id)}
+              >
+                {myFeedback[profile.id] ? "Edit your feedback" : "Give feedback"}
+              </Link>
             </Stack>
           );
         })}
@@ -144,6 +175,15 @@ export default function ComparePage() {
           Tie / can't decide
         </Button>
       </Box>
+      <FeedbackDialog
+        profileId={feedbackFor}
+        existing={feedbackFor ? (myFeedback[feedbackFor] ?? null) : null}
+        onClose={(saved) => {
+          // Back to the same pair.
+          if (saved) setMyFeedback((mine) => ({ ...mine, [saved.profile_id]: saved }));
+          setFeedbackFor(null);
+        }}
+      />
     </Stack>
   );
 }
