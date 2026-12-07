@@ -117,7 +117,7 @@ def test_only_the_owner_sees_the_feedback_on_a_profile(anon_client):
     _give(anon_client, second, profile["id"], "Second")
 
     entries = anon_client.get(f"/profiles/{profile['id']}/feedback", headers=auth(owner)).json()
-    assert [e["text"] for e in entries] == ["Second", "First"]  # newest first
+    assert [e["entry"]["text"] for e in entries] == ["Second", "First"]  # newest first
     assert anon_client.get(f"/profiles/{profile['id']}/feedback", headers=auth(first)).status_code == 404
     assert anon_client.get(f"/profiles/{profile['id']}/feedback").status_code == 401
 
@@ -239,7 +239,7 @@ def test_the_queue_leaves_out_own_given_skipped_and_suspended(anon_client, sessi
     assert _next(anon_client, giver).json()["card"]["id"] == skipped["id"]
 
 
-def test_the_queue_names_public_owners_only(anon_client):
+def test_the_queue_names_the_owner_and_says_if_public(anon_client):
     giver = fresh_token(anon_client)
     public = anon_client.post("/auth/signup", json=signup_body("pub@example.com")).json()["access_token"]
     create_profile(anon_client, token=public)
@@ -254,7 +254,9 @@ def test_the_queue_names_public_owners_only(anon_client):
     private_profile = create_profile(anon_client, token=private)
     anon_client.post("/feedback/skip", json={"profile_id": _next(anon_client, other_giver).json()["card"]["id"]}, headers=auth(other_giver))
     item = _next(anon_client, other_giver).json()
-    assert item["card"]["id"] == private_profile["id"] and item["owner_username"] is None
+    # Named, as the design says, but not linked: a private account has no page.
+    assert item["card"]["id"] == private_profile["id"]
+    assert item["owner_username"] == _me(anon_client, private)["username"] and item["owner_is_public"] is False
 
 
 def test_the_queue_needs_a_login(anon_client):
@@ -321,6 +323,6 @@ def test_deleting_the_writers_account_removes_the_text_but_keeps_the_row(anon_cl
     anon_client.post("/feedback/skip", json={"profile_id": create_profile(anon_client)["id"]}, headers=auth(writer))
     anon_client.request("DELETE", "/auth/me", json={"password": "password123"}, headers=auth(writer))
 
-    [entry] = anon_client.get(f"/profiles/{profile['id']}/feedback", headers=auth(owner)).json()
-    assert entry["text"] is None and entry["writer_username"] is None
+    [thread] = anon_client.get(f"/profiles/{profile['id']}/feedback", headers=auth(owner)).json()
+    assert thread["entry"]["text"] is None and thread["entry"]["writer_username"] is None
     assert session.exec(select(FeedbackSkip)).all() == []

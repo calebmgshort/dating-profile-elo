@@ -369,19 +369,89 @@ class FeedbackQueueRead(SQLModel):
     """The next profile in the feedback queue."""
 
     card: ProfileCardRead
-    # Set only when the owner's account is public, for a link to their page.
+    # Whose profile it is (docs/design/qualitative-feedback.md, "The feedback
+    # queue"); linked to their page only when the account is public.
     owner_username: str | None
+    owner_is_public: bool
+
+
+class ReplyCreate(SQLModel):
+    # 1-2000 characters, plain text.
+    text: str
+
+
+class ReplyRead(SQLModel):
+    id: str
+    # None once removed (its author deleted their account).
+    text: str | None
+    created_at: datetime
+    # None once the author's account is deleted.
+    author_username: str | None
+    author_is_public: bool
+    # Whether the viewer wrote it (and so can delete it).
+    mine: bool
+
+
+class FeedbackThreadRead(SQLModel):
+    """A feedback entry with its thread, as one of its two people sees it."""
+
+    entry: FeedbackRead
+    replies: list[ReplyRead]
+    # "owner" (it's on your profile) or "writer" (you wrote it).
+    role: Literal["owner", "writer"]
+    # The profile it's about, as voters see it.
+    card: ProfileCardRead
+    # Owner only: the profile's private label.
+    profile_label: str | None
+    # Writer only: whose profile it is, linked only if the account is public.
+    owner_username: str | None
+    owner_is_public: bool
+    # The entry's or its latest reply's time, whichever is later.
+    last_activity: datetime
+    # Whether the viewer has an unread notification about it.
+    unread: bool
+
+
+class NotificationRead(SQLModel):
+    id: str
+    kind: str
+    # What it says and where it leads, worked out when read
+    # (app.notifications.describe).
+    text: str
+    link: str
+    created_at: datetime
+    read: bool
+
+
+class NotificationsRead(SQLModel):
+    notifications: list[NotificationRead]
+    unread: int
+    # Unread notifications about feedback and replies, for the badge on the
+    # Feedback nav link.
+    unread_feedback: int
+
+
+class NotificationsMarkRead(SQLModel):
+    # Mark these read; or every one about these feedback entries; or all.
+    ids: list[str] = []
+    feedback_ids: list[str] = []
+    all: bool = False
+
+
+class UnsubscribeRequest(SQLModel):
+    token: str
 
 
 # ---- reporting and moderation ----
 
-ReportTarget = Literal["profile", "user", "feedback"]
+ReportTarget = Literal["profile", "user", "feedback", "reply"]
 ReportAction = Literal["dismiss", "warn", "suspend"]
 
 
 class ReportCreate(SQLModel):
     target_type: ReportTarget
-    # A profile id, a user's account id (UserPageRead.id) or a feedback id.
+    # A profile id, a user's account id (UserPageRead.id), or a feedback
+    # or reply id.
     target_id: str
     # What's wrong, in the reporter's words: 1-2000 characters.
     text: str
@@ -400,7 +470,7 @@ class ReportRead(SQLModel):
     target_username: str | None
     # The reported profile's card, or for feedback, the card it was about.
     card: ProfileCardRead | None = None
-    # The reported feedback's text (feedback only; None once removed).
+    # The reported feedback's or reply's text (None once removed).
     feedback_text: str | None = None
     # Where things stand now, whatever this report's resolution.
     target_user_suspended: bool = False

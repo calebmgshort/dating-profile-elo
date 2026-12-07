@@ -36,6 +36,11 @@ local-only shortcut, and tick items off as they're done.
 - [ ] **`SITE_URL`** must be the live frontend's address. Links in the admin
       emails (reports, suspensions, dismissals) use it, and it defaults to
       `http://localhost:5173`.
+- [ ] **Notification emails run inside the web server.** `app/main.py`
+      starts a loop that sends the hourly digests every 5 minutes. With more
+      than one worker or instance, each would run it and could send the same
+      digest twice. Run one instance, or set `NOTIFICATION_SWEEP=off` on all
+      but one, or move `app.notifications.send_due_emails` to a cron job.
 - [ ] **CORS.** `app/main.py` allows only `http://localhost:*`. Allow the real
       frontend origin, ideally from an environment variable.
 - [ ] **Frontend API URL.** Build with `VITE_API_URL` set to the live

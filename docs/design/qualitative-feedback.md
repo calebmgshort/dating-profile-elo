@@ -187,8 +187,9 @@ API (the writer's own view comes with `/feedback` in step 5), the owner's
 **Report**, and the counts on user pages. Feedback can be reported only by
 the profile's owner, since nobody else sees it; the admin sees the text and
 the profile it was on. Feedback from a suspended account is hidden from the
-owner while the suspension lasts. The queue says whose profile it is
-only for public accounts ("By someone with a private account" otherwise).
+owner while the suspension lasts. The queue and threads always show the
+owner's username, as above; it links to their page only for a public
+account (a private account has none).
 
 Feedback written by the site owner looks the same as anyone's, under their
 username, with no badge. (Decision Q2.)
@@ -237,6 +238,11 @@ Where threads appear:
 - **Both:** `/feedback` also has a **Received** tab, collecting entries
   across all of the user's profiles, so they don't have to visit each one.
 
+Built (step 5): `/feedback` with Received and Given tabs; the owner's
+profile page shows the same threads. A thread ends when the other person is
+suspended or deletes their account. Replies by a suspended account are
+hidden while it lasts. Either person can report the other's replies.
+
 ## 5. Notifications
 
 Without them, feedback sits unread and threads die. So:
@@ -251,6 +257,16 @@ Without them, feedback sits unread and threads die. So:
   step 3 already sends: a warning or suspension to the account, and "your
   report was dismissed" or "they were warned" to the reporter. These emails
   go out whatever the email setting, since they're about the account.
+
+Built (step 5): a bell in the app bar lists every notification (newest
+30), and the Feedback link shows how many are about feedback. They're
+checked every minute while the site is open. Seeing a thread marks its
+notifications read, and read ones aren't emailed. An edit to feedback that
+hasn't been read yet doesn't add a second notification. The hourly digest
+is sent by a loop in the server (`app/notifications.py`): the first
+notification in an hour goes out at once, the rest together when the hour
+is up. The unsubscribe link needs no login and is signed so it can't be
+used to log in.
 
 ## 6. Reporting and moderation
 

@@ -83,6 +83,9 @@ class User(SQLModel, table=True):
     username_key: str | None = Field(default=None, unique=True, index=True)
     # Whether to email them about feedback and replies. Chosen at signup.
     email_notifications: bool = Field(default=True)
+    # When they were last sent a notification email: they get at most one
+    # an hour (app.notifications).
+    last_notification_email_at: datetime | None = None
     # Public accounts' profiles appear on the leaderboard (top half only)
     # and on their page, /u/:username. Private accounts' profiles are still
     # compared, rated and given feedback; only their owner sees where they
@@ -292,7 +295,7 @@ class Event(SQLModel, table=True):
 
 
 # What a Report is about.
-REPORT_TARGETS = ("profile", "user", "feedback")
+REPORT_TARGETS = ("profile", "user", "feedback", "reply")
 # Report.status values.
 REPORT_OPEN = "open"
 REPORT_ACTIONED = "actioned"
@@ -361,4 +364,51 @@ class FeedbackSkip(SQLModel, table=True):
     giver_id: str = Field(foreign_key="user.id", primary_key=True)
     profile_id: str = Field(foreign_key="profile.id", primary_key=True)
     skipped_at: datetime = Field(default_factory=_utcnow)
+
+
+class FeedbackReply(SQLModel, table=True):
+    """One reply in a feedback entry's thread, between exactly two people:
+    the profile's owner and the feedback's writer
+    (docs/design/qualitative-feedback.md, "Threads")."""
+
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    feedback_id: str = Field(foreign_key="feedback.id", index=True)
+    author_id: str = Field(foreign_key="user.id", index=True)
+    # None once removed: its author deleted their account.
+    text: str | None
+    created_at: datetime = Field(default_factory=_utcnow, index=True)
+
+
+# Notification.kind values. The first three are about feedback; the rest are
+# what came of a report (app.routers.admin).
+NOTIFY_FEEDBACK = "feedback"  # new feedback on one of your profiles
+NOTIFY_FEEDBACK_EDITED = "feedback_edited"  # feedback on your profile was edited
+NOTIFY_REPLY = "reply"  # a reply in one of your threads
+NOTIFY_WARNING = "warning"  # an admin warned you
+NOTIFY_SUSPENSION = "suspension"  # an admin suspended you
+NOTIFY_REPORT_DISMISSED = "report_dismissed"  # your report was dismissed
+NOTIFY_REPORT_WARNED = "report_warned"  # the account you reported was warned
+# The kinds sent by email in the hourly digest. Moderation outcomes are
+# emailed straight away instead, whatever the email setting.
+EMAILED_KINDS = (NOTIFY_FEEDBACK, NOTIFY_REPLY)
+
+
+class Notification(SQLModel, table=True):
+    """Something to tell a user about: shown in the app until read, and for
+    EMAILED_KINDS, emailed in a digest (app.notifications)."""
+
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    user_id: str = Field(foreign_key="user.id", index=True)
+    kind: str
+    # What it's about, depending on the kind.
+    feedback_id: str | None = Field(default=None, foreign_key="feedback.id", index=True)
+    reply_id: str | None = Field(default=None, foreign_key="feedbackreply.id")
+    report_id: str | None = Field(default=None, foreign_key="report.id")
+    # An admin's message, for warnings, suspensions and dismissed reports.
+    message: str | None = None
+    created_at: datetime = Field(default_factory=_utcnow, index=True)
+    read_at: datetime | None = None
+    # When it went out in an email, or when an email about it was sent some
+    # other way (moderation outcomes). None for kinds that aren't emailed.
+    emailed_at: datetime | None = None
 

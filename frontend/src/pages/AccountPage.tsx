@@ -204,9 +204,9 @@ function VisibilitySetting() {
             . Ratings are shown only for profiles in the top half.
           </>
         ) : (
-          "Your profiles are still shown to people voting and giving feedback, but nobody else sees " +
-          "them or where they rank. Make your account public to appear on the leaderboard and get a " +
-          "page of your own."
+          "Your profiles are still shown to people voting and giving feedback (who see your username), " +
+          "but nobody else sees them or where they rank. Make your account public to appear on the " +
+          "leaderboard and get a page of your own."
         )}
       </Typography>
     </Stack>

@@ -2,6 +2,7 @@ import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import CalculateIcon from "@mui/icons-material/Calculate";
 import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
+import ForumIcon from "@mui/icons-material/Forum";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import LeaderboardIcon from "@mui/icons-material/Leaderboard";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -10,6 +11,7 @@ import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
 import RateReviewIcon from "@mui/icons-material/RateReview";
 import SettingsIcon from "@mui/icons-material/Settings";
 import AppBar from "@mui/material/AppBar";
+import Badge from "@mui/material/Badge";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -31,12 +33,15 @@ import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate }
 
 import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
+import { NotificationsProvider, useNotifications } from "./notifications";
+import NotificationsMenu from "./components/NotificationsMenu";
 import WalletMenu from "./components/WalletMenu";
 import AccountPage from "./pages/AccountPage";
 import AdminPage from "./pages/AdminPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import ComparePage from "./pages/ComparePage";
 import ContactPage from "./pages/ContactPage";
+import FeedbackPage from "./pages/FeedbackPage";
 import GiveFeedbackPage from "./pages/GiveFeedbackPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
@@ -45,6 +50,7 @@ import PhotosPage from "./pages/PhotosPage";
 import ProfileEditPage from "./pages/ProfileEditPage";
 import ProfilesPage from "./pages/ProfilesPage";
 import StorePage from "./pages/StorePage";
+import UnsubscribePage from "./pages/UnsubscribePage";
 import UserPage from "./pages/UserPage";
 import WelcomePage from "./pages/WelcomePage";
 
@@ -64,6 +70,7 @@ const PUBLIC_TABS: NavTab[] = [
 const AUTHENTICATED_TABS: NavTab[] = [
   { path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> },
   { path: "/give-feedback", label: "Give feedback", icon: <RateReviewIcon /> },
+  { path: "/feedback", label: "Feedback", icon: <ForumIcon /> },
   { path: "/profiles", label: "My profiles", icon: <PersonIcon /> },
   { path: "/photos", label: "Photos", icon: <PhotoLibraryIcon /> },
   LEADERBOARD_TAB,
@@ -82,6 +89,7 @@ function NavBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { state: notifications } = useNotifications();
   const tabs = user ? (user.is_admin ? [...AUTHENTICATED_TABS, ADMIN_TAB] : AUTHENTICATED_TABS) : PUBLIC_TABS;
   // A profile's own page (/profiles/:id) still highlights "My profiles".
   const currentTab =
@@ -115,7 +123,15 @@ function NavBar() {
             <Tab
               key={tab.path}
               value={tab.path}
-              label={tab.label}
+              label={
+                tab.path === "/feedback" && notifications?.unread_feedback ? (
+                  <Badge color="secondary" badgeContent={notifications.unread_feedback} sx={{ pr: 1.5 }}>
+                    {tab.label}
+                  </Badge>
+                ) : (
+                  tab.label
+                )
+              }
               icon={tab.icon}
               iconPosition="start"
               data-track={`nav_${tab.path.slice(1).replace(/-/g, "_")}`}
@@ -124,6 +140,7 @@ function NavBar() {
         </Tabs>
         {user ? (
           <>
+            <NotificationsMenu />
             <WalletMenu user={user} />
             <AccountMenu email={user.email} />
           </>
@@ -283,6 +300,15 @@ function AppShell() {
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/contact" element={<ContactPage />} />
+            <Route path="/unsubscribe" element={<UnsubscribePage />} />
+            <Route
+              path="/feedback"
+              element={
+                <RequireAuth>
+                  <FeedbackPage />
+                </RequireAuth>
+              }
+            />
             <Route path="/u/:username" element={<UserPage />} />
             <Route
               path="/login"
@@ -374,7 +400,9 @@ function AppShell() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppShell />
+      <NotificationsProvider>
+        <AppShell />
+      </NotificationsProvider>
     </AuthProvider>
   );
 }

@@ -34,6 +34,7 @@ ServerEventName = Literal[
     "feedback_sent",
     "feedback_skipped",
     "helpful_marked",
+    "reply_sent",
 ]
 
 _BROWSER_ID = re.compile(r"[0-9a-f]{32}")

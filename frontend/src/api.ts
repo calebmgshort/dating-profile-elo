@@ -504,8 +504,9 @@ export interface FeedbackEntry {
 
 export interface FeedbackQueueItem {
   card: ProfileCardData;
-  // Set only for a public account.
+  // Whose profile it is; link to their page only if the account is public.
   owner_username: string | null;
+  owner_is_public: boolean;
 }
 
 // The next profile in the feedback queue; 404 (ApiError) when there's none left.
@@ -526,18 +527,102 @@ export function skipFeedbackProfile(profileId: string): Promise<void> {
   return request<void>("/feedback/skip", jsonBody("POST", { profile_id: profileId }));
 }
 
-// The owner's view: every entry on one of their submitted profiles, newest first.
-export function listProfileFeedback(profileId: string): Promise<FeedbackEntry[]> {
-  return request<FeedbackEntry[]>(`/profiles/${profileId}/feedback`);
+export interface FeedbackReply {
+  id: string;
+  // null once removed (its author deleted their account).
+  text: string | null;
+  created_at: string;
+  // null once the author's account is deleted.
+  author_username: string | null;
+  author_is_public: boolean;
+  // Whether you wrote it (and so can delete it).
+  mine: boolean;
+}
+
+// A feedback entry with its thread, as one of its two people sees it.
+export interface FeedbackThread {
+  entry: FeedbackEntry;
+  replies: FeedbackReply[];
+  // "owner": it's on your profile. "writer": you wrote it.
+  role: "owner" | "writer";
+  card: ProfileCardData;
+  // Owner only: the profile's private label.
+  profile_label: string | null;
+  // Writer only: whose profile it is; linked only if the account is public.
+  owner_username: string | null;
+  owner_is_public: boolean;
+  last_activity: string;
+  // You have an unread notification about it.
+  unread: boolean;
+}
+
+// The owner's view: every entry on one of their submitted profiles, with
+// its thread, newest activity first.
+export function listProfileFeedback(profileId: string): Promise<FeedbackThread[]> {
+  return request<FeedbackThread[]>(`/profiles/${profileId}/feedback`);
+}
+
+// Feedback on all your profiles, or feedback you've written, newest activity first.
+export function listFeedbackThreads(which: "received" | "given"): Promise<FeedbackThread[]> {
+  return request<FeedbackThread[]>(`/feedback/${which}`);
+}
+
+export function replyToFeedback(feedbackId: string, text: string): Promise<FeedbackThread> {
+  return request<FeedbackThread>(`/feedback/${feedbackId}/replies`, jsonBody("POST", { text }));
+}
+
+export function deleteReply(replyId: string): Promise<void> {
+  return request<void>(`/replies/${replyId}`, { method: "DELETE" });
+}
+
+export function editFeedback(feedbackId: string, text: string): Promise<FeedbackEntry> {
+  return request<FeedbackEntry>(`/feedback/${feedbackId}`, jsonBody("PATCH", { text }));
+}
+
+// Deletes its thread too.
+export function deleteFeedback(feedbackId: string): Promise<void> {
+  return request<void>(`/feedback/${feedbackId}`, { method: "DELETE" });
 }
 
 export function setFeedbackHelpful(feedbackId: string, helpful: boolean): Promise<FeedbackEntry> {
   return request<FeedbackEntry>(`/feedback/${feedbackId}/helpful`, { method: helpful ? "POST" : "DELETE" });
 }
 
+// ---- notifications ----
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  text: string;
+  // Where it leads in the app.
+  link: string;
+  created_at: string;
+  read: boolean;
+}
+
+export interface NotificationsState {
+  notifications: AppNotification[];
+  unread: number;
+  // Unread ones about feedback and replies, for the Feedback nav badge.
+  unread_feedback: number;
+}
+
+export function getNotifications(): Promise<NotificationsState> {
+  return request<NotificationsState>("/notifications");
+}
+
+export function markNotificationsRead(which: { ids?: string[]; feedback_ids?: string[]; all?: boolean }): Promise<void> {
+  return request<void>("/notifications/read", jsonBody("POST", which));
+}
+
+// The link in notification emails; works without logging in.
+export function unsubscribe(token: string): Promise<{ username: string | null }> {
+  return request<{ username: string | null }>("/notifications/unsubscribe", jsonBody("POST", { token }));
+}
+
 // ---- reporting ----
 
-export type ReportTargetType = "profile" | "user" | "feedback";
+export type ReportTargetType = "profile" | "user" | "feedback" | "reply";
 
 // What's wrong, in the reporter's words (1-2000 characters). It changes
 // nothing by itself; reporting the same thing again while it's open does
@@ -562,7 +647,7 @@ export interface AdminReport {
   target_username: string | null;
   // The reported profile's card (profiles only).
   card: ProfileCardData | null;
-  // The reported feedback's text (feedback reports only).
+  // The reported feedback's or reply's text.
   feedback_text: string | null;
   // Where things stand now.
   target_user_suspended: boolean;

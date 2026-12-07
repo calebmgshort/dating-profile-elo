@@ -10,14 +10,20 @@ from sqlmodel import Session, col, func, or_, select
 from app.auth import get_current_user
 from app.db import get_session
 from app.admin_stats import build_overview
+from app.notifications import notify
 from app.models import (
     REPORT_ACTIONED,
     REPORT_DISMISSED,
+    NOTIFY_REPORT_DISMISSED,
+    NOTIFY_REPORT_WARNED,
+    NOTIFY_SUSPENSION,
+    NOTIFY_WARNING,
     REPORT_OPEN,
     SUBMITTED,
     Comparison,
     ContactMessage,
     Feedback,
+    FeedbackReply,
     Profile,
     Report,
     User,
@@ -48,9 +54,17 @@ def _target_row(session: Session, report: Report) -> Profile | None:
     reported feedback was on."""
     if report.target_type == "profile":
         return session.get(Profile, report.target_id)
+    feedback = _reported_feedback(session, report)
+    return session.get(Profile, feedback.profile_id) if feedback is not None else None
+
+
+def _reported_feedback(session: Session, report: Report) -> Feedback | None:
+    """The feedback entry a feedback or reply report is about."""
     if report.target_type == "feedback":
-        feedback = session.get(Feedback, report.target_id)
-        return session.get(Profile, feedback.profile_id) if feedback is not None else None
+        return session.get(Feedback, report.target_id)
+    if report.target_type == "reply":
+        reply = session.get(FeedbackReply, report.target_id)
+        return session.get(Feedback, reply.feedback_id) if reply is not None else None
     return None
 
 
@@ -69,7 +83,14 @@ def _report_read(session: Session, report: Report) -> ReportRead:
     target_user = session.get(User, report.target_user_id)
     resolver = session.get(User, report.resolved_by_id) if report.resolved_by_id else None
     row = _target_row(session, report)
-    feedback = session.get(Feedback, report.target_id) if report.target_type == "feedback" else None
+    if report.target_type == "reply":
+        reply = session.get(FeedbackReply, report.target_id)
+        reported_text = reply.text if reply is not None else None
+    elif report.target_type == "feedback":
+        feedback = session.get(Feedback, report.target_id)
+        reported_text = feedback.text if feedback is not None else None
+    else:
+        reported_text = None
     open_on_target = session.exec(
         select(func.count())
         .select_from(Report)
@@ -89,7 +110,7 @@ def _report_read(session: Session, report: Report) -> ReportRead:
         target_user_id=report.target_user_id,
         target_username=target_user.username,
         card=to_card(row, session) if row is not None else None,
-        feedback_text=feedback.text if feedback is not None else None,
+        feedback_text=reported_text,
         target_user_suspended=target_user.suspended_at is not None,
         target_user_warnings=_warnings(session, report.target_user_id),
         open_reports_on_target=open_on_target,
@@ -164,12 +185,16 @@ def resolve_report(
     if body.action in ("warn", "suspend") and not message:
         email = {"warn": "warning", "suspend": "suspension"}[body.action]
         raise HTTPException(status_code=400, detail=f"Write a message to go in the {email} email")
+    # Each outcome is also a notification (emailed already, just above or
+    # below, so the digest leaves it out).
     if body.action == "warn":
+        notify(session, target_user.id, NOTIFY_WARNING, report_id=report.id, message=message, emailed=True)
         background_tasks.add_task(email_warned, session.get_bind(), target_user.id, report.id, message)
     if body.action == "suspend":
         if target_user.suspended_at is None:
             target_user.suspended_at = now
             session.add(target_user)
+            notify(session, target_user.id, NOTIFY_SUSPENSION, report_id=report.id, message=message, emailed=True)
             background_tasks.add_task(email_suspended, session.get_bind(), target_user.id, report.id, message)
 
     siblings = session.exec(
@@ -187,6 +212,15 @@ def resolve_report(
         each.resolved_by_id = admin.id
         each.resolved_at = now
         session.add(each)
+        if body.action in ("dismiss", "warn") and each.reporter_id is not None:
+            notify(
+                session,
+                each.reporter_id,
+                NOTIFY_REPORT_DISMISSED if body.action == "dismiss" else NOTIFY_REPORT_WARNED,
+                report_id=each.id,
+                message=message if body.action == "dismiss" and message else None,
+                emailed=True,
+            )
     session.commit()
     if body.action in ("dismiss", "warn"):
         background_tasks.add_task(

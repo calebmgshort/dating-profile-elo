@@ -79,7 +79,7 @@ export default function GiveFeedbackPage() {
     );
   }
 
-  const { card, owner_username } = state.item;
+  const { card, owner_username, owner_is_public } = state.item;
 
   const act = async (fn: () => Promise<unknown>, after?: () => void) => {
     setBusy(true);
@@ -117,15 +117,13 @@ export default function GiveFeedbackPage() {
         <Box sx={{ width: "100%", maxWidth: 380 }}>
           <ProfileCard profile={card} reportable onReported={loadNext} />
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1, textAlign: "center" }}>
-            {owner_username ? (
-              <>
-                By{" "}
-                <Link component={RouterLink} to={`/u/${owner_username}`}>
-                  {owner_username}
-                </Link>
-              </>
+            By{" "}
+            {owner_username && owner_is_public ? (
+              <Link component={RouterLink} to={`/u/${owner_username}`}>
+                {owner_username}
+              </Link>
             ) : (
-              "By someone with a private account"
+              owner_username
             )}
           </Typography>
         </Box>

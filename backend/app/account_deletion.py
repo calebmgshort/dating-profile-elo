@@ -3,7 +3,7 @@ at stay, so other profiles' ratings and the vote history still add up and
 votes can still be split by who voted on whom."""
 from datetime import datetime, timezone
 
-from sqlmodel import Session, select, update
+from sqlmodel import Session, col, select, update
 
 from app.models import (
     DELETED,
@@ -12,7 +12,9 @@ from app.models import (
     ContactMessage,
     Event,
     Feedback,
+    FeedbackReply,
     FeedbackSkip,
+    Notification,
     Photo,
     Profile,
     ProfilePhoto,
@@ -45,12 +47,21 @@ def strip_rated_profile(session: Session, profile: Profile, now: datetime) -> No
     """Delete a profile that has been voted on, without committing. Its
     content and photo links go, but the row stays, because past votes point
     at it and are part of other profiles' ratings. Nobody can see it again.
-    The feedback on it goes too, but each entry's row stays, bare, so its
-    writer's reputation doesn't change (docs/design/qualitative-feedback.md)."""
+    The feedback on it goes too, threads and all, but each entry's row stays,
+    bare, so its writer's reputation doesn't change
+    (docs/design/qualitative-feedback.md)."""
     for link in session.exec(select(ProfilePhoto).where(ProfilePhoto.profile_id == profile.id)).all():
         session.delete(link)
     for field, value in _CLEARED_PROFILE_FIELDS.items():
         setattr(profile, field, value)
+    feedback_ids = select(Feedback.id).where(Feedback.profile_id == profile.id)
+    for notification in session.exec(
+        select(Notification).where(col(Notification.feedback_id).in_(feedback_ids))
+    ).all():
+        session.delete(notification)
+    session.flush()
+    for reply in session.exec(select(FeedbackReply).where(col(FeedbackReply.feedback_id).in_(feedback_ids))).all():
+        session.delete(reply)
     session.exec(update(Feedback).where(Feedback.profile_id == profile.id).values(text=None))
     profile.status = DELETED
     profile.funding = None
@@ -96,10 +107,14 @@ def delete_account(session: Session, user: User) -> list[str]:
         contact.ip = None
         session.add(contact)
 
-    # Feedback they wrote: the text goes, the row stays ("deleted user ·
-    # removed"), so others' threads still make sense and nobody's reputation
-    # counts change. Their skips only steered their own queue.
+    # Feedback and replies they wrote: the text goes, the row stays ("deleted
+    # user · removed"), so others' threads still make sense and nobody's
+    # reputation counts change. Their skips only steered their own queue.
     session.exec(update(Feedback).where(Feedback.writer_id == user.id).values(text=None))
+    session.exec(update(FeedbackReply).where(FeedbackReply.author_id == user.id).values(text=None))
+    # Their notifications were only for them.
+    for notification in session.exec(select(Notification).where(Notification.user_id == user.id)).all():
+        session.delete(notification)
     for skip in session.exec(select(FeedbackSkip).where(FeedbackSkip.giver_id == user.id)).all():
         session.delete(skip)
 

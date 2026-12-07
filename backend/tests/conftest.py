@@ -15,6 +15,7 @@ def sent_emails_fixture(monkeypatch):
     backend/.env says."""
     sent = []
     monkeypatch.setenv("MAIL_BACKEND", "console")
+    monkeypatch.setenv("NOTIFICATION_SWEEP", "off")
     monkeypatch.setenv("CONTACT_EMAIL_TO", "owner@example.com")
     monkeypatch.setattr(
         mailer, "send_email", lambda to, subject, body, reply_to=None: sent.append(

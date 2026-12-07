@@ -1,3 +1,5 @@
+import asyncio
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -9,8 +11,23 @@ from fastapi.middleware.cors import CORSMiddleware
 # Real environment variables win, so a deployed server sets them directly.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-from app.db import init_db  # noqa: E402
-from app.routers import admin, auth, comparisons, contact, events, feedback, karma, moderation, photos, profiles, store, users  # noqa: E402
+from app.db import engine, init_db  # noqa: E402
+from app.notifications import sweep_forever  # noqa: E402
+from app.routers import (  # noqa: E402
+    admin,
+    auth,
+    comparisons,
+    contact,
+    events,
+    feedback,
+    karma,
+    moderation,
+    notifications,
+    photos,
+    profiles,
+    store,
+    users,
+)
 from app.storage import init_storage  # noqa: E402
 
 
@@ -18,7 +35,14 @@ from app.storage import init_storage  # noqa: E402
 async def lifespan(app: FastAPI):
     init_db()
     init_storage()
+    # Sends the hourly notification email digests as they come due. Off in
+    # tests (NOTIFICATION_SWEEP=off), which call it directly.
+    sweep = None
+    if os.environ.get("NOTIFICATION_SWEEP", "on") != "off":
+        sweep = asyncio.create_task(sweep_forever(engine))
     yield
+    if sweep is not None:
+        sweep.cancel()
 
 
 app = FastAPI(title="Profile Elo Service", lifespan=lifespan)
@@ -37,6 +61,7 @@ app.include_router(comparisons.router)
 app.include_router(contact.router)
 app.include_router(users.router)
 app.include_router(feedback.router)
+app.include_router(notifications.router)
 app.include_router(moderation.router)
 app.include_router(admin.router)
 app.include_router(events.router)

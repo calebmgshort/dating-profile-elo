@@ -7,7 +7,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session, select
 
 from app import mailer
-from app.models import Feedback, Profile, Report, User
+from app.models import Feedback, FeedbackReply, Profile, Report, User
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +72,12 @@ def describe_target(session: Session, report: Report) -> list[str]:
         return [
             f"Feedback by {_username(owner)} on a profile of {_username(profile_owner)}'s (feedback {feedback.id})",
             f"It says: {feedback.text if feedback.text is not None else '(removed)'}",
+        ]
+    if report.target_type == "reply":
+        reply = session.get(FeedbackReply, report.target_id)
+        return [
+            f"A reply by {_username(owner)} in a feedback thread (reply {reply.id})",
+            f"It says: {reply.text if reply.text is not None else '(removed)'}",
         ]
     return [f"The username {_username(owner)} (user {report.target_user_id})"]
 
@@ -141,12 +147,14 @@ def _what_was_reported(session: Session, report: Report, owner_view: bool) -> st
             "profile": "one of your profiles",
             "user": "your username",
             "feedback": "feedback you gave",
+            "reply": "a reply you wrote",
         }[report.target_type]
     owner = _username(session.get(User, report.target_user_id))
     return {
         "profile": f"{owner}'s profile",
         "user": f"the username {owner}",
         "feedback": f"feedback from {owner}",
+        "reply": f"a reply from {owner}",
     }[report.target_type]
 
 
