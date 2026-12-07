@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.elo import INITIAL_RATING_DEVIATION, STARTING_ELO
@@ -292,7 +292,7 @@ class Event(SQLModel, table=True):
 
 
 # What a Report is about.
-REPORT_TARGETS = ("profile", "user")
+REPORT_TARGETS = ("profile", "user", "feedback")
 # Report.status values.
 REPORT_OPEN = "open"
 REPORT_ACTIONED = "actioned"
@@ -325,4 +325,40 @@ class Report(SQLModel, table=True):
     resolution_note: str | None = None
     resolved_by_id: str | None = Field(default=None, foreign_key="user.id")
     resolved_at: datetime | None = None
+
+
+# Where a feedback entry was written: the feedback queue (/give-feedback),
+# or the voting page (step 6 of docs/design/qualitative-feedback.md).
+FEEDBACK_SOURCES = ("queue", "compare")
+
+
+class Feedback(SQLModel, table=True):
+    """One person's written feedback on someone else's submitted profile
+    (docs/design/qualitative-feedback.md, "Feedback"). One per person per
+    profile. Only the profile's owner and the writer ever see it."""
+
+    __table_args__ = (UniqueConstraint("profile_id", "writer_id"),)
+
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    profile_id: str = Field(foreign_key="profile.id", index=True)
+    writer_id: str = Field(foreign_key="user.id", index=True)
+    # None once removed: the writer deleted their account, or the owner
+    # deleted the profile. The row stays so nobody's reputation counts
+    # change after the fact (docs/design/feedback-reputation.md).
+    text: str | None
+    # One of FEEDBACK_SOURCES.
+    source: str = "queue"
+    created_at: datetime = Field(default_factory=_utcnow, index=True)
+    edited_at: datetime | None = None
+    # Set while the profile's owner has it marked helpful.
+    helpful_at: datetime | None = None
+
+
+class FeedbackSkip(SQLModel, table=True):
+    """Someone skipped a profile in the feedback queue: it isn't shown to
+    them again for SKIP_PERIOD (app.feedback)."""
+
+    giver_id: str = Field(foreign_key="user.id", primary_key=True)
+    profile_id: str = Field(foreign_key="profile.id", primary_key=True)
+    skipped_at: datetime = Field(default_factory=_utcnow)
 

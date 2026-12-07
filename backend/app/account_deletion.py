@@ -5,7 +5,21 @@ from datetime import datetime, timezone
 
 from sqlmodel import Session, select, update
 
-from app.models import DELETED, DRAFT, SUBMITTED, ContactMessage, Report, Event, Photo, Profile, ProfilePhoto, User, VoterProfileInformation
+from app.models import (
+    DELETED,
+    DRAFT,
+    SUBMITTED,
+    ContactMessage,
+    Event,
+    Feedback,
+    FeedbackSkip,
+    Photo,
+    Profile,
+    ProfilePhoto,
+    Report,
+    User,
+    VoterProfileInformation,
+)
 from app.usernames import release_username
 
 # What a deleted rated profile keeps: enough to analyse votes by who
@@ -30,11 +44,14 @@ _CLEARED_PROFILE_FIELDS = {
 def strip_rated_profile(session: Session, profile: Profile, now: datetime) -> None:
     """Delete a profile that has been voted on, without committing. Its
     content and photo links go, but the row stays, because past votes point
-    at it and are part of other profiles' ratings. Nobody can see it again."""
+    at it and are part of other profiles' ratings. Nobody can see it again.
+    The feedback on it goes too, but each entry's row stays, bare, so its
+    writer's reputation doesn't change (docs/design/qualitative-feedback.md)."""
     for link in session.exec(select(ProfilePhoto).where(ProfilePhoto.profile_id == profile.id)).all():
         session.delete(link)
     for field, value in _CLEARED_PROFILE_FIELDS.items():
         setattr(profile, field, value)
+    session.exec(update(Feedback).where(Feedback.profile_id == profile.id).values(text=None))
     profile.status = DELETED
     profile.funding = None
     profile.allocation_remaining = 0
@@ -78,6 +95,13 @@ def delete_account(session: Session, user: User) -> list[str]:
         contact.user_agent = None
         contact.ip = None
         session.add(contact)
+
+    # Feedback they wrote: the text goes, the row stays ("deleted user ·
+    # removed"), so others' threads still make sense and nobody's reputation
+    # counts change. Their skips only steered their own queue.
+    session.exec(update(Feedback).where(Feedback.writer_id == user.id).values(text=None))
+    for skip in session.exec(select(FeedbackSkip).where(FeedbackSkip.giver_id == user.id)).all():
+        session.delete(skip)
 
     # Reports they made stay, without the reporter; reports about them stay
     # as they are.

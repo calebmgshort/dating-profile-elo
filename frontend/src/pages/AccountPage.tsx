@@ -56,8 +56,9 @@ export default function AccountPage() {
             Delete account
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            This permanently deletes your email, password, photos, drafts, and the names, bios and
-            other details on your profiles. It can't be undone.
+            This permanently deletes your email, password, photos, drafts, the names, bios and other
+            details on your profiles, and the feedback you've written and received. It can't be
+            undone.
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Your votes stay, because other profiles' ratings depend on them. So do your gender,

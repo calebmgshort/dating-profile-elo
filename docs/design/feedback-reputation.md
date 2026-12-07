@@ -1,6 +1,6 @@
 # Design: feedback reputation and the feedback queue
 
-Status: draft, 2026-12-03
+Status: built (step 4 of docs/design/qualitative-feedback.md), 2026-12-05; drafted 2026-12-03
 
 ## Why
 
@@ -39,7 +39,6 @@ For each **owner** (a user, not a profile), over the last 30 days:
 ```
 given    = sum over feedback they wrote:
              HELPFUL_WEIGHT (2)  if the owner of that profile marked it helpful
-             0                   if it was hidden by moderation
              1                   otherwise
 received = number of feedback entries on any of their profiles
 
@@ -73,6 +72,11 @@ Notes:
   in the owner's `received`.
 - **Replies don't count.** Replies in a thread are conversation, not
   feedback.
+- **Moderation:** there's no hiding single entries (decided 2026-12-05).
+  A suspended account's profiles leave the queue, so its standing never
+  matters while it's suspended; a warning changes nothing here.
+- **Deleted profiles and accounts:** the entries' text goes but the rows
+  stay, so nobody's `given` changes after the fact.
 
 ## The queue
 
@@ -96,7 +100,7 @@ profile anyway, and the order tells you who to help next.
 Work per request: standing is computed from two grouped counts over a
 30-day window, which is cheap at any size this site will reach soon. If it
 ever isn't, standing can be cached per user and updated when feedback is
-written, marked helpful or hidden.
+written or marked helpful.
 
 ## Owner reaction: "helpful"
 
@@ -127,9 +131,8 @@ On `/how-it-works`, the feedback page and the empty state of the queue:
 
 - **Low-effort feedback for standing:** there's no minimum length beyond one
   character, since any minimum is trivially padded. Instead, a plain entry
-  counts only 1 while a helpful one counts 2, owners and writers can report
-  junk as spam, and hidden feedback counts 0. Repeat offenders are a
-  moderation matter. If farming shows up in practice, the next step is to
+  counts only 1 while a helpful one counts 2, and owners can report junk
+  as spam. Repeat offenders are warned, then suspended. If farming shows up in practice, the next step is to
   lower what a plain entry counts (say to 0.5), so standing comes mostly
   from feedback owners mark helpful.
 - **Friends marking each other helpful:** it only doubles a weight and
@@ -167,7 +170,7 @@ Added to the weekly report:
 - Feedback written per week, split by the site owner and everyone else. The
   "everyone else" share should grow over time.
 - Share of feedback marked helpful.
-- Feedback reported, and hidden.
+- Feedback reported, and what came of it.
 - Pairs of users who mark each other helpful unusually often.
 
 ## Decisions still open

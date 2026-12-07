@@ -86,6 +86,14 @@ and find out which one works best.
   of them, with ratings only for those in the top half.
 - **Versions**: duplicating a profile records which one it came from, and
   its owner sees every version side by side on the profile's page.
+- **Feedback**: anyone logged in can write feedback (1-2000 characters) on
+  someone else's submitted profile, one entry each, from `/give-feedback`.
+  The queue shows one profile at a time, ordered by a hidden give-to-get
+  standing (`app/feedback.py`, docs/design/feedback-reputation.md): owners
+  who give feedback, especially feedback marked helpful, get theirs sooner.
+  Only the owner reads it, on the profile's page, where they can mark it
+  helpful or report it. A public user page shows how much feedback they've
+  written and how much was marked helpful.
 - **Reporting**: a flag on the voting page's cards, in profile previews
   and on user pages, with one "What's wrong?" box. Every report is emailed
   to the admins (`ADMIN_EMAILS`). A report changes nothing by itself; only a
@@ -120,6 +128,7 @@ and find out which one works best.
 | `/admin/users` | admins only | Every account, newest first, searchable by username or email, with its profiles, votes, wallet, reports and warnings |
 | `/admin/messages` | admins only | The latest 100 Contact page messages, with who sent them and how to reply |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
+| `/give-feedback` | logged in only | The feedback queue: one profile at a time, with Send and Skip |
 | `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
 | `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and delete |
 | `/photos`   | logged in only | Your photo library                                        |
@@ -255,7 +264,7 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `POST /auth/login` | — | `{email, password}` → token + user |
 | `GET /auth/me` | required | current user, including their username, email setting and wallet (`karma`, `credits`) |
 | `PATCH /auth/me` | required | `{username?, email_notifications?, is_public?}` → the updated user |
-| `GET /users/{username}` | optional | a public account's page: username, month joined, submitted profiles (cards; `leaderboard` only for top-half ones); 404 for private or unknown |
+| `GET /users/{username}` | optional | a public account's page: username, month joined, feedback written and marked helpful, submitted profiles (cards; `leaderboard` only for top-half ones); 404 for private or unknown |
 | `POST /photos` | required | multipart upload into your library |
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
@@ -274,7 +283,13 @@ All endpoints are on the FastAPI backend; interactive docs are available at
 | `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
 | `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
 | `POST /contact` | optional | `{message, contact_email?, page?}` — saved, then emailed to `CONTACT_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
-| `POST /reports` | required | `{target_type: "profile" \| "user", target_id, text}` (1-2000 characters); emailed to every admin; changes nothing by itself; reporting the same thing again while it's open does nothing; 400 for your own |
+| `GET /feedback/next` | required | the next profile in the feedback queue (`card`, `owner_username` if public); 404 when none is left |
+| `POST /feedback/skip` | required | `{profile_id}`: not shown again for 7 days |
+| `POST /profiles/{id}/feedback` | required | `{text, source?}`: give feedback on someone else's submitted profile; 409 if you already have; 30 a day |
+| `PATCH /feedback/{id}` · `DELETE /feedback/{id}` | required, writer only | edit (marked "edited") or delete your entry |
+| `GET /profiles/{id}/feedback` | required, owner only | every entry on your submitted profile, newest first |
+| `POST` · `DELETE /feedback/{id}/helpful` | required, owner only | mark or unmark helpful |
+| `POST /reports` | required | `{target_type: "profile" \| "user" \| "feedback", target_id, text}` (feedback: only on your own profile) (1-2000 characters); emailed to every admin; changes nothing by itself; reporting the same thing again while it's open does nothing; 400 for your own |
 | `GET /admin/reports?status=open\|resolved` | admins only | open reports oldest first, or the latest resolved ones, with the reported card |
 | `POST /admin/reports/{id}/resolve` | admins only | `{action: "dismiss" \| "warn" \| "suspend", message}`; resolves every open report on the same thing. Warn and suspend need a message, emailed to the account; warn and dismiss (open reports only) email each reporter what came of it, dismiss with the message if any |
 | `POST /admin/reports/{id}/lift-suspension` | admins only | lift the suspension of the account behind the report |

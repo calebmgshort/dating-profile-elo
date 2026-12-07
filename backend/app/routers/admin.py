@@ -17,6 +17,7 @@ from app.models import (
     SUBMITTED,
     Comparison,
     ContactMessage,
+    Feedback,
     Profile,
     Report,
     User,
@@ -43,8 +44,13 @@ def _now() -> datetime:
 
 
 def _target_row(session: Session, report: Report) -> Profile | None:
+    """The profile the report is about: the reported one, or the one the
+    reported feedback was on."""
     if report.target_type == "profile":
         return session.get(Profile, report.target_id)
+    if report.target_type == "feedback":
+        feedback = session.get(Feedback, report.target_id)
+        return session.get(Profile, feedback.profile_id) if feedback is not None else None
     return None
 
 
@@ -63,6 +69,7 @@ def _report_read(session: Session, report: Report) -> ReportRead:
     target_user = session.get(User, report.target_user_id)
     resolver = session.get(User, report.resolved_by_id) if report.resolved_by_id else None
     row = _target_row(session, report)
+    feedback = session.get(Feedback, report.target_id) if report.target_type == "feedback" else None
     open_on_target = session.exec(
         select(func.count())
         .select_from(Report)
@@ -82,6 +89,7 @@ def _report_read(session: Session, report: Report) -> ReportRead:
         target_user_id=report.target_user_id,
         target_username=target_user.username,
         card=to_card(row, session) if row is not None else None,
+        feedback_text=feedback.text if feedback is not None else None,
         target_user_suspended=target_user.suspended_at is not None,
         target_user_warnings=_warnings(session, report.target_user_id),
         open_reports_on_target=open_on_target,

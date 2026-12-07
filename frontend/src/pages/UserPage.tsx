@@ -62,6 +62,8 @@ export default function UserPage() {
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Joined {joined}
+        {page.feedback_written > 0 &&
+          ` · ${page.feedback_written} feedback written, ${page.feedback_helpful} marked helpful`}
       </Typography>
       {page.profiles.length === 0 ? (
         <Typography>No profiles submitted for rating yet.</Typography>

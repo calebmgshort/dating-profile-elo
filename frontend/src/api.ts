@@ -300,6 +300,9 @@ export interface UserPage {
   username: string;
   // The first of the month they joined, e.g. "2026-12-01".
   joined: string;
+  // Feedback they've written, and how much of it was marked helpful.
+  feedback_written: number;
+  feedback_helpful: number;
   // Submitted profiles, newest first.
   profiles: UserPageProfile[];
 }
@@ -477,9 +480,64 @@ export function deleteAccount(password: string): Promise<void> {
   return request<void>("/auth/me", jsonBody("DELETE", { password }));
 }
 
+// ---- feedback (docs/design/qualitative-feedback.md, "Feedback") ----
+
+// Said on /how-it-works, the queue's empty state and the feedback pages.
+export const FEEDBACK_RULE =
+  "Every profile gets feedback. People who give feedback, especially feedback owners find helpful, get feedback on their own profiles sooner.";
+
+export const FEEDBACK_MAX_LENGTH = 2000;
+
+export interface FeedbackEntry {
+  id: string;
+  profile_id: string;
+  // null once removed (the writer deleted their account).
+  text: string | null;
+  created_at: string;
+  edited_at: string | null;
+  helpful: boolean;
+  // null once the writer's account is deleted.
+  writer_username: string | null;
+  // Whether to link the writer's name to their page.
+  writer_is_public: boolean;
+}
+
+export interface FeedbackQueueItem {
+  card: ProfileCardData;
+  // Set only for a public account.
+  owner_username: string | null;
+}
+
+// The next profile in the feedback queue; 404 (ApiError) when there's none left.
+export function getNextFeedbackProfile(): Promise<FeedbackQueueItem> {
+  return request<FeedbackQueueItem>("/feedback/next");
+}
+
+export function giveFeedback(
+  profileId: string,
+  text: string,
+  source: "queue" | "compare" = "queue",
+): Promise<FeedbackEntry> {
+  return request<FeedbackEntry>(`/profiles/${profileId}/feedback`, jsonBody("POST", { text, source }));
+}
+
+// The queue won't show it again for a week.
+export function skipFeedbackProfile(profileId: string): Promise<void> {
+  return request<void>("/feedback/skip", jsonBody("POST", { profile_id: profileId }));
+}
+
+// The owner's view: every entry on one of their submitted profiles, newest first.
+export function listProfileFeedback(profileId: string): Promise<FeedbackEntry[]> {
+  return request<FeedbackEntry[]>(`/profiles/${profileId}/feedback`);
+}
+
+export function setFeedbackHelpful(feedbackId: string, helpful: boolean): Promise<FeedbackEntry> {
+  return request<FeedbackEntry>(`/feedback/${feedbackId}/helpful`, { method: helpful ? "POST" : "DELETE" });
+}
+
 // ---- reporting ----
 
-export type ReportTargetType = "profile" | "user";
+export type ReportTargetType = "profile" | "user" | "feedback";
 
 // What's wrong, in the reporter's words (1-2000 characters). It changes
 // nothing by itself; reporting the same thing again while it's open does
@@ -504,6 +562,8 @@ export interface AdminReport {
   target_username: string | null;
   // The reported profile's card (profiles only).
   card: ProfileCardData | null;
+  // The reported feedback's text (feedback reports only).
+  feedback_text: string | null;
   // Where things stand now.
   target_user_suspended: boolean;
   // Times an admin has warned the account behind it.

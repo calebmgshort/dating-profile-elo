@@ -7,7 +7,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session, select
 
 from app import mailer
-from app.models import Profile, Report, User
+from app.models import Feedback, Profile, Report, User
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +66,13 @@ def describe_target(session: Session, report: Report) -> list[str]:
         if profile.bio:
             lines.append(f"Bio: {profile.bio}")
         return lines
+    if report.target_type == "feedback":
+        feedback = session.get(Feedback, report.target_id)
+        profile_owner = session.get(User, session.get(Profile, feedback.profile_id).owner_id)
+        return [
+            f"Feedback by {_username(owner)} on a profile of {_username(profile_owner)}'s (feedback {feedback.id})",
+            f"It says: {feedback.text if feedback.text is not None else '(removed)'}",
+        ]
     return [f"The username {_username(owner)} (user {report.target_user_id})"]
 
 
@@ -130,9 +137,17 @@ def email_suspended(engine: Engine, user_id: str, report_id: str, message: str) 
 
 def _what_was_reported(session: Session, report: Report, owner_view: bool) -> str:
     if owner_view:
-        return {"profile": "one of your profiles", "user": "your username"}[report.target_type]
+        return {
+            "profile": "one of your profiles",
+            "user": "your username",
+            "feedback": "feedback you gave",
+        }[report.target_type]
     owner = _username(session.get(User, report.target_user_id))
-    return f"{owner}'s profile" if report.target_type == "profile" else f"the username {owner}"
+    return {
+        "profile": f"{owner}'s profile",
+        "user": f"the username {owner}",
+        "feedback": f"feedback from {owner}",
+    }[report.target_type]
 
 
 def email_warned(engine: Engine, user_id: str, report_id: str, message: str) -> None:

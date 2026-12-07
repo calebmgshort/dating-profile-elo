@@ -181,6 +181,15 @@ feedback-reputation.md underneath.
 
 Nav: a **Give feedback** link next to **Compare**.
 
+Built (step 4): the queue, Send and Skip, editing and deleting through the
+API (the writer's own view comes with `/feedback` in step 5), the owner's
+**Feedback** section on each submitted profile's page with **Helpful** and
+**Report**, and the counts on user pages. Feedback can be reported only by
+the profile's owner, since nobody else sees it; the admin sees the text and
+the profile it was on. Feedback from a suspended account is hidden from the
+owner while the suspension lasts. The queue says whose profile it is
+only for public accounts ("By someone with a private account" otherwise).
+
 Feedback written by the site owner looks the same as anyone's, under their
 username, with no badge. (Decision Q2.)
 

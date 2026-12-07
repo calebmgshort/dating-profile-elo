@@ -52,6 +52,7 @@ import { useKarmaRules } from "../karmaRules";
 import { type StoreSource, storeLink } from "../store";
 import { cmToFeetInches, feetInchesToCm, setHeightUnit, useHeightUnit } from "../height";
 import ProfileCard from "../components/ProfileCard";
+import ProfileFeedbackPanel from "../components/ProfileFeedbackPanel";
 import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
 import ProfilePreviewDialog from "../components/ProfilePreviewDialog";
 import RatingSummary from "../components/RatingSummary";
@@ -760,6 +761,8 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
             "The range narrows as more people vote."}
         </Typography>
       </Paper>
+
+      <ProfileFeedbackPanel profileId={profile.id} />
 
       <VotesPanel profile={profile} onChange={onChange} />
 

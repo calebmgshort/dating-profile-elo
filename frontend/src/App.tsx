@@ -7,6 +7,7 @@ import LeaderboardIcon from "@mui/icons-material/Leaderboard";
 import LogoutIcon from "@mui/icons-material/Logout";
 import PersonIcon from "@mui/icons-material/Person";
 import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
+import RateReviewIcon from "@mui/icons-material/RateReview";
 import SettingsIcon from "@mui/icons-material/Settings";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
@@ -36,6 +37,7 @@ import AdminPage from "./pages/AdminPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import ComparePage from "./pages/ComparePage";
 import ContactPage from "./pages/ContactPage";
+import GiveFeedbackPage from "./pages/GiveFeedbackPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
@@ -61,6 +63,7 @@ const PUBLIC_TABS: NavTab[] = [
 
 const AUTHENTICATED_TABS: NavTab[] = [
   { path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> },
+  { path: "/give-feedback", label: "Give feedback", icon: <RateReviewIcon /> },
   { path: "/profiles", label: "My profiles", icon: <PersonIcon /> },
   { path: "/photos", label: "Photos", icon: <PhotoLibraryIcon /> },
   LEADERBOARD_TAB,
@@ -285,6 +288,14 @@ function AppShell() {
               path="/login"
               element={
                 loading ? null : user ? <Navigate to={location.state?.from ?? "/"} replace /> : <LoginPage />
+              }
+            />
+            <Route
+              path="/give-feedback"
+              element={
+                <RequireAuth>
+                  <GiveFeedbackPage />
+                </RequireAuth>
               }
             />
             <Route

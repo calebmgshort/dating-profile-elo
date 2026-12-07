@@ -30,6 +30,10 @@ ServerEventName = Literal[
     "karma_test_limit_hit",
     # Moderation (docs/design/qualitative-feedback.md, section 6).
     "report_sent",
+    # Feedback (docs/design/qualitative-feedback.md, section 3).
+    "feedback_sent",
+    "feedback_skipped",
+    "helpful_marked",
 ]
 
 _BROWSER_ID = re.compile(r"[0-9a-f]{32}")

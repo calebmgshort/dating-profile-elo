@@ -2,11 +2,11 @@
 username, when it joined, and its submitted profiles - with ratings only for
 those in the top half (docs/design/qualitative-feedback.md, "The user page")."""
 from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 
 from app.auth import get_current_user_optional
 from app.db import get_session
-from app.models import SUBMITTED, Profile, User
+from app.models import SUBMITTED, Feedback, Profile, User
 from app.profile_views import RankContext, to_card, to_read
 from app.schemas import UserPageProfileRead, UserPageRead
 from app.usernames import username_key
@@ -37,6 +37,14 @@ def get_user_page(
         id=user.id,
         username=user.username,
         joined=user.created_at.date().replace(day=1),
+        feedback_written=session.exec(
+            select(func.count()).select_from(Feedback).where(Feedback.writer_id == user.id)
+        ).one(),
+        feedback_helpful=session.exec(
+            select(func.count())
+            .select_from(Feedback)
+            .where(Feedback.writer_id == user.id, col(Feedback.helpful_at).is_not(None))
+        ).one(),
         profiles=[
             UserPageProfileRead(
                 card=to_card(profile, session),

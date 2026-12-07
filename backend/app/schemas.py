@@ -242,6 +242,10 @@ class UserPageRead(SQLModel):
     username: str
     # The first day of the month they joined; the page shows the month only.
     joined: date
+    # Feedback they've written, and how much of it owners marked helpful,
+    # all time (docs/design/feedback-reputation.md, "What's public").
+    feedback_written: int = 0
+    feedback_helpful: int = 0
     # Submitted profiles, newest first.
     profiles: list[UserPageProfileRead]
 
@@ -327,15 +331,57 @@ class ComparisonCreate(SQLModel):
     shown_first_id: str | None = None
 
 
+# ---- feedback (docs/design/qualitative-feedback.md, "Feedback") ----
+
+
+class FeedbackCreate(SQLModel):
+    # 1-2000 characters, plain text.
+    text: str
+    # Where it was written, for the metrics.
+    source: Literal["queue", "compare"] = "queue"
+
+
+class FeedbackUpdate(SQLModel):
+    text: str
+
+
+class FeedbackSkipCreate(SQLModel):
+    profile_id: str
+
+
+class FeedbackRead(SQLModel):
+    """A feedback entry, as its profile's owner or its writer sees it."""
+
+    id: str
+    profile_id: str
+    # None once removed (the writer deleted their account).
+    text: str | None
+    created_at: datetime
+    edited_at: datetime | None
+    helpful: bool
+    # None once the writer's account is deleted.
+    writer_username: str | None
+    # Whether to link the writer's name to their page.
+    writer_is_public: bool
+
+
+class FeedbackQueueRead(SQLModel):
+    """The next profile in the feedback queue."""
+
+    card: ProfileCardRead
+    # Set only when the owner's account is public, for a link to their page.
+    owner_username: str | None
+
+
 # ---- reporting and moderation ----
 
-ReportTarget = Literal["profile", "user"]
+ReportTarget = Literal["profile", "user", "feedback"]
 ReportAction = Literal["dismiss", "warn", "suspend"]
 
 
 class ReportCreate(SQLModel):
     target_type: ReportTarget
-    # A profile id, or a user's account id (UserPageRead.id).
+    # A profile id, a user's account id (UserPageRead.id) or a feedback id.
     target_id: str
     # What's wrong, in the reporter's words: 1-2000 characters.
     text: str
@@ -352,8 +398,10 @@ class ReportRead(SQLModel):
     target_id: str
     target_user_id: str
     target_username: str | None
-    # The reported profile's card (profiles only).
+    # The reported profile's card, or for feedback, the card it was about.
     card: ProfileCardRead | None = None
+    # The reported feedback's text (feedback only; None once removed).
+    feedback_text: str | None = None
     # Where things stand now, whatever this report's resolution.
     target_user_suspended: bool = False
     # How many times an admin has warned the account behind it, all reports.

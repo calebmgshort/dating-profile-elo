@@ -8,7 +8,7 @@ from sqlmodel import Session, col, func, select
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
 from app.db import get_session
-from app.models import REPORT_OPEN, SUBMITTED, Profile, Report, User
+from app.models import REPORT_OPEN, SUBMITTED, Feedback, Profile, Report, User
 from app.moderation import email_report
 from app.schemas import ReportCreate
 
@@ -26,9 +26,16 @@ def _since_window() -> datetime:
     return datetime.now(timezone.utc) - RATE_LIMIT_WINDOW
 
 
-def _target_user_id(session: Session, target_type: str, target_id: str) -> str | None:
-    """Whose the target is, if it's something that can be reported: a
-    submitted profile or a live account."""
+def _target_user_id(session: Session, target_type: str, target_id: str, reporter: User) -> str | None:
+    """Whose the target is, if it's something the reporter can report: a
+    submitted profile, a live account, or feedback on one of the reporter's
+    own profiles (only the owner and the writer ever see feedback)."""
+    if target_type == "feedback":
+        feedback = session.get(Feedback, target_id)
+        if feedback is None or feedback.text is None:
+            return None
+        profile = session.get(Profile, feedback.profile_id)
+        return feedback.writer_id if profile.owner_id == reporter.id else None
     if target_type == "profile":
         profile = session.get(Profile, target_id)
         return profile.owner_id if profile is not None and profile.status == SUBMITTED else None
@@ -44,7 +51,8 @@ def create_report(
     current_user: User = Depends(get_current_user),
     visit: Visit = Depends(get_visit),
 ):
-    """Report a profile or a user (their username). It changes nothing by
+    """Report a profile, a user (their username), or feedback on your own
+    profile. It changes nothing by
     itself: only an admin's suspension takes anyone out of sight. Reporting
     the same thing again while the first report is open does nothing."""
     text = body.text.strip()
@@ -53,7 +61,7 @@ def create_report(
     if len(text) > MAX_REPORT_LENGTH:
         raise HTTPException(status_code=400, detail=f"Please keep it under {MAX_REPORT_LENGTH} characters")
 
-    target_user_id = _target_user_id(session, body.target_type, body.target_id)
+    target_user_id = _target_user_id(session, body.target_type, body.target_id, current_user)
     if target_user_id is None:
         raise HTTPException(status_code=404, detail="Nothing to report there")
     if target_user_id == current_user.id:

@@ -22,7 +22,7 @@ import { useAuth } from "../AuthContext";
 import { type AdminReport, ApiError, type ReportAction, listReports, liftSuspension, resolveReport } from "../api";
 import ProfileCard from "../components/ProfileCard";
 
-const TARGET_LABELS = { profile: "Profile", user: "Username" } as const;
+const TARGET_LABELS = { profile: "Profile", user: "Username", feedback: "Feedback" } as const;
 
 const ACTION_LABELS: Record<ReportAction, string> = {
   dismiss: "Dismissed",
@@ -226,7 +226,7 @@ function ReportItem({ report, onChanged }: { report: AdminReport; onChanged: () 
           <Chip size="small" color="info" label={`${report.open_reports_on_target} open reports on this`} />
         )}
         <Typography variant="body2" color="text.secondary">
-          {report.target_type === "user" ? "Username of " : "By "}
+          {{ user: "Username of ", profile: "By ", feedback: "Written by " }[report.target_type]}
           {report.target_username ? (
             <Link component={RouterLink} to={`/u/${report.target_username}`}>
               {owner}
@@ -245,6 +245,19 @@ function ReportItem({ report, onChanged }: { report: AdminReport; onChanged: () 
         {report.text}
       </Typography>
 
+      {report.target_type === "feedback" && (
+        <Box sx={{ mb: 2 }}>
+          <Typography variant="body2" color="text.secondary" gutterBottom>
+            The feedback:
+          </Typography>
+          <Typography sx={{ whiteSpace: "pre-wrap", bgcolor: "action.hover", p: 2, borderRadius: 1 }}>
+            {report.feedback_text ?? "(removed)"}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            On this profile (the reporter's):
+          </Typography>
+        </Box>
+      )}
       {report.card && (
         <Box sx={{ maxWidth: 320, mb: 2 }}>
           <ProfileCard profile={report.card} />
