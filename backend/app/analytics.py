@@ -35,6 +35,9 @@ ServerEventName = Literal[
     "feedback_skipped",
     "helpful_marked",
     "reply_sent",
+    # Account settings (docs/design/qualitative-feedback.md, "Metrics").
+    "visibility_chosen",
+    "email_notifications_changed",
 ]
 
 _BROWSER_ID = re.compile(r"[0-9a-f]{32}")

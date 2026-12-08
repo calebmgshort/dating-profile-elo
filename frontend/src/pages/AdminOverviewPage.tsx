@@ -273,6 +273,17 @@ export default function AdminOverviewPage() {
         <WeekTable rows={data.headline} />
       </Section>
 
+      {data.sections.map((section) => (
+        <Section key={section.title} title={section.title} note={section.note || undefined}>
+          <WeekTable rows={section.rows} />
+          {section.lines.map((line) => (
+            <Typography key={line} variant="body2" sx={{ mt: 1, whiteSpace: "pre-wrap" }}>
+              {line}
+            </Typography>
+          ))}
+        </Section>
+      ))}
+
       <Section title="Where people stop" note="How far each week's new users have got so far.">
         <WeekTable rows={data.funnel} />
         <Typography variant="body2" sx={{ mt: 2 }}>

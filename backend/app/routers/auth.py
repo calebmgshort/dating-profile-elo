@@ -63,7 +63,10 @@ def signup(
         is_public=user_in.is_public,
     )
     set_username(session, user, username)
-    record_event(session, visit, "signup", user.id)
+    # What they chose at signup, for the weekly report.
+    record_event(
+        session, visit, "signup", user.id, is_public=user.is_public, email_notifications=user.email_notifications
+    )
     session.commit()
     session.refresh(user)
 
@@ -103,6 +106,7 @@ def update_current_user(
     body: AccountUpdate,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
 ):
     """Change the username, the email notification setting or whether the
     account is public. Choosing public or private here, either way, also
@@ -110,8 +114,15 @@ def update_current_user(
     if body.username is not None:
         set_username(session, current_user, check_username(session, body.username, current_user))
     if body.email_notifications is not None:
+        if body.email_notifications != current_user.email_notifications:
+            record_event(
+                session, visit, "email_notifications_changed", current_user.id, on=body.email_notifications, via="account"
+            )
         current_user.email_notifications = body.email_notifications
     if body.is_public is not None:
+        record_event(
+            session, visit, "visibility_chosen", current_user.id, is_public=body.is_public, source=body.source
+        )
         current_user.is_public = body.is_public
         current_user.visibility_chosen_at = datetime.now(timezone.utc)
     session.add(current_user)

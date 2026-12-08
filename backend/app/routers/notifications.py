@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_
 from sqlmodel import Session, col, func, select
 
+from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
 from app.db import get_session
 from app.models import EMAILED_KINDS, NOTIFY_FEEDBACK_EDITED, Notification, User
@@ -78,13 +79,19 @@ def mark_read(
 
 
 @router.post("/unsubscribe")
-def unsubscribe(body: UnsubscribeRequest, session: Session = Depends(get_session)):
+def unsubscribe(
+    body: UnsubscribeRequest,
+    session: Session = Depends(get_session),
+    visit: Visit = Depends(get_visit),
+):
     """The link in every notification email: turns them off without logging
     in. They can be turned back on from /account."""
     user_id = user_for_unsubscribe(body.token)
     user = session.get(User, user_id) if user_id else None
     if user is None or user.deleted_at is not None:
         raise HTTPException(status_code=400, detail="That link doesn't work. Turn emails off on your Account page instead.")
+    if user.email_notifications:
+        record_event(session, visit, "email_notifications_changed", user.id, on=False, via="unsubscribe")
     user.email_notifications = False
     session.add(user)
     session.commit()

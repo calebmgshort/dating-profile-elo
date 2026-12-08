@@ -223,6 +223,12 @@ browser you've marked as yours by visiting a page with `?internal=1`
 trying the report out locally. See `backend/app/reports.py` for what each
 number means.
 
+It also has sections on feedback (headlined by time to first feedback for
+the week's new profiles; your own feedback counted but shown separately),
+threads, moderation and the choices people make about their account
+(`backend/app/feedback_metrics.py`). The admin Overview at `/admin` shows
+the same numbers.
+
 The store quotes how many votes a result typically takes. Until enough real
 profiles have reached a ready result, that comes from the simulator, in
 `backend/app/result_cost_estimate.json`. Regenerate it after changing the

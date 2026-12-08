@@ -28,6 +28,9 @@ class AccountUpdate(SQLModel):
     username: str | None = None
     email_notifications: bool | None = None
     is_public: bool | None = None
+    # Where is_public was chosen, for the metrics: the Account page, or the
+    # one-time question when a private profile first reaches the top half.
+    source: Literal["account", "top_half_question"] = "account"
 
 
 class AccountDelete(SQLModel):
@@ -565,6 +568,16 @@ class AdminDay(SQLModel):
     votes: int
 
 
+class AdminSection(SQLModel):
+    """A part of the weekly report beyond the headline: feedback, threads,
+    moderation, account choices (app.feedback_metrics)."""
+
+    title: str
+    note: str
+    rows: list[AdminRow]
+    lines: list[str]
+
+
 class AdminOverview(SQLModel):
     week_label: str
     week_start: date
@@ -590,6 +603,7 @@ class AdminOverview(SQLModel):
     would_pay: AdminWouldPay
     now: AdminNow
     trend: list[AdminDay]
+    sections: list[AdminSection]
 
 
 class AdminUserRow(SQLModel):

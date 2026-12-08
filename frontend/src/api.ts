@@ -469,6 +469,8 @@ export interface AccountChanges {
   username?: string;
   email_notifications?: boolean;
   is_public?: boolean;
+  // Where is_public was chosen, for the metrics.
+  source?: "account" | "top_half_question";
 }
 
 export function updateAccount(changes: AccountChanges): Promise<User> {
@@ -757,6 +759,8 @@ export interface AdminOverview {
     messages_this_week: number;
   };
   trend: { day: string; visitors: number; signups: number; votes: number }[];
+  // Feedback, threads, moderation and account choices.
+  sections: { title: string; note: string; rows: AdminRow[]; lines: string[] }[];
 }
 
 // week: "this", "last" or any date in it (YYYY-MM-DD).

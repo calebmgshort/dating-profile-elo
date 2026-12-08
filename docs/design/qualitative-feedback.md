@@ -397,6 +397,17 @@ Frontend events through the existing analytics: queue opened, sent, skipped;
 the dialog opened from the voting page; helpful marked; report opened and
 sent.
 
+Built (step 7): `app/feedback_metrics.py`, in both the weekly report and the
+admin Overview, as Feedback, Threads, Moderation and Account choices
+sections. To count the account choices, the server now records them: the
+signup event says whether the account chose public and left emails on, a
+`visibility_chosen` event says where public or private was chosen (the
+Account page or the top-half question), and `email_notifications_changed`
+records turning emails on or off (on `/account` or by the unsubscribe
+link). Re-submissions and helpful pairs are all-time and 30-day figures
+under the Feedback table. Accounts that signed up before this have no
+recorded choice and count as neither.
+
 ## Implementation order
 
 Each step ships on its own, with tests. The dev database is cleared where the

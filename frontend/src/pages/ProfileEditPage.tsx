@@ -878,7 +878,7 @@ function GoPublicPrompt({ profile, onChange }: { profile: Profile; onChange: (p:
     setBusy(true);
     setError(null);
     try {
-      await updateAccount({ is_public: isPublic });
+      await updateAccount({ is_public: isPublic, source: "top_half_question" });
       await refreshUser();
       onChange(await getProfile(profile.id));
     } catch (err) {

@@ -24,6 +24,7 @@ from sqlmodel import Session, col, or_, select
 
 from app import mailer
 from app.models import KARMA_TEST_LIMIT, SUBMITTED, Comparison, Event, Profile, User
+from app.feedback_metrics import Section, build_sections
 from app.pairing import active_voter_ids, ready_target
 
 REPORT_TIMEZONE = ZoneInfo("America/Los_Angeles")
@@ -482,6 +483,7 @@ def format_report(
     would_pay_people: list[WouldPay],
     now: datetime,
     internal_included: bool,
+    sections: list[Section] = (),
 ) -> str:
     lines = [
         f"Profile Ranking: week of {this.week.label} (Pacific)",
@@ -548,6 +550,12 @@ def format_report(
             f"  Waiting profiles: median {median} days since submitting;"
             f" {pool.waiting_without_votes_this_week} got no votes this week"
         )
+    for section in sections:
+        lines += ["", section.title.upper()]
+        if section.note:
+            lines.append(f"  {section.note}")
+        lines += _table(section.rows)
+        lines += [f"  {line}" for line in section.lines]
     lines += ["", f"Generated {now.astimezone(REPORT_TIMEZONE):%a %b %d %Y, %H:%M} Pacific."]
     return "\n".join(lines)
 
@@ -556,8 +564,9 @@ def build_report(session: Session, week: Week, now: datetime, include_internal: 
     exclusions = Exclusions() if include_internal else load_exclusions(session, exclusion_emails())
     this = build_week(session, week, exclusions)
     last = build_week(session, week.previous, exclusions)
+    sections = build_sections(session, week.start, week.end, exclusions.user_ids, now)
     return format_report(
-        this, last, pool_snapshot(session, now, week), would_pay(session, exclusions), now, include_internal
+        this, last, pool_snapshot(session, now, week), would_pay(session, exclusions), now, include_internal, sections
     )
 
 

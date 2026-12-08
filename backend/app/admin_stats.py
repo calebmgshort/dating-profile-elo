@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from sqlmodel import Session, col, func, select
 
 from app.models import REPORT_OPEN, SUBMITTED, Comparison, ContactMessage, Event, Profile, Report, User
+from app.feedback_metrics import build_sections
 from app.reports import (
     FUNNEL_STEPS,
     PAYMENTS_TRIGGER_OPT_INS,
@@ -30,6 +31,7 @@ from app.schemas import (
     AdminOverview,
     AdminPool,
     AdminRow,
+    AdminSection,
     AdminWouldPay,
     AdminWouldPayPerson,
     NamedCount,
@@ -187,4 +189,13 @@ def build_overview(session: Session, week: Week, now: datetime, include_internal
         ),
         now=_now_counts(session),
         trend=_trend(session, now.astimezone(REPORT_TIMEZONE).date(), exclusions),
+        sections=[
+            AdminSection(
+                title=section.title,
+                note=section.note,
+                rows=[AdminRow(label=label, this=a, last=b) for label, a, b in section.rows],
+                lines=section.lines,
+            )
+            for section in build_sections(session, week.start, week.end, exclusions.user_ids, now)
+        ],
     )

@@ -162,7 +162,7 @@ failing.
 
 ## Metrics
 
-Added to the weekly report:
+Added to the weekly report (built in step 7, `app/feedback_metrics.py`):
 
 - **Time to first feedback** for newly submitted profiles: median and the
   share within 24 hours. This is the feature's promise, so it's the
