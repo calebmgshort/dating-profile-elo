@@ -1,5 +1,13 @@
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
+import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
+import HowToVoteOutlinedIcon from "@mui/icons-material/HowToVoteOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
+import MailOutlineIcon from "@mui/icons-material/MailOutline";
+import MenuIcon from "@mui/icons-material/Menu";
+import RateReviewOutlinedIcon from "@mui/icons-material/RateReviewOutlined";
 import SettingsIcon from "@mui/icons-material/Settings";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
@@ -7,9 +15,13 @@ import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Container from "@mui/material/Container";
 import Divider from "@mui/material/Divider";
+import Drawer from "@mui/material/Drawer";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
+import List from "@mui/material/List";
+import ListItemButton from "@mui/material/ListItemButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
+import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
@@ -18,6 +30,8 @@ import Tabs from "@mui/material/Tabs";
 import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { useTheme } from "@mui/material/styles";
 import { type ReactElement, useEffect, useState } from "react";
 import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate } from "react-router-dom";
 
@@ -46,40 +60,53 @@ import UserPage from "./pages/UserPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
 import WelcomePage from "./pages/WelcomePage";
 
-type NavTab = { path: string; label: string };
+// The icon is only shown in the phone menu; the desktop tabs are text.
+type NavTab = { path: string; label: string; icon: ReactElement };
 
 // The bar is two groups: what you do here on the left, and the quieter
-// links on the right. Home is the logo; profiles, photos and feedback are
-// on Home, and How it works is in the footer once logged in.
-const LEADERBOARD_TAB = { path: "/leaderboard", label: "Leaderboard" };
-const CONTACT_TAB = { path: "/contact", label: "Contact" };
+// links on the right. Home is the logo (and the first item of the phone
+// menu); profiles, photos and feedback are on Home, and How it works is in
+// the footer once logged in.
+const HOME_TAB = { path: "/", label: "Home", icon: <HomeOutlinedIcon /> };
+const LEADERBOARD_TAB = { path: "/leaderboard", label: "Leaderboard", icon: <EmojiEventsOutlinedIcon /> };
+const CONTACT_TAB = { path: "/contact", label: "Contact", icon: <MailOutlineIcon /> };
 
 const MAIN_TABS: NavTab[] = [
-  { path: "/compare", label: "Vote" },
-  { path: "/give-feedback", label: "Give feedback" },
+  { path: "/compare", label: "Vote", icon: <HowToVoteOutlinedIcon /> },
+  { path: "/give-feedback", label: "Give feedback", icon: <RateReviewOutlinedIcon /> },
   LEADERBOARD_TAB,
 ];
 
 const PUBLIC_MAIN_TABS: NavTab[] = [LEADERBOARD_TAB];
 
-const PUBLIC_TABS: NavTab[] = [{ path: "/how-it-works", label: "How it works" }, CONTACT_TAB];
+const PUBLIC_TABS: NavTab[] = [
+  { path: "/how-it-works", label: "How it works", icon: <HelpOutlineIcon /> },
+  CONTACT_TAB,
+];
 
 const SECONDARY_TABS: NavTab[] = [CONTACT_TAB];
 
 // Only for the accounts in ADMIN_EMAILS.
-const ADMIN_TAB = { path: "/admin", label: "Admin" };
+const ADMIN_TAB = { path: "/admin", label: "Admin", icon: <AdminPanelSettingsOutlinedIcon /> };
 
 // Contact links say where they came from, for context on bug reports.
 function contactLink(fromPath: string): string {
   return fromPath === "/contact" ? "/contact" : `/contact?from=${encodeURIComponent(fromPath)}`;
 }
 
+function isCurrent(tab: NavTab, pathname: string): boolean {
+  if (tab.path === "/") return pathname === "/";
+  return pathname === tab.path || pathname.startsWith(`${tab.path}/`);
+}
+
+function trackName(tab: NavTab): string {
+  return tab.path === "/" ? "nav_home" : `nav_${tab.path.slice(1).replace(/-/g, "_")}`;
+}
+
 function NavTabs({ tabs, quiet = false }: { tabs: NavTab[]; quiet?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const current =
-    tabs.find((tab) => location.pathname === tab.path || location.pathname.startsWith(`${tab.path}/`))
-      ?.path ?? false;
+  const current = tabs.find((tab) => isCurrent(tab, location.pathname))?.path ?? false;
 
   return (
     <Tabs
@@ -96,25 +123,101 @@ function NavTabs({ tabs, quiet = false }: { tabs: NavTab[]; quiet?: boolean }) {
       }}
     >
       {tabs.map((tab) => (
-        <Tab
-          key={tab.path}
-          value={tab.path}
-          label={tab.label}
-          data-track={`nav_${tab.path.slice(1).replace(/-/g, "_")}`}
-        />
+        <Tab key={tab.path} value={tab.path} label={tab.label} data-track={trackName(tab)} />
       ))}
     </Tabs>
+  );
+}
+
+// On narrow screens the tabs move into a menu that slides in from the left.
+// The notification, wallet and account buttons stay in the bar so their
+// badges stay visible.
+function NavDrawer({
+  open,
+  onClose,
+  main,
+  secondary,
+}: {
+  open: boolean;
+  onClose: () => void;
+  main: NavTab[];
+  secondary: NavTab[];
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  function go(tab: NavTab) {
+    onClose();
+    navigate(tab.path === CONTACT_TAB.path ? contactLink(location.pathname) : tab.path);
+  }
+
+  function item(tab: NavTab, quiet: boolean) {
+    const selected = isCurrent(tab, location.pathname);
+    return (
+      <ListItemButton
+        key={tab.path}
+        selected={selected}
+        aria-current={selected ? "page" : undefined}
+        data-track={trackName(tab)}
+        onClick={() => go(tab)}
+      >
+        <ListItemIcon sx={{ minWidth: 40, color: selected ? "primary.main" : undefined }}>{tab.icon}</ListItemIcon>
+        <ListItemText
+          primary={tab.label}
+          primaryTypographyProps={
+            quiet
+              ? { variant: "body2", color: "text.secondary" }
+              : { color: selected ? "primary.main" : undefined, fontWeight: selected ? 500 : undefined }
+          }
+        />
+      </ListItemButton>
+    );
+  }
+
+  return (
+    <Drawer open={open} onClose={onClose}>
+      <Box component="nav" aria-label="Main" sx={{ width: 250 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 2, py: 2 }}>
+          <Logo sx={{ fontSize: 26 }} />
+          <Typography variant="h6" component="span" sx={{ fontWeight: 600 }}>
+            Profile Lab
+          </Typography>
+        </Box>
+        <Divider />
+        <List>{main.map((tab) => item(tab, false))}</List>
+        <Divider />
+        <List dense>{secondary.map((tab) => item(tab, true))}</List>
+      </Box>
+    </Drawer>
   );
 }
 
 function NavBar() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const theme = useTheme();
+  const narrow = useMediaQuery(theme.breakpoints.down("md"), { noSsr: true });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const main = user ? MAIN_TABS : PUBLIC_MAIN_TABS;
   const secondary = user ? (user.is_admin ? [...SECONDARY_TABS, ADMIN_TAB] : SECONDARY_TABS) : PUBLIC_TABS;
 
   return (
     <AppBar position="static">
-      <Toolbar>
+      <Toolbar sx={narrow ? { px: { xs: 1, sm: 2 } } : undefined}>
+        {narrow && (
+          <IconButton
+            color="inherit"
+            edge="start"
+            aria-label="Open menu"
+            aria-haspopup="true"
+            aria-expanded={menuOpen}
+            data-track="nav_menu"
+            onClick={() => setMenuOpen(true)}
+            sx={{ mr: 0.5, ml: 0 }}
+          >
+            <MenuIcon />
+          </IconButton>
+        )}
         <Box
           component={RouterLink}
           to="/"
@@ -131,13 +234,36 @@ function NavBar() {
           }}
         >
           <Logo sx={{ fontSize: 30 }} />
-          <Typography variant="h6" noWrap component="span" sx={{ fontWeight: 600 }}>
+          <Typography
+            variant="h6"
+            noWrap
+            component="span"
+            sx={{
+              fontWeight: 600,
+              // The smallest phones only have room for the mark.
+              "@media (max-width: 349.95px)": { display: "none" },
+            }}
+          >
             Profile Lab
           </Typography>
         </Box>
-        <NavTabs tabs={user ? MAIN_TABS : PUBLIC_MAIN_TABS} />
-        <Box sx={{ flexGrow: 1 }} />
-        <NavTabs tabs={secondary} quiet />
+        {narrow ? (
+          <>
+            <Box sx={{ flexGrow: 1 }} />
+            <NavDrawer
+              open={menuOpen}
+              onClose={() => setMenuOpen(false)}
+              main={user ? [HOME_TAB, ...main] : main}
+              secondary={secondary}
+            />
+          </>
+        ) : (
+          <>
+            <NavTabs tabs={main} />
+            <Box sx={{ flexGrow: 1 }} />
+            <NavTabs tabs={secondary} quiet />
+          </>
+        )}
         {user ? (
           <Stack direction="row" alignItems="center" sx={{ ml: 1, flexShrink: 0 }}>
             <NotificationsMenu />
