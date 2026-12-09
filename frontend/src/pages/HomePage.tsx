@@ -22,7 +22,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
 import { ageOn } from "../age";
 import {
@@ -287,7 +287,17 @@ function FeedbackPanel({ threads, error }: { threads: Record<Which, FeedbackThre
 /** Home for a logged-in user: their profiles and the latest feedback. */
 export default function HomePage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, refreshUser } = useAuth();
+  // Arrived from the link in the verification email.
+  const [emailConfirmed, setEmailConfirmed] = useState(false);
+  // Show it, then drop it from history so a reload doesn't say it again.
+  useEffect(() => {
+    if ((location.state as { emailConfirmed?: boolean } | null)?.emailConfirmed) {
+      setEmailConfirmed(true);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [threads, setThreads] = useState<Record<Which, FeedbackThread[] | null>>({ received: null, given: null });
   const [feedbackError, setFeedbackError] = useState(false);
@@ -381,6 +391,11 @@ export default function HomePage() {
 
   return (
     <>
+      {emailConfirmed && (
+        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setEmailConfirmed(false)}>
+          Your email address is confirmed. You can now vote, submit profiles and give feedback.
+        </Alert>
+      )}
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}

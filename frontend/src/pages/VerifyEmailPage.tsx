@@ -4,7 +4,7 @@ import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
-import { Link as RouterLink, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, getAuthToken, verifyEmail } from "../api";
 import { useAuth } from "../AuthContext";
@@ -15,16 +15,25 @@ import { useAuth } from "../AuthContext";
 export default function VerifyEmailPage() {
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
-  const { user, refreshUser } = useAuth();
+  const { refreshUser } = useAuth();
+  const navigate = useNavigate();
   const [state, setState] = useState<"working" | "done" | string>("working");
 
   useEffect(() => {
     verifyEmail(token)
-      .then(() => {
+      .then(async () => {
+        // Logged in here (the user may not have loaded yet): re-read it so the
+        // banner and checklist step clear, then go Home, which says it worked.
+        if (getAuthToken()) {
+          try {
+            await refreshUser();
+            navigate("/", { replace: true, state: { emailConfirmed: true } });
+            return;
+          } catch {
+            // A stale login: fall through to the page below.
+          }
+        }
         setState("done");
-        // If they're logged in here (the user may not have loaded yet), re-read
-        // it so the banner goes away.
-        if (getAuthToken()) void refreshUser().catch(() => {});
       })
       .catch((err) => setState(err instanceof ApiError ? err.message : "Something went wrong"));
     // Only once per link; the user loading in doesn't make it a new one.
@@ -38,6 +47,7 @@ export default function VerifyEmailPage() {
     );
   }
   if (state !== "done") return <Alert severity="error">{state}</Alert>;
+  // Only reached when not logged in in this browser.
   return (
     <Box sx={{ maxWidth: 560, mx: "auto", py: 4 }}>
       <Typography variant="h5" gutterBottom>
@@ -46,8 +56,8 @@ export default function VerifyEmailPage() {
       <Typography color="text.secondary" sx={{ mb: 3 }}>
         You can now vote, submit profiles for rating, give feedback and reply to it.
       </Typography>
-      <Button variant="contained" component={RouterLink} to={user ? "/compare" : "/login"}>
-        {user ? "Start voting" : "Log in"}
+      <Button variant="contained" component={RouterLink} to="/login">
+        Log in
       </Button>
     </Box>
   );
