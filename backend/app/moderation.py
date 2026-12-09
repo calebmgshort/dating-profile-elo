@@ -103,7 +103,7 @@ def email_report(engine: Engine, report_id: str) -> None:
                 f"Review it: {site_url()}/admin/reports",
             ]
         )
-        _send_to_admins(f"[Profile Ranking] Report: {preview}", body)
+        _send_to_admins(f"[Profile Lab] Report: {preview}", body)
 
 
 def _send(to: str, subject: str, body: str) -> None:
@@ -130,7 +130,7 @@ def email_suspended(engine: Engine, user_id: str, report_id: str, message: str) 
             [
                 f"Hi {_username(user)},",
                 "",
-                f"Your Profile Ranking account has been suspended after a report about {what}.",
+                f"Your Profile Lab account has been suspended after a report about {what}.",
                 "While it's suspended you can't log in, and nothing you submitted is shown to anyone.",
                 *_moderator_message(message),
                 "",
@@ -138,7 +138,7 @@ def email_suspended(engine: Engine, user_id: str, report_id: str, message: str) 
                 f"{site_url()}/contact",
             ]
         )
-        _send(user.email, "[Profile Ranking] Your account has been suspended", body)
+        _send(user.email, "[Profile Lab] Your account has been suspended", body)
 
 
 def _what_was_reported(session: Session, report: Report, owner_view: bool) -> str:
@@ -177,7 +177,7 @@ def email_warned(engine: Engine, user_id: str, report_id: str, message: str) -> 
                 f"If you think this is a mistake, tell us on the Contact page: {site_url()}/contact",
             ]
         )
-        _send(user.email, "[Profile Ranking] A warning about your account", body)
+        _send(user.email, "[Profile Lab] A warning about your account", body)
 
 
 # What each outcome tells the reporter.
@@ -212,4 +212,4 @@ def email_reporters(engine: Engine, report_ids: list[str], action: str, message:
                     f"If you've more to add, use the Contact page: {site_url()}/contact",
                 ]
             )
-            _send(reporter.email, "[Profile Ranking] About your report", body)
+            _send(reporter.email, "[Profile Lab] About your report", body)

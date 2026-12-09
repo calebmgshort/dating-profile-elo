@@ -34,6 +34,7 @@ import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate }
 import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { NotificationsProvider, useNotifications } from "./notifications";
+import Logo from "./components/Logo";
 import NotificationsMenu from "./components/NotificationsMenu";
 import VerifyEmailBanner from "./components/VerifyEmailBanner";
 import WalletMenu from "./components/WalletMenu";
@@ -101,15 +102,26 @@ function NavBar() {
   return (
     <AppBar position="static">
       <Toolbar>
-        <Typography
-          variant="h6"
-          noWrap
+        <Box
           component={RouterLink}
           to="/"
-          sx={{ mr: 2, flexShrink: 0, color: "inherit", textDecoration: "none" }}
+          aria-label="Profile Lab home"
+          data-track="nav_logo"
+          sx={{
+            mr: 2,
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            color: "inherit",
+            textDecoration: "none",
+          }}
         >
-          Profile Ranking
-        </Typography>
+          <Logo sx={{ fontSize: 30 }} />
+          <Typography variant="h6" noWrap component="span" sx={{ fontWeight: 600 }}>
+            Profile Lab
+          </Typography>
+        </Box>
         <Tabs
           value={currentTab}
           onChange={(_, value: string) =>

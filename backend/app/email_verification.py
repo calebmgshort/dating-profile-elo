@@ -26,7 +26,7 @@ from app.moderation import site_url
 
 logger = logging.getLogger(__name__)
 
-SUBJECT = "[Profile Ranking] Confirm your email address"
+SUBJECT = "[Profile Lab] Confirm your email address"
 # How long a link works. A new one can be sent from the site at any time.
 TOKEN_TTL = timedelta(days=2)
 # The least time between two verification emails to the same account.
@@ -83,7 +83,7 @@ def send_verification_email(session: Session, user: User, now: datetime) -> None
         "Open this link to confirm your email address:",
         link,
         "",
-        f"It works for {TOKEN_TTL.days} days. If you didn't sign up for Profile Ranking, ignore this email.",
+        f"It works for {TOKEN_TTL.days} days. If you didn't sign up for Profile Lab, ignore this email.",
     ])
     mailer.send_email(user.email, SUBJECT, body)
     user.verification_email_sent_at = now

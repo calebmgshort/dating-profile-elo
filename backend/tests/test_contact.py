@@ -25,7 +25,7 @@ def test_logged_in_message_is_saved_and_emailed(client, session, sent_emails):
     [email] = sent_emails
     assert email["to"] == "owner@example.com"
     assert email["reply_to"] == "test@example.com"
-    assert email["subject"] == "[Profile Ranking] Message from test@example.com"
+    assert email["subject"] == "[Profile Lab] Message from test@example.com"
     assert MESSAGE in email["body"]
     assert "/compare" in email["body"]
 

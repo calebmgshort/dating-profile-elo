@@ -11,6 +11,7 @@ import Typography from "@mui/material/Typography";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
+import Logo from "../components/Logo";
 
 const FEATURES = [
   {
@@ -52,7 +53,8 @@ export default function WelcomePage() {
       )}
 
       <Stack spacing={2} alignItems="center" textAlign="center">
-        <Typography variant="h3">Profile Ranking</Typography>
+        <Logo color="primary" sx={{ fontSize: 72 }} />
+        <Typography variant="h3">Profile Lab</Typography>
         <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 560 }}>
           Find out which version of your dating profile works best. Real people compare
           profiles head-to-head, exactly as they'd see them on the apps.

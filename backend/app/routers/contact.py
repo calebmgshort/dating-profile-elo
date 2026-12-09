@@ -92,7 +92,7 @@ def _email_contact_message(engine: Engine, message_id: str, user_email: str | No
     with Session(engine) as session:
         contact = session.get(ContactMessage, message_id)
         reply_to = user_email or contact.contact_email
-        subject = f"[Profile Ranking] Message from {reply_to or 'an anonymous visitor'}"
+        subject = f"[Profile Lab] Message from {reply_to or 'an anonymous visitor'}"
         body = "\n".join(
             [
                 contact.message,

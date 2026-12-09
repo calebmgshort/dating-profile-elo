@@ -128,7 +128,7 @@ and find out which one works best.
 | Route       | Access         | What it is                                              |
 |-------------|----------------|----------------------------------------------------------|
 | `/`         | anyone         | Redirects to `/profiles` if logged in, `/welcome` if not  |
-| `/welcome`  | anyone         | Landing page (the "Profile Ranking" logo links here when logged out) |
+| `/welcome`  | anyone         | Landing page (the "Profile Lab" logo links here when logged out) |
 | `/leaderboard` | anyone      | The top half of ranked public profiles; click one to see its full card |
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
 | `/u/:username` | anyone      | A public account's page: its submitted profiles, rated ones in the top half with their rating |

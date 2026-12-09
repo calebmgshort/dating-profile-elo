@@ -215,9 +215,9 @@ def send_due_emails(session: Session, now: datetime) -> int:
             "or turn them off on your Account page.",
         ]
         subject = (
-            "[Profile Ranking] " + describe(session, notifications[0])[0]
+            "[Profile Lab] " + describe(session, notifications[0])[0]
             if count == 1
-            else f"[Profile Ranking] {count} new things about your feedback"
+            else f"[Profile Lab] {count} new things about your feedback"
         )
         try:
             mailer.send_email(user.email, subject, "\n".join(body))

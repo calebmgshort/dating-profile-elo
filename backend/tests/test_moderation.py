@@ -73,7 +73,7 @@ def test_a_report_is_saved_and_emailed_to_every_admin(anon_client, session, sent
     reports = [e for e in sent_emails if "Report" in e["subject"]]
     assert sorted(e["to"] for e in reports) == [ADMIN_EMAIL, "second@example.com"]
     email = reports[0]
-    assert email["subject"] == "[Profile Ranking] Report: Photos are of a celebrity"
+    assert email["subject"] == "[Profile Lab] Report: Photos are of a celebrity"
     assert "Photos are of a celebrity" in email["body"]
     assert _me(anon_client, owner)["username"] in email["body"]
     assert _me(anon_client, reporter)["username"] in email["body"]
@@ -201,7 +201,7 @@ def test_dismissing_emails_every_reporter_with_the_admins_message(anon_client, s
 
     resolved = _resolve(anon_client, admin, report["id"], "dismiss", "  It's a real person.  ")
     assert resolved["resolution_note"] == "It's a real person."
-    told = [e for e in sent_emails if e["subject"] == "[Profile Ranking] About your report"]
+    told = [e for e in sent_emails if e["subject"] == "[Profile Lab] About your report"]
     assert sorted(e["to"] for e in told) == ["r1@example.com", "r2@example.com"]
     assert "It's a real person." in told[0]["body"] and "> Looks fake\n> To me" in told[0]["body"]
     # The reported account isn't told.
@@ -300,7 +300,7 @@ def test_warning_emails_the_account_and_tells_each_reporter(anon_client, session
     warned = [e for e in sent_emails if e["to"] == "warned@example.com"]
     assert len(warned) == 1 and "warning" in warned[0]["subject"]
     assert "Please keep your bio civil." in warned[0]["body"] and "one of your profiles" in warned[0]["body"]
-    told = [e for e in sent_emails if e["subject"] == "[Profile Ranking] About your report"]
+    told = [e for e in sent_emails if e["subject"] == "[Profile Lab] About your report"]
     assert sorted(e["to"] for e in told) == ["r1@example.com", "r2@example.com"]
     assert "have warned them" in told[0]["body"]
     # The warning itself is between the admin and the account.

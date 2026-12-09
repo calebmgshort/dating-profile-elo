@@ -486,7 +486,7 @@ def format_report(
     sections: list[Section] = (),
 ) -> str:
     lines = [
-        f"Profile Ranking: week of {this.week.label} (Pacific)",
+        f"Profile Lab: week of {this.week.label} (Pacific)",
         "Your own use is INCLUDED (--include-internal)." if internal_included else "Your own use is left out.",
         f"Percentages are only shown for groups of {SMALL_SAMPLE} or more.",
         "",
@@ -603,7 +603,7 @@ def main(argv: list[str] | None = None) -> None:
         to = os.environ.get("REPORT_EMAIL_TO") or os.environ.get("CONTACT_EMAIL_TO")
         if not to:
             raise SystemExit("Set REPORT_EMAIL_TO (or CONTACT_EMAIL_TO) to send the report")
-        mailer.send_email(to, f"[Profile Ranking] Weekly report: {week.label}", report)
+        mailer.send_email(to, f"[Profile Lab] Weekly report: {week.label}", report)
 
 
 if __name__ == "__main__":

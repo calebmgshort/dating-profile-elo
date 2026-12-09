@@ -263,5 +263,5 @@ def test_send_emails_the_report(engine, monkeypatch, sent_emails, capsys):
 
     [email] = sent_emails
     assert email["to"] == "owner@example.com"
-    assert email["subject"] == "[Profile Ranking] Weekly report: Mon Nov 16 – Sun Nov 22, 2026"
+    assert email["subject"] == "[Profile Lab] Weekly report: Mon Nov 16 – Sun Nov 22, 2026"
     assert email["body"] in capsys.readouterr().out

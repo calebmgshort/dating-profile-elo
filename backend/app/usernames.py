@@ -18,8 +18,8 @@ USERNAME_HOLD = timedelta(days=30)
 # Names that could pass for the site speaking, or for nobody in particular.
 RESERVED = {
     "admin", "administrator", "moderator", "mod", "mods", "staff", "support", "help", "team",
-    "official", "system", "root", "contact", "profileranking", "profile_ranking", "deleted",
-    "deleted_user", "anonymous", "null", "undefined", "me", "you",
+    "official", "system", "root", "contact", "profileranking", "profile_ranking", "profilelab",
+    "profile_lab", "deleted", "deleted_user", "anonymous", "null", "undefined", "me", "you",
 }
 # Refused anywhere in a name: "admin_sam", "the_moderator".
 RESERVED_PARTS = ("admin", "moderator")
