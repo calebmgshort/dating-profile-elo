@@ -61,8 +61,8 @@ export default function WelcomePage() {
         </Typography>
         <Stack spacing={1} alignItems="center">
           {user ? (
-            <Button variant="contained" size="large" data-track="welcome_your_profiles" onClick={() => navigate("/profiles")}>
-              Go to your profiles
+            <Button variant="contained" size="large" data-track="welcome_home" onClick={() => navigate("/")}>
+              Go to Home
             </Button>
           ) : (
             <Button variant="contained" size="large" data-track="welcome_get_started" onClick={() => navigate("/login")}>

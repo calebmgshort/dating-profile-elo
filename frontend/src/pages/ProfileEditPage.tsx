@@ -26,7 +26,7 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import {
   ApiError,
@@ -202,7 +202,7 @@ function ProfileLayout({
   return (
     <Box sx={{ maxWidth: 1100, mx: "auto" }}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 3 }}>
-        <IconButton onClick={() => navigate("/profiles")} aria-label="Back to your profiles">
+        <IconButton onClick={() => navigate("/")} aria-label="Back to Home">
           <ArrowBackIcon />
         </IconButton>
         <Typography variant="h5" fontWeight={700}>
@@ -346,7 +346,7 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
     if (!window.confirm(`Delete draft "${profile.label}"? This cannot be undone.`)) return;
     try {
       await deleteProfile(profile.id);
-      navigate("/profiles");
+      navigate("/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not delete");
     }
@@ -575,6 +575,13 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
   // The karma-test limit stopped the last allocation: credits are the way round it.
   const [limitHit, setLimitHit] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { hash } = useLocation();
+  const ready = Boolean(rules && user);
+
+  // Home's "Add votes" links here as #votes.
+  useEffect(() => {
+    if (ready && hash === "#votes") document.getElementById("votes")?.scrollIntoView({ behavior: "smooth" });
+  }, [ready, hash]);
 
   if (!rules || !user) return null;
 
@@ -603,7 +610,7 @@ function VotesPanel({ profile, onChange }: { profile: Profile; onChange: (p: Pro
   };
 
   return (
-    <Paper sx={{ p: 3 }}>
+    <Paper id="votes" sx={{ p: 3, scrollMarginTop: 16 }}>
       <Typography variant="subtitle1" fontWeight={600} gutterBottom>
         Votes
       </Typography>
@@ -744,7 +751,7 @@ function LockedProfile({ profile, onChange }: { profile: Profile; onChange: (p: 
   const remove = () =>
     run(async () => {
       await deleteProfile(profile.id);
-      navigate("/profiles");
+      navigate("/");
     });
 
   return (

@@ -127,7 +127,7 @@ and find out which one works best.
 
 | Route       | Access         | What it is                                              |
 |-------------|----------------|----------------------------------------------------------|
-| `/`         | anyone         | Redirects to `/profiles` if logged in, `/welcome` if not  |
+| `/`         | anyone         | Home when logged in (the logo links here): your profiles, being rated then drafts, beside your latest feedback, with the photo library in a popup. Redirects to `/welcome` if not logged in |
 | `/welcome`  | anyone         | Landing page (the "Profile Lab" logo links here when logged out) |
 | `/leaderboard` | anyone      | The top half of ranked public profiles; click one to see its full card |
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
@@ -140,11 +140,10 @@ and find out which one works best.
 | `/admin/messages` | admins only | The latest 100 Contact page messages, with who sent them and how to reply |
 | `/compare`  | logged in only | The head-to-head voting flow                              |
 | `/give-feedback` | logged in only | The feedback queue: one profile at a time, with Send and Skip |
-| `/feedback` | logged in only | Feedback with its threads: Received (on your profiles) and Given (by you) |
+| `/feedback` | logged in only | Feedback with its threads: Received (on your profiles) and Given (by you). Not in the nav bar: reached from Home and notifications |
 | `/unsubscribe?token=` | anyone | The link in notification emails: turns them off |
-| `/profiles` | logged in only | Your profiles: drafts, and those submitted for rating      |
+| `/profiles`, `/photos` | logged in only | Old links: redirect to Home |
 | `/profiles/:id` | logged in only | A draft's editor with live card preview and "Submit for rating"; for a submitted profile, its rating, settings, duplicate and delete |
-| `/photos`   | logged in only | Your photo library                                        |
 | `/store`    | logged in only | Credits explained, with the planned prices and an "email me when credits are available" opt-in. Once `CHECKOUT_OPEN` in `backend/app/store.py` is on, packs can be chosen instead: a fake door to learn whether anyone would pay (`?from=` says where the link was) |
 | `/checkout` | logged in only | A pack's order summary; "Continue to payment" says payments aren't live yet and offers an email when they are. Redirects to `/store` while checkout is closed |
 | `/login`    | anyone         | Combined log in / sign up form                            |

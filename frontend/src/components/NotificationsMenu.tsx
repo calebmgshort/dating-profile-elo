@@ -12,15 +12,7 @@ import { useNavigate } from "react-router-dom";
 
 import { type AppNotification, markNotificationsRead } from "../api";
 import { useNotifications } from "../notifications";
-
-function ago(iso: string): string {
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
-}
+import { ago } from "../time";
 
 /** The bell in the app bar: every notification, newest first, unread ones
  *  in bold. Opening one marks it read and goes where it leads. */

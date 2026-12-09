@@ -1,17 +1,7 @@
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
-import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
-import CalculateIcon from "@mui/icons-material/Calculate";
-import CompareArrowsIcon from "@mui/icons-material/CompareArrows";
-import ForumIcon from "@mui/icons-material/Forum";
-import MailOutlineIcon from "@mui/icons-material/MailOutline";
-import LeaderboardIcon from "@mui/icons-material/Leaderboard";
 import LogoutIcon from "@mui/icons-material/Logout";
-import PersonIcon from "@mui/icons-material/Person";
-import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
-import RateReviewIcon from "@mui/icons-material/RateReview";
 import SettingsIcon from "@mui/icons-material/Settings";
 import AppBar from "@mui/material/AppBar";
-import Badge from "@mui/material/Badge";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -33,7 +23,7 @@ import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate }
 
 import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
-import { NotificationsProvider, useNotifications } from "./notifications";
+import { NotificationsProvider } from "./notifications";
 import Logo from "./components/Logo";
 import NotificationsMenu from "./components/NotificationsMenu";
 import VerifyEmailBanner from "./components/VerifyEmailBanner";
@@ -45,59 +35,82 @@ import ComparePage from "./pages/ComparePage";
 import ContactPage from "./pages/ContactPage";
 import FeedbackPage from "./pages/FeedbackPage";
 import GiveFeedbackPage from "./pages/GiveFeedbackPage";
+import HomePage from "./pages/HomePage";
 import HowItWorksPage from "./pages/HowItWorksPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
-import PhotosPage from "./pages/PhotosPage";
 import ProfileEditPage from "./pages/ProfileEditPage";
-import ProfilesPage from "./pages/ProfilesPage";
 import StorePage from "./pages/StorePage";
 import UnsubscribePage from "./pages/UnsubscribePage";
 import UserPage from "./pages/UserPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
 import WelcomePage from "./pages/WelcomePage";
 
-type NavTab = { path: string; label: string; icon: ReactElement };
+type NavTab = { path: string; label: string };
 
-const LEADERBOARD_TAB = { path: "/leaderboard", label: "Leaderboard", icon: <LeaderboardIcon /> };
-const CONTACT_TAB = { path: "/contact", label: "Contact", icon: <MailOutlineIcon /> };
+// The bar is two groups: what you do here on the left, and the quieter
+// links on the right. Home is the logo; profiles, photos and feedback are
+// on Home, and How it works is in the footer once logged in.
+const LEADERBOARD_TAB = { path: "/leaderboard", label: "Leaderboard" };
+const CONTACT_TAB = { path: "/contact", label: "Contact" };
 
-// The welcome page is reached through the logo, and How it works through the
-// footer once logged in, to keep the bar short.
-const PUBLIC_TABS: NavTab[] = [
+const MAIN_TABS: NavTab[] = [
+  { path: "/compare", label: "Vote" },
+  { path: "/give-feedback", label: "Give feedback" },
   LEADERBOARD_TAB,
-  { path: "/how-it-works", label: "How it works", icon: <CalculateIcon /> },
-  CONTACT_TAB,
 ];
 
-const AUTHENTICATED_TABS: NavTab[] = [
-  { path: "/compare", label: "Vote", icon: <CompareArrowsIcon /> },
-  { path: "/give-feedback", label: "Give feedback", icon: <RateReviewIcon /> },
-  { path: "/feedback", label: "Feedback", icon: <ForumIcon /> },
-  { path: "/profiles", label: "My profiles", icon: <PersonIcon /> },
-  { path: "/photos", label: "Photos", icon: <PhotoLibraryIcon /> },
-  LEADERBOARD_TAB,
-  CONTACT_TAB,
-];
+const PUBLIC_MAIN_TABS: NavTab[] = [LEADERBOARD_TAB];
+
+const PUBLIC_TABS: NavTab[] = [{ path: "/how-it-works", label: "How it works" }, CONTACT_TAB];
+
+const SECONDARY_TABS: NavTab[] = [CONTACT_TAB];
 
 // Only for the accounts in ADMIN_EMAILS.
-const ADMIN_TAB = { path: "/admin", label: "Admin", icon: <AdminPanelSettingsIcon /> };
+const ADMIN_TAB = { path: "/admin", label: "Admin" };
 
 // Contact links say where they came from, for context on bug reports.
 function contactLink(fromPath: string): string {
   return fromPath === "/contact" ? "/contact" : `/contact?from=${encodeURIComponent(fromPath)}`;
 }
 
-function NavBar() {
+function NavTabs({ tabs, quiet = false }: { tabs: NavTab[]; quiet?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const { state: notifications } = useNotifications();
-  const tabs = user ? (user.is_admin ? [...AUTHENTICATED_TABS, ADMIN_TAB] : AUTHENTICATED_TABS) : PUBLIC_TABS;
-  // A profile's own page (/profiles/:id) still highlights "My profiles".
-  const currentTab =
+  const current =
     tabs.find((tab) => location.pathname === tab.path || location.pathname.startsWith(`${tab.path}/`))
       ?.path ?? false;
+
+  return (
+    <Tabs
+      value={current}
+      onChange={(_, value: string) => navigate(value === CONTACT_TAB.path ? contactLink(location.pathname) : value)}
+      textColor="inherit"
+      indicatorColor="secondary"
+      variant="scrollable"
+      scrollButtons="auto"
+      sx={{
+        flexShrink: quiet ? 0 : 1,
+        "& .MuiTab-root": quiet ? { opacity: 0.75, fontSize: "0.8rem", minWidth: 0 } : { opacity: 0.9 },
+        "& .MuiTab-root.Mui-selected": { opacity: 1 },
+      }}
+    >
+      {tabs.map((tab) => (
+        <Tab
+          key={tab.path}
+          value={tab.path}
+          label={tab.label}
+          data-track={`nav_${tab.path.slice(1).replace(/-/g, "_")}`}
+        />
+      ))}
+    </Tabs>
+  );
+}
+
+function NavBar() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const secondary = user ? (user.is_admin ? [...SECONDARY_TABS, ADMIN_TAB] : SECONDARY_TABS) : PUBLIC_TABS;
 
   return (
     <AppBar position="static">
@@ -122,42 +135,15 @@ function NavBar() {
             Profile Lab
           </Typography>
         </Box>
-        <Tabs
-          value={currentTab}
-          onChange={(_, value: string) =>
-            navigate(value === CONTACT_TAB.path ? contactLink(location.pathname) : value)
-          }
-          textColor="inherit"
-          indicatorColor="secondary"
-          variant="scrollable"
-          scrollButtons="auto"
-          sx={{ flexGrow: 1 }}
-        >
-          {tabs.map((tab) => (
-            <Tab
-              key={tab.path}
-              value={tab.path}
-              label={
-                tab.path === "/feedback" && notifications?.unread_feedback ? (
-                  <Badge color="secondary" badgeContent={notifications.unread_feedback} sx={{ pr: 1.5 }}>
-                    {tab.label}
-                  </Badge>
-                ) : (
-                  tab.label
-                )
-              }
-              icon={tab.icon}
-              iconPosition="start"
-              data-track={`nav_${tab.path.slice(1).replace(/-/g, "_")}`}
-            />
-          ))}
-        </Tabs>
+        <NavTabs tabs={user ? MAIN_TABS : PUBLIC_MAIN_TABS} />
+        <Box sx={{ flexGrow: 1 }} />
+        <NavTabs tabs={secondary} quiet />
         {user ? (
-          <>
+          <Stack direction="row" alignItems="center" sx={{ ml: 1, flexShrink: 0 }}>
             <NotificationsMenu />
             <WalletMenu user={user} />
             <AccountMenu email={user.email} />
-          </>
+          </Stack>
         ) : (
           <Button color="inherit" data-track="nav_log_in" onClick={() => navigate("/login")} sx={{ flexShrink: 0 }}>
             Log in
@@ -278,11 +264,11 @@ function DefaultRoute() {
       </Box>
     );
   }
-  return <Navigate to={user ? "/profiles" : "/welcome"} replace />;
+  return user ? <HomePage /> : <Navigate to="/welcome" replace />;
 }
 
 // How long a page has to stay up to count as viewed. Pages that only
-// redirect (like "/") are gone sooner, and so is React's double run of
+// redirect (like "/" when logged out) are gone sooner, and so is React's double run of
 // effects in development.
 const PAGE_VIEW_DELAY_MS = 300;
 
@@ -350,14 +336,7 @@ function AppShell() {
                 </RequireAuth>
               }
             />
-            <Route
-              path="/profiles"
-              element={
-                <RequireAuth>
-                  <ProfilesPage />
-                </RequireAuth>
-              }
-            />
+            <Route path="/profiles" element={<Navigate to="/" replace />} />
             <Route
               path="/profiles/:profileId"
               element={
@@ -366,14 +345,7 @@ function AppShell() {
                 </RequireAuth>
               }
             />
-            <Route
-              path="/photos"
-              element={
-                <RequireAuth>
-                  <PhotosPage />
-                </RequireAuth>
-              }
-            />
+            <Route path="/photos" element={<Navigate to="/" replace />} />
             <Route
               path="/store"
               element={
