@@ -127,7 +127,7 @@ and find out which one works best.
 
 | Route       | Access         | What it is                                              |
 |-------------|----------------|----------------------------------------------------------|
-| `/`         | anyone         | Home when logged in (the logo links here): your profiles, being rated then drafts, beside your latest feedback, with the photo library in a popup. Redirects to `/welcome` if not logged in |
+| `/`         | anyone         | Home when logged in (the logo links here): your profiles, being rated then drafts, beside your latest feedback, with the photo library in a popup. Until its steps are done (or it's hidden), a getting-started checklist sits on top: confirm your email, build a profile, submit it for rating and feedback, vote or give feedback. Redirects to `/welcome` if not logged in |
 | `/welcome`  | anyone         | Landing page (the "Profile Lab" logo links here when logged out) |
 | `/leaderboard` | anyone      | The top half of ranked public profiles; click one to see its full card |
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |

@@ -1,5 +1,4 @@
 import AddIcon from "@mui/icons-material/Add";
-import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
 import Alert from "@mui/material/Alert";
@@ -16,7 +15,6 @@ import DialogTitle from "@mui/material/DialogTitle";
 import Grid from "@mui/material/Grid";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
-import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
@@ -39,6 +37,7 @@ import {
 } from "../api";
 import { useAuth } from "../AuthContext";
 import AuthImage from "../components/AuthImage";
+import GettingStarted, { checklistHidden, gettingStartedSteps } from "../components/GettingStarted";
 import PhotoLibraryDialog from "../components/PhotoLibraryDialog";
 import ConfidenceBar from "../ConfidenceBar";
 import { CONFIDENCE_INTERVAL_STD_DEVS } from "../elo";
@@ -298,6 +297,7 @@ export default function HomePage() {
   const [label, setLabel] = useState("");
   const [creating, setCreating] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [checklistHiddenNow, setChecklistHiddenNow] = useState(() => (user ? checklistHidden(user.id) : false));
 
   useEffect(() => {
     listMyProfiles()
@@ -353,6 +353,14 @@ export default function HomePage() {
   const rated = profiles?.filter((p) => p.status !== "draft") ?? [];
   const feedbackOn = (id: string) => threads.received?.filter((t) => t.entry.profile_id === id).length ?? 0;
 
+  const givenFeedback = (threads.given?.length ?? 0) > 0;
+  // A new account sees only the checklist; it has nothing else to show yet.
+  const showChecklist =
+    !checklistHiddenNow &&
+    user !== null &&
+    profiles !== null &&
+    gettingStartedSteps({ user, profiles, givenFeedback, onNewProfile: () => {} }) !== null;
+
   const photosButton = (
     <Button startIcon={<PhotoLibraryIcon />} data-track="home_photos" onClick={() => setPhotosOpen(true)}>
       Photos
@@ -379,41 +387,17 @@ export default function HomePage() {
         </Alert>
       )}
 
-      {profiles?.length === 0 ? (
-        // A new account: one clear way in, and the how-it-works the
-        // returning user doesn't need to read every day.
-        <Paper variant="outlined" sx={{ maxWidth: 600, mx: "auto", mt: 4, p: { xs: 3, sm: 5 }, textAlign: "center" }}>
-          <Typography variant="h4" gutterBottom>
-            Create your first profile
-          </Typography>
-          <Typography color="text.secondary" sx={{ mb: 3 }}>
-            Build a profile as a draft, then submit it for rating. Submitted profiles are locked so
-            every vote judges the same thing. To try a change, duplicate one into a new draft, and
-            see which version ranks higher.
-          </Typography>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="center">
-            <Button variant="contained" size="large" startIcon={<AddIcon />} data-track="home_new_first" onClick={openNew}>
-              New profile
-            </Button>
-            <Button
-              variant="outlined"
-              size="large"
-              startIcon={<AddPhotoAlternateIcon />}
-              data-track="home_photos_first"
-              onClick={() => setPhotosOpen(true)}
-            >
-              Upload photos
-            </Button>
-          </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
-            Or{" "}
-            <Link component={RouterLink} to="/compare" data-track="home_vote_first">
-              vote on other profiles
-            </Link>{" "}
-            to earn karma while you build it.
-          </Typography>
-        </Paper>
-      ) : (
+      {showChecklist && user && profiles && (
+        <GettingStarted
+          user={user}
+          profiles={profiles}
+          givenFeedback={givenFeedback}
+          onNewProfile={openNew}
+          onHide={() => setChecklistHiddenNow(true)}
+        />
+      )}
+
+      {profiles?.length === 0 && showChecklist ? null : (
         profiles && (
           <Grid container spacing={4}>
             <Grid item xs={12} md={7}>

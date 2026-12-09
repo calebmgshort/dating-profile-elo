@@ -23,7 +23,8 @@ const FEATURES = [
   {
     icon: <LockIcon fontSize="large" />,
     title: "Submit",
-    description: "Submit a profile for rating. It's locked from then on, so every vote judges the same thing.",
+    description:
+      "Submit a profile for rating and feedback. It's locked from then on, so everyone judges the same thing.",
   },
   {
     icon: <CompareArrowsIcon fontSize="large" />,

@@ -215,6 +215,14 @@ def test_vote_without_a_subject_still_earns_karma(client):
     assert _me(client)["karma"] == STARTING_KARMA + KARMA_PER_VOTE_CAST
 
 
+def test_me_counts_the_votes_you_have_cast(client):
+    assert _me(client)["votes_cast"] == 0
+    a, b, c = create_profile(client), create_profile(client), create_profile(client)
+    _vote(client, a, b)
+    _vote(client, a, c)
+    assert _me(client)["votes_cast"] == 2
+
+
 @pytest.mark.parametrize("field", ["subject_id", "shown_first_id"])
 def test_subject_and_shown_first_must_be_one_of_the_pair(client, field):
     a, b, other = create_profile(client), create_profile(client), create_profile(client)

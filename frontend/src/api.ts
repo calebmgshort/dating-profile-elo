@@ -50,6 +50,8 @@ export interface User {
   // allocating them to profiles (allocateVotes).
   karma: number;
   credits: number;
+  // Comparisons they've voted on.
+  votes_cast: number;
 }
 
 export interface AuthResponse {

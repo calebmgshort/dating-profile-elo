@@ -508,12 +508,12 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
 
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-          Submit for rating
+          Submit for rating and feedback
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Submitting puts this profile in front of voters, head-to-head against other profiles
-          (including your other variants), and starts its rating. It also locks the profile for
-          good, so every vote judges exactly the same thing.
+          (including your other variants), and starts its rating. People can also write feedback
+          on it. It locks the profile for good, so everyone judges exactly the same thing.
         </Typography>
         {dirty ? (
           <Alert severity="info" sx={{ mb: 2 }}>
@@ -533,12 +533,12 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
           data-track="profile_edit_submit"
           onClick={() => setConfirmSubmit(true)}
         >
-          Submit for rating
+          Submit for rating and feedback
         </Button>
       </Paper>
 
       <Dialog open={confirmSubmit} onClose={() => !submitting && setConfirmSubmit(false)}>
-        <DialogTitle>Submit "{profile.label}" for rating?</DialogTitle>
+        <DialogTitle>Submit "{profile.label}" for rating and feedback?</DialogTitle>
         <DialogContent>
           <DialogContentText gutterBottom>
             Once submitted, this profile is <strong>locked permanently</strong>: its text and photos

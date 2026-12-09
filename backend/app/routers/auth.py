@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from app.account_deletion import delete_account
 from app.analytics import Visit, get_visit, record_event
@@ -15,7 +15,7 @@ from app.email_verification import (
     send_verification_email_now,
     user_for_token,
 )
-from app.models import MINIMUM_AGE, User, age_on
+from app.models import MINIMUM_AGE, Comparison, User, age_on
 from app.moderation import is_admin
 from app.schemas import AccountDelete, AccountUpdate, LoginRequest, SignupRequest, Token, UserRead, VerifyEmailRequest
 from app.storage import delete_photo_file
@@ -31,12 +31,13 @@ def _normalize_email(email: str) -> str:
     return email
 
 
-def _user_read(user: User) -> UserRead:
+def _user_read(session: Session, user: User) -> UserRead:
+    votes_cast = session.exec(select(func.count()).select_from(Comparison).where(Comparison.voter_id == user.id)).one()
     return UserRead(
         id=user.id, email=user.email, username=user.username, email_notifications=user.email_notifications,
         email_verified=is_verified(user),
         is_public=user.is_public, is_admin=is_admin(user),
-        gender=user.gender, birth_date=user.birth_date, karma=user.karma, credits=user.credits,
+        gender=user.gender, birth_date=user.birth_date, karma=user.karma, credits=user.credits, votes_cast=votes_cast,
     )
 
 
@@ -82,7 +83,7 @@ def signup(
     background_tasks.add_task(send_verification_email_now, session.get_bind(), user.id)
 
     token = create_access_token(user.id)
-    return Token(access_token=token, user=_user_read(user))
+    return Token(access_token=token, user=_user_read(session, user))
 
 
 @router.post("/login", response_model=Token)
@@ -104,7 +105,7 @@ def login(
     record_event(session, visit, "login", user.id)
     session.commit()
     token = create_access_token(user.id)
-    return Token(access_token=token, user=_user_read(user))
+    return Token(access_token=token, user=_user_read(session, user))
 
 
 @router.post("/verify-email", response_model=UserRead)
@@ -125,7 +126,7 @@ def verify_email(
         record_event(session, visit, "email_verified", user.id)
         session.commit()
         session.refresh(user)
-    return _user_read(user)
+    return _user_read(session, user)
 
 
 @router.post("/resend-verification", status_code=204)
@@ -149,8 +150,8 @@ def resend_verification(
 
 
 @router.get("/me", response_model=UserRead)
-def read_current_user(current_user: User = Depends(get_current_user)):
-    return _user_read(current_user)
+def read_current_user(current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    return _user_read(session, current_user)
 
 
 @router.patch("/me", response_model=UserRead)
@@ -180,7 +181,7 @@ def update_current_user(
     session.add(current_user)
     session.commit()
     session.refresh(current_user)
-    return _user_read(current_user)
+    return _user_read(session, current_user)
 
 
 @router.delete("/me", status_code=204)

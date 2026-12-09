@@ -52,6 +52,8 @@ class UserRead(SQLModel):
     birth_date: date
     karma: int
     credits: int
+    # Comparisons they've voted on: the Home checklist's last step.
+    votes_cast: int = 0
 
 
 class Token(SQLModel):
