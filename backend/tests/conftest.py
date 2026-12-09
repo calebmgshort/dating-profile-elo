@@ -1,28 +1,62 @@
+from datetime import datetime, timezone
+
 import pytest
+from sqlalchemy import event
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
-from app import mailer
+from app import email_verification, mailer
 from app.db import get_session
 from app.main import app
+from app.models import User
 from tests.helpers import signup_body
 
 
+@pytest.fixture(name="verification_emails", autouse=True)
+def verification_emails_fixture():
+    """The email-verification emails signup sends, kept apart from
+    sent_emails so tests counting other emails needn't skip them."""
+    return []
+
+
 @pytest.fixture(name="sent_emails", autouse=True)
-def sent_emails_fixture(monkeypatch):
+def sent_emails_fixture(monkeypatch, verification_emails):
     """Every test records emails here instead of sending them, whatever
     backend/.env says."""
     sent = []
     monkeypatch.setenv("MAIL_BACKEND", "console")
     monkeypatch.setenv("NOTIFICATION_SWEEP", "off")
     monkeypatch.setenv("CONTACT_EMAIL_TO", "owner@example.com")
-    monkeypatch.setattr(
-        mailer, "send_email", lambda to, subject, body, reply_to=None: sent.append(
-            {"to": to, "subject": subject, "body": body, "reply_to": reply_to}
-        )
-    )
+
+    def fake_send(to, subject, body, reply_to=None):
+        email = {"to": to, "subject": subject, "body": body, "reply_to": reply_to}
+        (verification_emails if subject == email_verification.SUBJECT else sent).append(email)
+
+    monkeypatch.setattr(mailer, "send_email", fake_send)
     return sent
+
+
+@pytest.fixture(name="auto_verify", autouse=True)
+def auto_verify_fixture():
+    """New accounts start with a confirmed email in tests, so the tests of
+    everything else needn't click a link. Tests of verification itself use
+    the unverified fixture to turn this off."""
+    state = {"on": True}
+
+    def mark_verified(mapper, connection, user):
+        if state["on"] and user.email_verified_at is None:
+            user.email_verified_at = datetime.now(timezone.utc)
+
+    event.listen(User, "before_insert", mark_verified)
+    yield state
+    event.remove(User, "before_insert", mark_verified)
+
+
+@pytest.fixture(name="unverified")
+def unverified_fixture(auto_verify):
+    """Accounts created from here on start unconfirmed, as they really do."""
+    auto_verify["on"] = False
 
 
 @pytest.fixture(name="engine")

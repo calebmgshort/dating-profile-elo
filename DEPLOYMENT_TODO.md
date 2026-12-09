@@ -66,6 +66,15 @@ local-only shortcut, and tick items off as they're done.
       SMTP. Gmail SMTP with an app password is fine locally.
 - [ ] **Sending domain.** Verify a domain with the provider (SPF and DKIM
       records) and set `MAIL_FROM`, so the mail doesn't land in spam.
+      This matters most for the email-verification link: new users can't
+      submit a profile or give feedback until they click it.
+- [ ] **Email verification links** use `SITE_URL` (`app/email_verification.py`),
+      so they point at localhost until that's set. Sign up with a real
+      address on the live site and check the link arrives, isn't in spam,
+      and opens `/verify-email` on the live domain.
+- [ ] Signup sends the verification email in a background task after the
+      response, so a failed send only shows in the logs (the user can press
+      "Send again"). Make sure those log lines are visible somewhere.
 - [ ] **Re-send unsent contact messages.** Rows with `contactmessage.emailed_at IS NULL`
       (the email failed, or the process restarted mid-send) should be
       re-sent on startup or from a cron job.
@@ -104,7 +113,7 @@ local-only shortcut, and tick items off as they're done.
 
 - [ ] Clear out local test accounts and data. Start from an empty
       production database rather than copying `elo.db`.
-- [ ] Smoke test the live site: sign up, upload, submit a profile, vote,
+- [ ] Smoke test the live site: sign up, confirm the email, upload, submit a profile, vote,
       send a contact message (and check the email arrives), delete an account.
 - [ ] Error monitoring or at least log retention, so a 500 on the live site
       gets noticed.

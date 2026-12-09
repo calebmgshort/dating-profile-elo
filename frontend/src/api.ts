@@ -35,6 +35,9 @@ export interface User {
   username: string;
   // Whether we email them about feedback and replies.
   email_notifications: boolean;
+  // Clicked the link in the verification email. Until then they can
+  // prepare profiles, but not vote, submit one, give feedback or reply.
+  email_verified: boolean;
   // Public: their profiles appear on the leaderboard (top half only) and on
   // their page, /u/:username. Private: only they see where they rank.
   is_public: boolean;
@@ -595,6 +598,18 @@ export function deleteFeedback(feedbackId: string): Promise<void> {
 
 export function setFeedbackHelpful(feedbackId: string, helpful: boolean): Promise<FeedbackEntry> {
   return request<FeedbackEntry>(`/feedback/${feedbackId}/helpful`, { method: helpful ? "POST" : "DELETE" });
+}
+
+// ---- email verification ----
+
+// The link in the verification email; works without logging in.
+export function verifyEmail(token: string): Promise<User> {
+  return request<User>("/auth/verify-email", jsonBody("POST", { token }));
+}
+
+// Emails a new link to the logged-in user (at most one a minute).
+export function resendVerificationEmail(): Promise<void> {
+  return request<void>("/auth/resend-verification", { method: "POST" });
 }
 
 // ---- notifications ----

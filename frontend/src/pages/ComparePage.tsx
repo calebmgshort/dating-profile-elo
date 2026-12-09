@@ -57,6 +57,9 @@ export default function ComparePage() {
       .catch((error) => {
         if (error instanceof ApiError && error.status === 404) {
           setState({ status: "unavailable", message: error.message });
+        } else if (error instanceof ApiError && error.status === 403) {
+          // An unconfirmed email; the banner above says how to fix it.
+          setState({ status: "unavailable", message: "Voting opens once you've confirmed your email address." });
         } else {
           setState({ status: "error", message: "Failed to load profiles to vote on" });
         }

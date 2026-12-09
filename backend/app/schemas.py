@@ -43,6 +43,8 @@ class UserRead(SQLModel):
     email: str
     username: str
     email_notifications: bool
+    # Clicked the link in the verification email.
+    email_verified: bool = False
     is_public: bool
     # In ADMIN_EMAILS: sees the Admin tab (/admin).
     is_admin: bool = False
@@ -640,3 +642,7 @@ class AdminMessage(SQLModel):
     reply_to: str | None
     page: str | None
     user_agent: str | None
+
+
+class VerifyEmailRequest(SQLModel):
+    token: str

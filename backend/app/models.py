@@ -83,6 +83,13 @@ class User(SQLModel, table=True):
     username_key: str | None = Field(default=None, unique=True, index=True)
     # Whether to email them about feedback and replies. Chosen at signup.
     email_notifications: bool = Field(default=True)
+    # When they clicked the link in the verification email
+    # (app.email_verification); None until then. Unverified accounts can
+    # prepare profiles but not vote, submit one, give feedback or reply, and
+    # aren't sent notification emails.
+    email_verified_at: datetime | None = None
+    # When the last verification email went out, to rate-limit resending.
+    verification_email_sent_at: datetime | None = None
     # When they were last sent a notification email: they get at most one
     # an hour (app.notifications).
     last_notification_email_at: datetime | None = None

@@ -35,6 +35,7 @@ import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { NotificationsProvider, useNotifications } from "./notifications";
 import NotificationsMenu from "./components/NotificationsMenu";
+import VerifyEmailBanner from "./components/VerifyEmailBanner";
 import WalletMenu from "./components/WalletMenu";
 import AccountPage from "./pages/AccountPage";
 import AdminPage from "./pages/AdminPage";
@@ -52,6 +53,7 @@ import ProfilesPage from "./pages/ProfilesPage";
 import StorePage from "./pages/StorePage";
 import UnsubscribePage from "./pages/UnsubscribePage";
 import UserPage from "./pages/UserPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
 import WelcomePage from "./pages/WelcomePage";
 
 type NavTab = { path: string; label: string; icon: ReactElement };
@@ -296,6 +298,7 @@ function AppShell() {
       <NavBar />
       <Container maxWidth="lg">
         <Box sx={{ py: 4 }}>
+          {location.pathname !== "/verify-email" && <VerifyEmailBanner />}
           <Routes>
             <Route path="/" element={<DefaultRoute />} />
             <Route path="/welcome" element={<WelcomePage />} />
@@ -303,6 +306,7 @@ function AppShell() {
             <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/unsubscribe" element={<UnsubscribePage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route
               path="/feedback"
               element={

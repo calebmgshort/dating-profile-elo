@@ -7,6 +7,7 @@ from app.allocation import settle_vote
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
 from app.db import get_session
+from app.email_verification import get_verified_user
 from app.elo import VoterAwareSide, update_ratings_voter_aware
 from app.models import SUBMITTED, Comparison, Profile, User, VoterProfileInformation
 from app.pairing import pick_pair, votable_profiles
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/comparisons", tags=["comparisons"])
 @router.get("/next", response_model=ComparisonPair)
 def get_next_comparison(
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_verified_user),
 ):
     pair = pick_pair(session, voter_id=current_user.id)
     if pair is None:
@@ -52,7 +53,7 @@ def _voter_information(session: Session, profile_id: str, voter_id: str) -> Vote
 def create_comparison(
     comparison_in: ComparisonCreate,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_verified_user),
     visit: Visit = Depends(get_visit),
 ):
     if comparison_in.winner_id == comparison_in.loser_id:

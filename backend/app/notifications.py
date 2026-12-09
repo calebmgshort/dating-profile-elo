@@ -176,7 +176,7 @@ def _digest_lines(session: Session, notification: Notification) -> list[str]:
 
 def send_due_emails(session: Session, now: datetime) -> int:
     """Email everyone who has unread, unsent feedback or replies, has email
-    notifications on, and hasn't been emailed in the last EMAIL_INTERVAL:
+    notifications on and a confirmed address, and hasn't been emailed in the last EMAIL_INTERVAL:
     one email each, covering all of them. Returns how many were sent."""
     pending = session.exec(
         select(Notification)
@@ -195,6 +195,10 @@ def send_due_emails(session: Session, now: datetime) -> int:
     for user_id, notifications in by_user.items():
         user = session.get(User, user_id)
         if user is None or not user.email or not user.email_notifications or user.suspended_at is not None:
+            continue
+        # Never email an address nobody has confirmed; theirs wait until
+        # they do.
+        if user.email_verified_at is None:
             continue
         last = user.last_notification_email_at
         if last is not None and now - _utc(last) < EMAIL_INTERVAL:

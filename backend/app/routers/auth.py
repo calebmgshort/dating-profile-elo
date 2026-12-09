@@ -1,15 +1,23 @@
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from sqlmodel import Session, select
 
 from app.account_deletion import delete_account
 from app.analytics import Visit, get_visit, record_event
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.db import get_session
+from app.email_verification import (
+    InvalidToken,
+    can_resend,
+    is_verified,
+    send_verification_email,
+    send_verification_email_now,
+    user_for_token,
+)
 from app.models import MINIMUM_AGE, User, age_on
 from app.moderation import is_admin
-from app.schemas import AccountDelete, AccountUpdate, LoginRequest, SignupRequest, Token, UserRead
+from app.schemas import AccountDelete, AccountUpdate, LoginRequest, SignupRequest, Token, UserRead, VerifyEmailRequest
 from app.storage import delete_photo_file
 from app.usernames import check_username, set_username
 
@@ -26,6 +34,7 @@ def _normalize_email(email: str) -> str:
 def _user_read(user: User) -> UserRead:
     return UserRead(
         id=user.id, email=user.email, username=user.username, email_notifications=user.email_notifications,
+        email_verified=is_verified(user),
         is_public=user.is_public, is_admin=is_admin(user),
         gender=user.gender, birth_date=user.birth_date, karma=user.karma, credits=user.credits,
     )
@@ -34,6 +43,7 @@ def _user_read(user: User) -> UserRead:
 @router.post("/signup", response_model=Token)
 def signup(
     user_in: SignupRequest,
+    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
     visit: Visit = Depends(get_visit),
 ):
@@ -69,6 +79,7 @@ def signup(
     )
     session.commit()
     session.refresh(user)
+    background_tasks.add_task(send_verification_email_now, session.get_bind(), user.id)
 
     token = create_access_token(user.id)
     return Token(access_token=token, user=_user_read(user))
@@ -94,6 +105,47 @@ def login(
     session.commit()
     token = create_access_token(user.id)
     return Token(access_token=token, user=_user_read(user))
+
+
+@router.post("/verify-email", response_model=UserRead)
+def verify_email(
+    body: VerifyEmailRequest,
+    session: Session = Depends(get_session),
+    visit: Visit = Depends(get_visit),
+):
+    """The link in the verification email; works without logging in, and
+    again after it has worked."""
+    try:
+        user = user_for_token(session, body.token)
+    except InvalidToken as error:
+        raise HTTPException(status_code=400, detail=error.message)
+    if not is_verified(user):
+        user.email_verified_at = datetime.now(timezone.utc)
+        session.add(user)
+        record_event(session, visit, "email_verified", user.id)
+        session.commit()
+        session.refresh(user)
+    return _user_read(user)
+
+
+@router.post("/resend-verification", status_code=204)
+def resend_verification(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Email a new verification link (an older one keeps working until it
+    expires). Sent before responding, so a failure shows on the page."""
+    if is_verified(current_user):
+        raise HTTPException(status_code=400, detail="Your email address is already confirmed")
+    now = datetime.now(timezone.utc)
+    if not can_resend(current_user, now):
+        raise HTTPException(status_code=429, detail="We just sent one. Give it a minute, and check your spam folder.")
+    try:
+        send_verification_email(session, current_user, now)
+    except Exception:
+        raise HTTPException(status_code=502, detail="We couldn't send the email. Please try again later.")
+    session.commit()
+    return Response(status_code=204)
 
 
 @router.get("/me", response_model=UserRead)
