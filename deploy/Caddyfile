@@ -1,0 +1,28 @@
+# /etc/caddy/Caddyfile for profilelaboratory.com.
+# Caddy gets and renews the HTTPS certificate by itself once the domain's
+# DNS points at this server.
+
+profilelaboratory.com {
+	encode zstd gzip
+
+	# The API, with the /api prefix removed: /api/auth/me -> /auth/me.
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# The frontend build. Unknown paths get index.html so deep links like
+	# /profiles/abc work on refresh.
+	handle {
+		root * /srv/elo/frontend/dist
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file /var/log/caddy/access.log
+	}
+}
+
+www.profilelaboratory.com {
+	redir https://profilelaboratory.com{uri} permanent
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Profile Lab weekly usage report
+
+[Service]
+Type=oneshot
+User=elo
+Group=elo
+WorkingDirectory=/srv/elo/backend
+EnvironmentFile=/etc/elo/elo.env
+ExecStart=/srv/elo/backend/.venv/bin/python -m app.reports --send

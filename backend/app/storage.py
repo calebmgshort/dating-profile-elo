@@ -1,9 +1,11 @@
 import io
+import os
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
-PHOTOS_DIR = Path("photos")
+# On the server, a directory on the persistent disk, e.g. /var/lib/elo/photos.
+PHOTOS_DIR = Path(os.environ.get("PHOTOS_DIR", "photos"))
 
 # What the browser <input> is told to accept; everything is re-encoded to JPEG.
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
@@ -12,7 +14,7 @@ MAX_DIMENSION = 1600  # longest edge, px
 
 
 def init_storage() -> None:
-    PHOTOS_DIR.mkdir(exist_ok=True)
+    PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def process_and_save(photo_id: str, data: bytes) -> tuple[str, str]:

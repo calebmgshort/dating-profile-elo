@@ -6,23 +6,27 @@ local-only shortcut, and tick items off as they're done.
 
 ## Hosting and data
 
-- [ ] **Pick a host** for the backend (FastAPI/uvicorn) and the frontend
-      (static build). Check whether it blocks outbound SMTP. Many do, which
-      decides the email approach below.
-- [ ] **Database.** `app/db.py` uses SQLite at `./elo.db`, relative to the
-      working directory. Either keep SQLite on a persistent disk with a
-      single server process, or move to Postgres and make `DATABASE_URL` an
-      environment variable.
+**Plan (decided 2026-12-08):** one small VPS (Hetzner CX22, Debian 13) with
+Caddy serving the frontend and proxying `/api/*` to a single uvicorn
+process; SQLite and photos on the server's disk; email via Resend. Setup
+steps and config files are in [deploy/](deploy/README.md).
+
+- [x] **Pick a host.** Single VPS, see above.
+- [ ] Buy the domain, create the server, point DNS at it, follow
+      `deploy/README.md`.
+- [x] **Database.** SQLite on the server's disk with a single server
+      process. `DATABASE_URL` comes from the environment
+      (`sqlite:////var/lib/elo/elo.db` on the server).
 - [ ] **Migrations.** Tables are created with `SQLModel.metadata.create_all`,
       which never changes an existing table. Adopt Alembic with an initial
       migration of the current schema before the first real user. Until then,
       the dev database just gets cleared on schema changes.
-- [ ] **Photo storage.** Uploads go to `./photos/` (`app/storage.py`). That
-      needs a persistent volume, or a move to object storage (S3, R2, etc.).
-      Ephemeral container disks lose every photo on redeploy.
-- [ ] **Backups** of the database and photos, on a schedule, and a test
+- [x] **Photo storage.** On the server's disk; `PHOTOS_DIR` comes from the
+      environment (`/var/lib/elo/photos` on the server).
+- [ ] **Backups.** `deploy/backup.sh` runs nightly (`elo-backup.timer`).
+      Still to do: set up the B2/R2 bucket and `BACKUP_REMOTE`, and test a
       restore.
-- [ ] **HTTPS** everywhere, since the auth token is sent on every request.
+- [x] **HTTPS** everywhere: Caddy gets the certificate automatically.
 
 ## Configuration and secrets
 
@@ -36,32 +40,29 @@ local-only shortcut, and tick items off as they're done.
 - [ ] **`SITE_URL`** must be the live frontend's address. Links in the admin
       emails (reports, suspensions, dismissals) use it, and it defaults to
       `http://localhost:5173`.
-- [ ] **Notification emails run inside the web server.** `app/main.py`
+- [x] **Notification emails run inside the web server.** The server runs
+      one uvicorn process, so this is fine. `app/main.py`
       starts a loop that sends the hourly digests every 5 minutes. With more
       than one worker or instance, each would run it and could send the same
       digest twice. Run one instance, or set `NOTIFICATION_SWEEP=off` on all
       but one, or move `app.notifications.send_due_emails` to a cron job.
-- [ ] **CORS.** `app/main.py` allows only `http://localhost:*`. Allow the real
-      frontend origin, ideally from an environment variable.
-- [ ] **Frontend API URL.** Build with `VITE_API_URL` set to the live
-      backend. It defaults to `http://localhost:8000`.
-- [ ] **SPA routing.** The static host must serve `index.html` for unknown
-      paths, so deep links like `/profiles/abc` and `/contact` work on
-      refresh.
+- [x] **CORS.** Not needed: the frontend and API share one origin.
+- [x] **Frontend API URL.** `deploy/deploy.sh` builds with `VITE_API_URL=/api`.
+- [x] **SPA routing.** The Caddyfile falls back to `index.html`.
 
 ## Behind a proxy
 
-- [ ] Run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy>` so
+- [x] Run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy>` so
       `request.client.host` is the visitor's IP, not the proxy's. Both
       per-IP rate limits depend on it: logged-out contact messages
       (`routers/contact.py`) and `POST /events` (`routers/events.py`).
-- [ ] The `POST /events` rate limit is kept in memory per process. With
+- [x] (One process, so fine for now.) The `POST /events` rate limit is kept in memory per process. With
       several workers or instances, each one counts separately. Move it to
       the database or Redis if that matters.
 
 ## Email
 
-- [ ] **Add an HTTP email API backend** (Resend or Postmark) to
+- [x] **Add an HTTP email API backend**: `MAIL_BACKEND=resend` (Resend) to
       `app/mailer.py` alongside `console` and `smtp`, in case the host blocks
       SMTP. Gmail SMTP with an app password is fine locally.
 - [ ] **Sending domain.** Verify a domain with the provider (SPF and DKIM
@@ -84,8 +85,7 @@ local-only shortcut, and tick items off as they're done.
 
 ## Usage metrics and the weekly report
 
-- [ ] **Schedule the report.** Run `python -m app.reports --send` every
-      Monday morning, Pacific time, from the host's scheduler.
+- [x] **Schedule the report.** `elo-report.timer` runs it Mondays 08:00 Pacific.
 - [ ] Set `ANALYTICS_EXCLUDE_EMAILS` to your real accounts, and visit the
       live site once with `?internal=1` on each of your devices.
 - [ ] **Retention.** A job that deletes raw events older than about 13
@@ -115,5 +115,5 @@ local-only shortcut, and tick items off as they're done.
       production database rather than copying `elo.db`.
 - [ ] Smoke test the live site: sign up, confirm the email, upload, submit a profile, vote,
       send a contact message (and check the email arrives), delete an account.
-- [ ] Error monitoring or at least log retention, so a 500 on the live site
+- [ ] Error monitoring or at least log retention (`journalctl -u elo` keeps logs; consider Sentry's free tier), so a 500 on the live site
       gets noticed.

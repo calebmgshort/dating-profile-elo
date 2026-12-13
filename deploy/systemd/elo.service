@@ -1,0 +1,18 @@
+[Unit]
+Description=Profile Lab API (uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=elo
+Group=elo
+WorkingDirectory=/srv/elo/backend
+EnvironmentFile=/etc/elo/elo.env
+# One process only: the notification sweep and the per-IP rate limits
+# assume a single process. Caddy on the same machine is the only proxy.
+ExecStart=/srv/elo/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
