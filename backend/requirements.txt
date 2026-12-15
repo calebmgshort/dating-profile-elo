@@ -8,3 +8,4 @@ bcrypt
 pyjwt
 pillow
 python-dotenv
+alembic

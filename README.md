@@ -173,6 +173,24 @@ image files — both are gitignored. It also writes a `backend/.secret_key`
 file (a randomly generated JWT signing key) so login sessions survive
 server restarts; delete it to invalidate all existing tokens.
 
+### Changing the database schema
+
+Tables are created and changed only by [Alembic](https://alembic.sqlalchemy.org/)
+migrations in `backend/alembic/versions/`, which the server applies on
+startup (`alembic upgrade head`). After changing a model in
+`backend/app/models.py`, from `backend/`:
+
+```bash
+.venv/bin/alembic revision --autogenerate -m "add tagline to profile"
+```
+
+Read the new file in `alembic/versions/` before using it: autogenerate
+sees a renamed column as drop-and-add (losing its data), and a new
+non-nullable column on a table with rows needs a `server_default` or a
+backfill. Restart the server (or run `.venv/bin/alembic upgrade head`) to
+apply it, and commit the migration with the model change.
+`tests/test_migrations.py` fails if the models and migrations disagree.
+
 Contact-page messages are emailed using settings in `backend/.env`
 (gitignored). Copy `backend/.env.example` to `backend/.env` and fill it in;
 for Gmail, `SMTP_PASSWORD` is an [app password](https://myaccount.google.com/apppasswords).

@@ -108,6 +108,13 @@ For backups to B2/R2, run `sudo -u elo -H rclone config`, then set
 | Run a backup now | `sudo systemctl start elo-backup && journalctl -u elo-backup -n 20` |
 | See the timers | `systemctl list-timers 'elo-*'` |
 | Send the report now | `sudo systemctl start elo-report` |
+| Which migration the database is at | `cd /srv/elo/backend && sudo -u elo env $(sudo grep ^DATABASE_URL /etc/elo/elo.env) .venv/bin/alembic current` |
+| Migration logs | `journalctl -u elo-migrate -n 50` |
+
+**Schema changes** ship as migration files in `backend/alembic/versions/`.
+`deploy.sh` backs up the database and runs them (`elo-migrate`) before
+restarting the API. If a migration fails, the deploy stops with the old
+server still running; fix the migration, or restore the backup it just took.
 
 **Restore** (test this once before launch): stop `elo`, unzip a backup
 over `/var/lib/elo/elo.db` (`gunzip -c elo-….db.gz > /var/lib/elo/elo.db`,

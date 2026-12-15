@@ -6,6 +6,16 @@ from sqlmodel import Field, SQLModel
 
 from app.elo import INITIAL_RATING_DEVIATION, STARTING_ELO
 
+# Give every constraint a predictable name. SQLite migrations (Alembic batch
+# mode) can only drop or change a constraint they can name.
+SQLModel.metadata.naming_convention = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
 
 def _new_id() -> str:
     return uuid.uuid4().hex

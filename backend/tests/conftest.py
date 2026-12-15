@@ -59,6 +59,17 @@ def unverified_fixture(auto_verify):
     auto_verify["on"] = False
 
 
+@pytest.fixture(autouse=True)
+def no_startup_migrations(monkeypatch):
+    """The app migrates its own database (app.db.engine) on startup. Tests
+    use their own in-memory database instead, built with create_all, so
+    startup must leave the real one alone. tests/test_migrations.py tests
+    the migrations themselves."""
+    import app.main
+
+    monkeypatch.setattr(app.main, "init_db", lambda: None)
+
+
 @pytest.fixture(name="engine")
 def engine_fixture(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # uploaded files land in tmp_path/photos

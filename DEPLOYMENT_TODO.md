@@ -17,10 +17,10 @@ steps and config files are in [deploy/](deploy/README.md).
 - [x] **Database.** SQLite on the server's disk with a single server
       process. `DATABASE_URL` comes from the environment
       (`sqlite:////var/lib/elo/elo.db` on the server).
-- [ ] **Migrations.** Tables are created with `SQLModel.metadata.create_all`,
-      which never changes an existing table. Adopt Alembic with an initial
-      migration of the current schema before the first real user. Until then,
-      the dev database just gets cleared on schema changes.
+- [x] **Migrations.** Alembic, with a baseline migration (`0001`) of the
+      schema as of 2026-12-14. The app migrates on startup, and `deploy.sh`
+      backs up and runs `elo-migrate` before restarting. Every model change
+      now needs a migration (see README, "Changing the database schema").
 - [x] **Photo storage.** On the server's disk; `PHOTOS_DIR` comes from the
       environment (`/var/lib/elo/photos` on the server).
 - [ ] **Backups.** `deploy/backup.sh` runs nightly (`elo-backup.timer`).

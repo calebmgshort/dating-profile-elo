@@ -9,6 +9,11 @@ out=$data/backups
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p "$out"
 
+if [ ! -f "$data/elo.db" ]; then
+	echo "No database yet, nothing to back up"
+	exit 0
+fi
+
 python3 - "$data/elo.db" "$out/elo-$stamp.db" <<'PY'
 import sqlite3, sys
 source, target = sqlite3.connect(sys.argv[1]), sqlite3.connect(sys.argv[2])
