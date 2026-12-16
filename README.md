@@ -1,4 +1,6 @@
-# Profile Elo
+# Profile Lab
+
+Site: [profilelaboratory.com](https://profilelaboratory.com).
 
 Build dating profiles, submit them to be compared head-to-head, and watch a
 real, statistically meaningful rating emerge from the votes — like a chess
@@ -151,9 +153,18 @@ and find out which one works best.
 ## Project layout
 
 ```
-backend/    FastAPI + SQLModel (SQLite) API: routers/ for auth, photos,
-            profiles, comparisons; elo.py for the rating math
+backend/    FastAPI + SQLModel (SQLite) API
+  app/        routers/ for each area of the API, elo.py for the rating math,
+              matchmaking.py for choosing pairs, models.py for the tables
+  alembic/    database migrations
+  sim/        offline simulator for the rating system
+  tests/      pytest suite
 frontend/   React + Vite + MUI single-page app
+config/     settings templates: local.env.example (your laptop) and
+            server.env.example (the live server)
+deploy/     everything for the live server: setup guide, Caddy, systemd,
+            deploy and backup scripts
+docs/       design notes, and the API reference (docs/api.md)
 ```
 
 ## Running it locally
@@ -167,111 +178,25 @@ python3 -m venv .venv
 .venv/bin/uvicorn app.main:app --reload
 ```
 
-The API listens on `http://localhost:8000`. On first startup it creates
-`backend/elo.db` (SQLite) and a `backend/photos/` directory for uploaded
-image files — both are gitignored. It also writes a `backend/.secret_key`
-file (a randomly generated JWT signing key) so login sessions survive
-server restarts; delete it to invalidate all existing tokens.
+The API listens on `http://localhost:8000`, with interactive docs at
+`http://localhost:8000/docs`. On first startup it creates `backend/elo.db`
+(SQLite) and a `backend/photos/` directory for uploaded image files, both
+gitignored. It also writes a `backend/.secret_key` file (a randomly
+generated JWT signing key) so login sessions survive server restarts;
+delete it to invalidate all existing tokens.
 
-### Changing the database schema
+### Settings and email
 
-Tables are created and changed only by [Alembic](https://alembic.sqlalchemy.org/)
-migrations in `backend/alembic/versions/`, which the server applies on
-startup (`alembic upgrade head`). After changing a model in
-`backend/app/models.py`, from `backend/`:
+Local settings live in `backend/.env` (gitignored). Start from the template:
 
 ```bash
-.venv/bin/alembic revision --autogenerate -m "add tagline to profile"
+cp config/local.env.example backend/.env
 ```
 
-Read the new file in `alembic/versions/` before using it: autogenerate
-sees a renamed column as drop-and-add (losing its data), and a new
-non-nullable column on a table with rows needs a `server_default` or a
-backfill. Restart the server (or run `.venv/bin/alembic upgrade head`) to
-apply it, and commit the migration with the model change.
-`tests/test_migrations.py` fails if the models and migrations disagree.
-
-Contact-page messages are emailed using settings in `backend/.env`
-(gitignored). Copy `backend/.env.example` to `backend/.env` and fill it in;
-for Gmail, `SMTP_PASSWORD` is an [app password](https://myaccount.google.com/apppasswords).
-Restart the server after editing it. Without it, emails are only logged
+and fill it in. For Gmail, `SMTP_PASSWORD` is an
+[app password](https://myaccount.google.com/apppasswords). Restart the
+server after editing it. Without it, emails are only logged
 (`MAIL_BACKEND=console`). The tests never send email, whatever `.env` says.
-
-Run the test suite with:
-
-```bash
-cd backend
-.venv/bin/pytest
-```
-
-`backend/sim/` is an offline simulator that checks the rating system's
-confidence ranges against a fake world with known true scores, where each
-voter has their own fixed taste. It prints a calibration table per scenario
-(see `python -m sim.run --help` for options):
-
-```bash
-cd backend
-.venv/bin/python -m sim.run --scenario heavy_voter --seeds 50
-```
-
-The How it works page shows the simulator's results from
-`frontend/src/simulationResults.json`. Regenerate it after changing the
-rating math or the scenarios:
-
-```bash
-cd backend
-.venv/bin/python -m sim.export
-```
-
-The site records usage events: page views, clicks on buttons with a
-`data-track` attribute, and signups, votes and other key steps recorded by
-the server. A weekly report built from them (Monday to Sunday, Pacific time)
-prints to the terminal, and `--send` emails it to `REPORT_EMAIL_TO`:
-
-```bash
-cd backend
-.venv/bin/python -m app.reports --week this --include-internal
-```
-
-The report leaves out your own use: the accounts in
-`ANALYTICS_EXCLUDE_EMAILS`, every browser they've been used in, and any
-browser you've marked as yours by visiting a page with `?internal=1`
-(`?internal=0` unmarks it). `--include-internal` keeps it all in, for
-trying the report out locally. See `backend/app/reports.py` for what each
-number means.
-
-It also has sections on feedback (headlined by time to first feedback for
-the week's new profiles; your own feedback counted but shown separately),
-threads, moderation and the choices people make about their account
-(`backend/app/feedback_metrics.py`). The admin Overview at `/admin` shows
-the same numbers.
-
-The store quotes how many votes a result typically takes. Until enough real
-profiles have reached a ready result, that comes from the simulator, in
-`backend/app/result_cost_estimate.json`. Regenerate it after changing the
-rating math, matchmaking or the ready target:
-
-```bash
-cd backend
-.venv/bin/python -m sim.result_cost
-```
-
-How big and busy the site must be before credits are worth buying (see
-`docs/design/karma-store.md`, "When credits are worth buying") comes from a
-day-by-day community simulation. It takes a few minutes on all cores:
-
-```bash
-cd backend
-.venv/bin/python -m sim.critical_mass
-```
-
-After changing `VOTER_TASTE_SPREAD` in `backend/app/elo.py` (or the rating
-math generally), recompute every profile's rating from the stored votes:
-
-```bash
-cd backend
-.venv/bin/python -m app.replay
-```
 
 ### Frontend
 
@@ -289,60 +214,112 @@ environment variable if the backend runs elsewhere:
 VITE_API_URL=http://localhost:8010 npm run dev
 ```
 
-## API summary
+## Tests
 
-All endpoints are on the FastAPI backend; interactive docs are available at
-`http://localhost:8000/docs` while it's running.
+```bash
+cd backend
+.venv/bin/pytest
+```
 
-| Endpoint | Auth | Notes |
-|---|---|---|
-| `POST /auth/signup` | — | `{email, password, username, gender, birth_date, email_notifications?, is_public?}` (public unless `is_public` is false) → token + user; 409 if the username is taken (or held: a released name is kept for its previous owner for 30 days) |
-| `POST /auth/login` | — | `{email, password}` → token + user |
-| `GET /auth/me` | required | current user, including their username, email setting and wallet (`karma`, `credits`) |
-| `PATCH /auth/me` | required | `{username?, email_notifications?, is_public?}` → the updated user |
-| `GET /users/{username}` | optional | a public account's page: username, month joined, feedback written and marked helpful, submitted profiles (cards; `leaderboard` only for top-half ones); 404 for private or unknown |
-| `POST /photos` | required | multipart upload into your library |
-| `GET /photos` | required | your library (archived photos excluded) |
-| `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
-| `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public account: anyone, private: logged-in voters), never once an admin suspended its owner; admins see any photo on a submitted profile |
-| `GET /profiles` | optional | leaderboard: top-half submitted profiles of public accounts, plus your own |
-| `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
-| `POST /profiles` | required | `{label, ...card fields}` → new draft |
-| `GET /profiles/{id}` | optional | owner: any status but deleted; others: a public account's submitted profile in the top half only, unless its owner is suspended; admins: any submitted profile |
-| `PATCH /profiles/{id}` | required, owner only | `label` any time; card fields drafts only (409 otherwise) |
-| `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
-| `DELETE /profiles/{id}` | required, owner only | a draft is removed; a submitted profile is stripped and hidden for good (its votes still count for others) |
-| `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos, recording the original as its previous version |
-| `GET /profiles/{id}/versions` | required, owner only | every version of the profile, oldest first; deleted ones left out |
-| `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
-| `POST /profiles/{id}/allocation` | required, owner only | `{currency: "karma" \| "credits", votes}`: moves that many votes' worth from the wallet to the profile; switching currency returns the other's unspent allocation first; 409 if the wallet is short or karma already funds another profile |
-| `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
-| `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
-| `POST /contact` | optional | `{message, contact_email?, page?}` — saved, then emailed to `CONTACT_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
-| `GET /feedback/next` | required | the next profile in the feedback queue (`card`, `owner_username` if public); 404 when none is left |
-| `POST /feedback/skip` | required | `{profile_id}`: not shown again for 7 days |
-| `POST /profiles/{id}/feedback` | required | `{text, source?}`: give feedback on someone else's submitted profile; 409 if you already have; 30 a day |
-| `PATCH /feedback/{id}` · `DELETE /feedback/{id}` | required, writer only | edit (marked "edited") or delete your entry |
-| `GET /profiles/{id}/feedback` | required, owner only | every entry on your submitted profile with its thread, newest activity first |
-| `GET /feedback/mine?profile_ids=` | required | your own feedback, if any, on up to 10 profiles (the voting page's pair) |
-| `GET /feedback/received` · `GET /feedback/given` | required | threads on your profiles, or ones you wrote, newest activity first |
-| `POST /feedback/{id}/replies` | required, owner or writer | `{text}` (1-2000 characters, 100 a day); notifies the other person |
-| `DELETE /replies/{id}` | required, author only | delete your reply |
-| `GET /notifications` | required | the latest 30, with unread counts |
-| `POST /notifications/read` | required | `{ids?, feedback_ids?, all?}` |
-| `POST /notifications/unsubscribe` | none | `{token}` from an email's link: turns notification emails off |
-| `POST` · `DELETE /feedback/{id}/helpful` | required, owner only | mark or unmark helpful |
-| `POST /reports` | required | `{target_type: "profile" \| "user" \| "feedback", target_id, text}` (feedback: only on your own profile) (1-2000 characters); emailed to every admin; changes nothing by itself; reporting the same thing again while it's open does nothing; 400 for your own |
-| `GET /admin/reports?status=open\|resolved` | admins only | open reports oldest first, or the latest resolved ones, with the reported card |
-| `POST /admin/reports/{id}/resolve` | admins only | `{action: "dismiss" \| "warn" \| "suspend", message}`; resolves every open report on the same thing. Warn and suspend need a message, emailed to the account; warn and dismiss (open reports only) email each reporter what came of it, dismiss with the message if any |
-| `POST /admin/reports/{id}/lift-suspension` | admins only | lift the suspension of the account behind the report |
-| `GET /admin/overview?week=this\|last\|YYYY-MM-DD&include_internal=` | admins only | the dashboard's numbers (`app.admin_stats`); your own use left out as in the weekly report unless `include_internal=true` |
-| `GET /admin/users?q=&offset=` | admins only | accounts, 50 at a time, newest first; `q` matches username or email |
-| `GET /admin/messages` | admins only | the latest 100 Contact page messages |
-| `GET /karma/rules` | — | the karma and credit numbers (earned per vote, cost per vote received, karma-test limit or null for none, starting karma, whether checkout is open) |
-| `GET /karma/result-cost` | — | how many votes a profile has typically needed to reach a ready result (median and 80th percentile); from real profiles once 20 have got there, from the simulator until then (`source`) |
-| `GET /store/packs` | — | the credit packs and their prices |
-| `POST /store/intent` | required | `{pack, from?}`: records a click on "Continue to payment" (the price and the user's karma tests looked up server-side); charges nothing; 409 while checkout is closed |
-| `POST /store/notify` | required | `{pack?}`: records a request to be emailed when credits go on sale |
-| `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |
-| `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted |
+## Changing the database schema
+
+Tables are created and changed only by [Alembic](https://alembic.sqlalchemy.org/)
+migrations in `backend/alembic/versions/`, which the server applies on
+startup (`alembic upgrade head`). After changing a model in
+`backend/app/models.py`, from `backend/`:
+
+```bash
+.venv/bin/alembic revision --autogenerate -m "add tagline to profile"
+```
+
+Read the new file in `alembic/versions/` before using it: autogenerate
+sees a renamed column as drop-and-add (losing its data), and a new
+non-nullable column on a table with rows needs a `server_default` or a
+backfill. Restart the server (or run `.venv/bin/alembic upgrade head`) to
+apply it, and commit the migration with the model change.
+`tests/test_migrations.py` fails if the models and migrations disagree.
+
+## Scripts
+
+All of these run from `backend/`.
+
+### The weekly usage report
+
+The site records usage events: page views, clicks on buttons with a
+`data-track` attribute, and signups, votes and other key steps recorded by
+the server. A weekly report built from them (Monday to Sunday, Pacific time)
+prints to the terminal, and `--send` emails it to `REPORT_EMAIL_TO`:
+
+```bash
+.venv/bin/python -m app.reports --week this --include-internal
+```
+
+The report leaves out your own use: the accounts in
+`ANALYTICS_EXCLUDE_EMAILS`, every browser they've been used in, and any
+browser you've marked as yours by visiting a page with `?internal=1`
+(`?internal=0` unmarks it). `--include-internal` keeps it all in, for
+trying the report out locally. See `backend/app/reports.py` for what each
+number means.
+
+It also has sections on feedback (headlined by time to first feedback for
+the week's new profiles; your own feedback counted but shown separately),
+threads, moderation and the choices people make about their account
+(`backend/app/feedback_metrics.py`). The admin Overview at `/admin` shows
+the same numbers. On the live server it's sent every Monday morning.
+
+### The rating simulator
+
+`backend/sim/` is an offline simulator that checks the rating system's
+confidence ranges against a fake world with known true scores, where each
+voter has their own fixed taste. It prints a calibration table per scenario
+(see `python -m sim.run --help` for options):
+
+```bash
+.venv/bin/python -m sim.run --scenario heavy_voter --seeds 50
+```
+
+The How it works page shows the simulator's results from
+`frontend/src/simulationResults.json`. Regenerate it after changing the
+rating math or the scenarios:
+
+```bash
+.venv/bin/python -m sim.export
+```
+
+The store quotes how many votes a result typically takes. Until enough real
+profiles have reached a ready result, that comes from the simulator, in
+`backend/app/result_cost_estimate.json`. Regenerate it after changing the
+rating math, matchmaking or the ready target:
+
+```bash
+.venv/bin/python -m sim.result_cost
+```
+
+How big and busy the site must be before credits are worth buying (see
+`docs/design/karma-store.md`, "When credits are worth buying") comes from a
+day-by-day community simulation. It takes a few minutes on all cores:
+
+```bash
+.venv/bin/python -m sim.critical_mass
+```
+
+### Recomputing ratings
+
+After changing `VOTER_TASTE_SPREAD` in `backend/app/elo.py` (or the rating
+math generally), recompute every profile's rating from the stored votes:
+
+```bash
+.venv/bin/python -m app.replay
+```
+
+## Deploying
+
+The live site runs on one small server. [deploy/README.md](deploy/README.md)
+is the setup guide and day-to-day reference, and
+[DEPLOYMENT_TODO.md](DEPLOYMENT_TODO.md) lists what's still to do before
+and after launch.
+
+## API
+
+Every endpoint, with who can call it and what it does, is in
+[docs/api.md](docs/api.md).

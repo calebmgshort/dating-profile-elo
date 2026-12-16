@@ -1,0 +1,58 @@
+# API reference
+
+All endpoints are on the FastAPI backend. Interactive docs are at
+`http://localhost:8000/docs` while it runs locally; on the live site the
+API sits under `/api` (`/api/auth/me` and so on).
+
+| Endpoint | Auth | Notes |
+|---|---|---|
+| `POST /auth/signup` | — | `{email, password, username, gender, birth_date, email_notifications?, is_public?}` (public unless `is_public` is false) → token + user; 409 if the username is taken (or held: a released name is kept for its previous owner for 30 days) |
+| `POST /auth/login` | — | `{email, password}` → token + user |
+| `GET /auth/me` | required | current user, including their username, email setting and wallet (`karma`, `credits`) |
+| `PATCH /auth/me` | required | `{username?, email_notifications?, is_public?}` → the updated user |
+| `GET /users/{username}` | optional | a public account's page: username, month joined, feedback written and marked helpful, submitted profiles (cards; `leaderboard` only for top-half ones); 404 for private or unknown |
+| `POST /photos` | required | multipart upload into your library |
+| `GET /photos` | required | your library (archived photos excluded) |
+| `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
+| `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public account: anyone, private: logged-in voters), never once an admin suspended its owner; admins see any photo on a submitted profile |
+| `GET /profiles` | optional | leaderboard: top-half submitted profiles of public accounts, plus your own |
+| `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
+| `POST /profiles` | required | `{label, ...card fields}` → new draft |
+| `GET /profiles/{id}` | optional | owner: any status but deleted; others: a public account's submitted profile in the top half only, unless its owner is suspended; admins: any submitted profile |
+| `PATCH /profiles/{id}` | required, owner only | `label` any time; card fields drafts only (409 otherwise) |
+| `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
+| `DELETE /profiles/{id}` | required, owner only | a draft is removed; a submitted profile is stripped and hidden for good (its votes still count for others) |
+| `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos, recording the original as its previous version |
+| `GET /profiles/{id}/versions` | required, owner only | every version of the profile, oldest first; deleted ones left out |
+| `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
+| `POST /profiles/{id}/allocation` | required, owner only | `{currency: "karma" \| "credits", votes}`: moves that many votes' worth from the wallet to the profile; switching currency returns the other's unspent allocation first; 409 if the wallet is short or karma already funds another profile |
+| `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
+| `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
+| `POST /contact` | optional | `{message, contact_email?, page?}` — saved, then emailed to `CONTACT_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
+| `GET /feedback/next` | required | the next profile in the feedback queue (`card`, `owner_username` if public); 404 when none is left |
+| `POST /feedback/skip` | required | `{profile_id}`: not shown again for 7 days |
+| `POST /profiles/{id}/feedback` | required | `{text, source?}`: give feedback on someone else's submitted profile; 409 if you already have; 30 a day |
+| `PATCH /feedback/{id}` · `DELETE /feedback/{id}` | required, writer only | edit (marked "edited") or delete your entry |
+| `GET /profiles/{id}/feedback` | required, owner only | every entry on your submitted profile with its thread, newest activity first |
+| `GET /feedback/mine?profile_ids=` | required | your own feedback, if any, on up to 10 profiles (the voting page's pair) |
+| `GET /feedback/received` · `GET /feedback/given` | required | threads on your profiles, or ones you wrote, newest activity first |
+| `POST /feedback/{id}/replies` | required, owner or writer | `{text}` (1-2000 characters, 100 a day); notifies the other person |
+| `DELETE /replies/{id}` | required, author only | delete your reply |
+| `GET /notifications` | required | the latest 30, with unread counts |
+| `POST /notifications/read` | required | `{ids?, feedback_ids?, all?}` |
+| `POST /notifications/unsubscribe` | none | `{token}` from an email's link: turns notification emails off |
+| `POST` · `DELETE /feedback/{id}/helpful` | required, owner only | mark or unmark helpful |
+| `POST /reports` | required | `{target_type: "profile" \| "user" \| "feedback", target_id, text}` (feedback: only on your own profile) (1-2000 characters); emailed to every admin; changes nothing by itself; reporting the same thing again while it's open does nothing; 400 for your own |
+| `GET /admin/reports?status=open\|resolved` | admins only | open reports oldest first, or the latest resolved ones, with the reported card |
+| `POST /admin/reports/{id}/resolve` | admins only | `{action: "dismiss" \| "warn" \| "suspend", message}`; resolves every open report on the same thing. Warn and suspend need a message, emailed to the account; warn and dismiss (open reports only) email each reporter what came of it, dismiss with the message if any |
+| `POST /admin/reports/{id}/lift-suspension` | admins only | lift the suspension of the account behind the report |
+| `GET /admin/overview?week=this\|last\|YYYY-MM-DD&include_internal=` | admins only | the dashboard's numbers (`app.admin_stats`); your own use left out as in the weekly report unless `include_internal=true` |
+| `GET /admin/users?q=&offset=` | admins only | accounts, 50 at a time, newest first; `q` matches username or email |
+| `GET /admin/messages` | admins only | the latest 100 Contact page messages |
+| `GET /karma/rules` | — | the karma and credit numbers (earned per vote, cost per vote received, karma-test limit or null for none, starting karma, whether checkout is open) |
+| `GET /karma/result-cost` | — | how many votes a profile has typically needed to reach a ready result (median and 80th percentile); from real profiles once 20 have got there, from the simulator until then (`source`) |
+| `GET /store/packs` | — | the credit packs and their prices |
+| `POST /store/intent` | required | `{pack, from?}`: records a click on "Continue to payment" (the price and the user's karma tests looked up server-side); charges nothing; 409 while checkout is closed |
+| `POST /store/notify` | required | `{pack?}`: records a request to be emailed when credits go on sale |
+| `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |
+| `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted |

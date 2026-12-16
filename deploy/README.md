@@ -1,56 +1,114 @@
-# Deploying to a single VPS
+# Deploying Profile Lab
 
-One small Linux server runs everything:
+The live site runs on one small Linux server (Hetzner, Debian 13):
 
 ```
 https://profilelaboratory.com ──► Caddy (HTTPS, automatic certificates)
-                         ├─ /api/*  → uvicorn on 127.0.0.1:8000 (one process, systemd: profilelab)
-                         └─ /*      → frontend/dist (static, index.html fallback)
-/var/lib/profilelab/profilelab.db, /var/lib/profilelab/photos/   (data, on the server's disk)
-/etc/profilelab/profilelab.env                             (settings and secrets)
-systemd timers: weekly report (Mon 08:00 PT), backup (nightly 03:30 PT)
+                                   ├─ /api/*  → uvicorn on 127.0.0.1:8000 (one process)
+                                   └─ /*      → frontend/dist (static files)
 ```
 
-Frontend and API share one origin, so the browser needs no CORS, and the
-frontend is built with `VITE_API_URL=/api`.
+| What | Where on the server |
+|---|---|
+| Code (a clone of this repo) | `/srv/profilelab` |
+| Database and photos | `/var/lib/profilelab/profilelab.db`, `/var/lib/profilelab/photos/` |
+| Local database backups (14 days) | `/var/lib/profilelab/backups/` |
+| Settings and secrets | `/etc/profilelab/profilelab.env`, made from [config/server.env.example](../config/server.env.example) |
+| Web server config | `/etc/caddy/Caddyfile`, a copy of [Caddyfile](Caddyfile) |
+| Services and timers | `/etc/systemd/system/profilelab*`, copies of [systemd/](systemd/) |
 
-## Before the server: accounts and DNS
+Frontend and API share one address, so the browser needs no CORS setup and
+the frontend is built with `VITE_API_URL=/api`.
 
-1. **Domain.** Buy one (Cloudflare Registrar or Porkbun).
-2. **Email.** Make a Resend account, add the domain, and add the DNS records
-   it shows (SPF, DKIM). Verification can take a while, so do this early.
-   Create an API key with sending access only.
-3. **Backups (optional but recommended).** A Backblaze B2 or Cloudflare R2
-   bucket and an access key for it.
+**Users.** You log in and administer as your own account (`caleb`, with
+`sudo`). The app runs as `profilelab`, a user with no password and no SSH
+login, so a break-in through the app can't reach your account or the rest
+of the system. `deploy.sh` and the services all act as `profilelab`.
 
-## Create the server
+**Services** (systemd):
 
-Hetzner CX22 (or any VPS with 2 GB+ RAM), **Debian 13**, with your SSH
-public key added at creation. Then point DNS at it: an `A` record for
-`profilelaboratory.com` and `www` to the server's IPv4 (and `AAAA` for IPv6).
+| Name | What it does |
+|---|---|
+| `profilelab` | The API (uvicorn). Runs all the time and restarts if it crashes |
+| `profilelab-migrate` | Brings the database up to the latest migration. Run by `deploy.sh` |
+| `profilelab-backup` (+ `.timer`) | Backs up the database and photos, nightly at 03:30 Pacific ([backup.sh](backup.sh)) |
+| `profilelab-report` (+ `.timer`) | Emails the weekly usage report, Mondays at 08:00 Pacific |
 
-Log in as root once, make your own user, and lock SSH down:
+## First-time setup
+
+### 1. Accounts
+
+- **Domain:** `profilelaboratory.com`, at Cloudflare. Cloudflare also runs its DNS.
+- **Email:** a Resend account with the domain added, and its DNS records (SPF, DKIM) added in Cloudflare. Verification can take a while, so start early. Create an API key with sending access only.
+- **Off-site backups (recommended):** a Backblaze B2 or Cloudflare R2 bucket and an access key for it.
+
+### 2. Create the server
+
+In the Hetzner Cloud Console, **Add Server**:
+
+- **Image:** Debian 13.
+- **Type:** the cheapest shared x86 plan with 2 vCPU and 2 GB+ RAM. Cost-Optimized is fine.
+- **Networking:** public IPv4 and IPv6.
+- **SSH key:** your laptop's public key, from `cat ~/.ssh/id_ed25519.pub`.
+- **Backups:** ticked. Hetzner then keeps 7 daily snapshots of the whole server for about 20% extra.
+
+Then, in Cloudflare's DNS, add `A` records for `@` and `www` with the
+server's IPv4, and `AAAA` records with its IPv6 (the `::1` address in the
+range Hetzner shows). Set all four to **DNS only** (grey cloud), or Caddy
+can't get its certificate. To check:
 
 ```bash
-adduser caleb && usermod -aG sudo caleb
+dig +short profilelaboratory.com
+```
+
+### 3. Secure the server
+
+As root (`ssh root@SERVER_IP`):
+
+```bash
+apt update && apt upgrade -y && apt install -y sudo ufw unattended-upgrades rsync
+adduser caleb
+usermod -aG sudo caleb
 rsync --archive --chown=caleb:caleb ~/.ssh /home/caleb
-# In /etc/ssh/sshd_config: PermitRootLogin no, PasswordAuthentication no
-systemctl restart ssh
 ```
 
-From here on, log in as your own user. Firewall and automatic security updates:
+The `rsync` line copies root's `authorized_keys` to your account, so your
+key logs you in as `caleb` too. Save the `caleb` password in your password
+manager: `sudo` asks for it, and it's how you get in through Hetzner's web
+console if your laptop is ever lost.
+
+**Before going on**, check in a second terminal that `ssh caleb@SERVER_IP`
+works and `sudo whoami` prints `root`. Then turn off root and password
+logins:
 
 ```bash
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y ufw unattended-upgrades git python3-venv nodejs npm rclone caddy
-sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443 && sudo ufw enable
-sudo dpkg-reconfigure -plow unattended-upgrades
+printf 'PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n' > /etc/ssh/sshd_config.d/00-hardening.conf
+sshd -t && systemctl restart ssh
 ```
 
-Caddy comes from Debian's own packages (installed above), so the automatic
-security updates cover it too.
+The `00-` prefix makes this file load first, and for each setting SSH uses
+the first value it reads. `sshd -t` checks the config before the restart.
 
-## Install the app
+Firewall and automatic security updates:
+
+```bash
+ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw enable
+dpkg-reconfigure -plow unattended-upgrades
+```
+
+From here on, log in as `caleb` and use `sudo`.
+
+### 4. Install the software and the code
+
+```bash
+sudo apt install -y git python3-venv nodejs npm rclone caddy
+```
+
+Caddy comes from Debian's own packages, so the automatic security updates
+cover it. Opening `http://profilelaboratory.com` should now show Caddy's
+placeholder page.
+
+The app's user and folders:
 
 ```bash
 sudo adduser --system --group --home /home/profilelab --shell /bin/bash profilelab
@@ -58,65 +116,83 @@ sudo mkdir -p /srv/profilelab /var/lib/profilelab /etc/profilelab
 sudo chown profilelab:profilelab /srv/profilelab /var/lib/profilelab
 ```
 
-The repository is private, so give the server a read-only deploy key:
+The repository is public, so the server clones it over HTTPS with no key.
+Then create the backend's Python environment; `deploy.sh` installs its
+packages.
 
 ```bash
-sudo -u profilelab mkdir -p -m 700 /home/profilelab/.ssh
-sudo -u profilelab -H ssh-keygen -t ed25519 -N "" -f /home/profilelab/.ssh/id_ed25519
-sudo cat /home/profilelab/.ssh/id_ed25519.pub
-```
-
-Add that key on GitHub under the repo's Settings → Deploy keys (read-only), then:
-
-```bash
-sudo -u profilelab -H git clone git@github.com:calebmgshort/dating-profile-elo.git /srv/profilelab
+sudo -u profilelab -H git clone https://github.com/calebmgshort/dating-profile-elo.git /srv/profilelab
 sudo -u profilelab -H python3 -m venv /srv/profilelab/backend/.venv
 ```
 
-Settings:
+### 5. Settings
 
 ```bash
-sudo cp /srv/profilelab/deploy/profilelab.env.example /etc/profilelab/profilelab.env
+sudo cp /srv/profilelab/config/server.env.example /etc/profilelab/profilelab.env
 sudo chown root:profilelab /etc/profilelab/profilelab.env && sudo chmod 640 /etc/profilelab/profilelab.env
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 sudo nano /etc/profilelab/profilelab.env
 ```
 
-Services, timers and Caddy:
+- **`SECRET_KEY`:** paste the generated string, and save a copy in your password manager. Keeping the same key on a rebuilt server keeps everyone logged in.
+- **Emails and admins:** fill in `RESEND_API_KEY` and your own emails for `CONTACT_EMAIL_TO`, `REPORT_EMAIL_TO`, `ADMIN_EMAILS` and `ANALYTICS_EXCLUDE_EMAILS`. The file's comments explain each one.
+- **Before Resend is verified:** set `MAIL_BACKEND=console`. Emails are then written to the log instead of sent, and you can confirm your own account with the link from `sudo journalctl -u profilelab | grep verify-email`.
+
+The file is readable only by root and the app, and never goes in git.
+
+### 6. Services, Caddy and the first deploy
 
 ```bash
-sudo cp /srv/profilelab/deploy/systemd/* /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable profilelab profilelab-report.timer profilelab-backup.timer
-sudo cp /srv/profilelab/deploy/Caddyfile /etc/caddy/Caddyfile
-sudo systemctl reload caddy
-```
-
-First deploy (also builds the frontend and starts the API):
-
-```bash
+sudo cp /srv/profilelab/deploy/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
+sudo systemctl enable profilelab && sudo systemctl enable --now profilelab-report.timer profilelab-backup.timer
+sudo cp /srv/profilelab/deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 /srv/profilelab/deploy/deploy.sh
 ```
 
-For backups to B2/R2, run `sudo -u profilelab -H rclone config`, then set
-`BACKUP_REMOTE=<remote>:<bucket>` in `/etc/profilelab/profilelab.env`.
+`deploy.sh` runs as `caleb`. It ends with `Deployed <commit>`. Then open
+https://profilelaboratory.com, sign up with your `ADMIN_EMAILS` address,
+confirm it, and check that the Admin tab shows.
+
+### 7. Off-site backups
+
+Run `sudo -u profilelab -H rclone config` to add the B2 or R2 bucket. Then
+set `BACKUP_REMOTE=<remote>:<bucket>` in `/etc/profilelab/profilelab.env`,
+and check with `sudo systemctl start profilelab-backup`.
 
 ## Day to day
 
 | What | Command |
 |---|---|
-| Deploy the latest `main` | `ssh you@server /srv/profilelab/deploy/deploy.sh` |
-| API logs | `journalctl -u profilelab -f` |
-| Run a backup now | `sudo systemctl start profilelab-backup && journalctl -u profilelab-backup -n 20` |
+| Deploy the latest `main` | `ssh caleb@SERVER_IP /srv/profilelab/deploy/deploy.sh` |
+| API logs | `sudo journalctl -u profilelab -f` |
+| Web server logs | `sudo journalctl -u caddy -n 50` |
+| Is the API running? | `systemctl status profilelab` |
+| Run a backup now | `sudo systemctl start profilelab-backup && sudo journalctl -u profilelab-backup -n 20` |
 | See the timers | `systemctl list-timers 'profilelab-*'` |
 | Send the report now | `sudo systemctl start profilelab-report` |
 | Which migration the database is at | `cd /srv/profilelab/backend && sudo -u profilelab env $(sudo grep ^DATABASE_URL /etc/profilelab/profilelab.env) .venv/bin/alembic current` |
-| Migration logs | `journalctl -u profilelab-migrate -n 50` |
+| Migration logs | `sudo journalctl -u profilelab-migrate -n 50` |
+| Change a setting | `sudo nano /etc/profilelab/profilelab.env`, then `sudo systemctl restart profilelab` |
+
+**A deploy** pulls `main`, installs packages, builds the frontend, backs up
+the database, runs migrations and restarts the API. Changes to the
+Caddyfile or the systemd files aren't copied by `deploy.sh`. Copy them by
+hand as in step 6, then `sudo systemctl daemon-reload` or
+`sudo systemctl reload caddy`.
 
 **Schema changes** ship as migration files in `backend/alembic/versions/`.
-`deploy.sh` backs up the database and runs them (`profilelab-migrate`) before
-restarting the API. If a migration fails, the deploy stops with the old
-server still running; fix the migration, or restore the backup it just took.
+If a migration fails, the deploy stops with the old server still running.
+Fix the migration, or restore the backup it just took.
 
-**Restore** (test this once before launch): stop `profilelab`, unzip a backup
-over `/var/lib/profilelab/profilelab.db` (`gunzip -c profilelab-….db.gz > /var/lib/profilelab/profilelab.db`,
-as the profilelab user), copy the photos back with `rclone copy`, start `profilelab`.
+**Restore** (test this once before launch):
+
+1. `sudo systemctl stop profilelab`.
+2. As the `profilelab` user, unzip a backup over the database: `gunzip -c /var/lib/profilelab/backups/profilelab-….db.gz > /var/lib/profilelab/profilelab.db`.
+3. Copy the photos back with `rclone copy`.
+4. `sudo systemctl start profilelab`.
+
+**Locked out?** Your laptop's key is the only SSH login. Without it, open
+the server's **Console** in Hetzner and log in as `caleb` with your
+password, then add a new key to `/home/caleb/.ssh/authorized_keys`. If
+you've lost that password too, **Rescue → Reset root password** in
+Hetzner gives you a root login for the same console.
