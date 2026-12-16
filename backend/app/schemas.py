@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from sqlmodel import SQLModel
 
 # Mirrors app.models.GENDERS; validated by pydantic on the way in.
@@ -117,6 +117,30 @@ class LibraryPhotoRead(SQLModel):
 
 # ---- profiles ----
 
+# A card lists at most this many languages, each at most this long.
+MAX_LANGUAGES = 10
+MAX_LANGUAGE_LENGTH = 40
+
+
+def clean_languages(languages: list[str]) -> list[str]:
+    """Trimmed, blanks dropped, and each language once (ignoring case),
+    keeping the owner's order. The editor offers a list to pick from, but
+    any name is accepted, so a language missing from it can still be added."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for language in languages:
+        language = " ".join(language.split())
+        if not language or language.casefold() in seen:
+            continue
+        if len(language) > MAX_LANGUAGE_LENGTH:
+            raise ValueError(f"A language can be at most {MAX_LANGUAGE_LENGTH} characters")
+        seen.add(language.casefold())
+        cleaned.append(language)
+    if len(cleaned) > MAX_LANGUAGES:
+        raise ValueError(f"A profile can list at most {MAX_LANGUAGES} languages")
+    return cleaned
+
+
 # All card fields are optional on write so the editor can save partial drafts.
 # `label` is required only when creating.
 
@@ -135,7 +159,13 @@ class ProfileCreate(SQLModel):
     kids: str | None = None
     religion: str | None = None
     politics: str | None = None
+    languages: list[str] = []
     bio: str = ""
+
+    @field_validator("languages")
+    @classmethod
+    def _clean_languages(cls, languages: list[str]) -> list[str]:
+        return clean_languages(languages)
 
 
 class ProfileUpdate(SQLModel):
@@ -153,7 +183,14 @@ class ProfileUpdate(SQLModel):
     kids: str | None = None
     religion: str | None = None
     politics: str | None = None
+    languages: list[str] | None = None
     bio: str | None = None
+
+    @field_validator("languages")
+    @classmethod
+    def _clean_languages(cls, languages: list[str] | None) -> list[str] | None:
+        # None (sent explicitly) clears the list, like the other fields.
+        return [] if languages is None else clean_languages(languages)
 
 
 class ProfilePhotoIn(SQLModel):
@@ -189,6 +226,7 @@ class ProfileCardRead(SQLModel):
     kids: str | None
     religion: str | None
     politics: str | None
+    languages: list[str]
     bio: str
     photos: list[ProfilePhotoRead]
 

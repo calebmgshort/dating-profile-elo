@@ -30,6 +30,37 @@ def test_draft_card_fields_can_be_edited(client):
     assert response.json()["city"] == "Boston"
 
 
+def test_languages_are_cleaned_and_kept_in_order(client):
+    token = fresh_token(client)
+    draft = create_draft(client, token)
+    assert draft["languages"] == []
+    response = client.patch(
+        f"/profiles/{draft['id']}",
+        json={"languages": [" Spanish ", "English", "", "spanish", "Sign  language"]},
+        headers=auth(token),
+    )
+    assert response.status_code == 200
+    assert response.json()["languages"] == ["Spanish", "English", "Sign language"]
+
+    # Leaving it out keeps the list; null clears it.
+    response = client.patch(f"/profiles/{draft['id']}", json={"bio": "hi"}, headers=auth(token))
+    assert response.json()["languages"] == ["Spanish", "English", "Sign language"]
+    response = client.patch(f"/profiles/{draft['id']}", json={"languages": None}, headers=auth(token))
+    assert response.json()["languages"] == []
+
+
+def test_languages_are_limited(client):
+    token = fresh_token(client)
+    draft = create_draft(client, token)
+    too_many = [f"Language {i}" for i in range(11)]
+    assert client.patch(
+        f"/profiles/{draft['id']}", json={"languages": too_many}, headers=auth(token)
+    ).status_code == 422
+    assert client.patch(
+        f"/profiles/{draft['id']}", json={"languages": ["x" * 41]}, headers=auth(token)
+    ).status_code == 422
+
+
 def test_photos_are_set_in_order_with_captions(client):
     token = fresh_token(client)
     draft = create_draft(client, token, photos=0)
@@ -153,6 +184,14 @@ def test_duplicate_keeps_gender(client):
     profile = create_profile(client, token=token, gender="non-binary")
     copy = client.post(f"/profiles/{profile['id']}/duplicate", headers=auth(token)).json()
     assert copy["gender"] == "non-binary"
+
+
+def test_duplicate_keeps_languages(client):
+    token = fresh_token(client)
+    draft = create_draft(client, token)
+    client.patch(f"/profiles/{draft['id']}", json={"languages": ["French", "Arabic"]}, headers=auth(token))
+    copy = client.post(f"/profiles/{draft['id']}/duplicate", headers=auth(token)).json()
+    assert copy["languages"] == ["French", "Arabic"]
 
 
 def test_submitted_profile_is_locked(client):

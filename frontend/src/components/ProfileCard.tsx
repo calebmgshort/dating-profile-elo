@@ -5,6 +5,7 @@ import LocalBarIcon from "@mui/icons-material/LocalBar";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import PersonIcon from "@mui/icons-material/Person";
 import SmokingRoomsIcon from "@mui/icons-material/SmokingRooms";
+import TranslateIcon from "@mui/icons-material/Translate";
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import Stack from "@mui/material/Stack";
@@ -34,6 +35,8 @@ function infoChips(profile: ProfileCardData, heightUnit: HeightUnit) {
     chips.push({ icon: <FavoriteBorderIcon />, label: profile.religion });
   if (profile.politics)
     chips.push({ icon: <FavoriteBorderIcon />, label: profile.politics });
+  if (profile.languages.length)
+    chips.push({ icon: <TranslateIcon />, label: profile.languages.join(", ") });
   return chips;
 }
 

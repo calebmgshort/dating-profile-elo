@@ -179,6 +179,8 @@ class Profile(SQLModel, table=True):
     kids: str | None = None
     religion: str | None = None
     politics: str | None = None
+    # Languages spoken, in the owner's order (cleaned by app.schemas.clean_languages).
+    languages: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     bio: str = ""
 
     status: str = Field(default=DRAFT, index=True)

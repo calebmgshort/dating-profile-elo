@@ -80,7 +80,7 @@ def test_drafts_are_deleted_and_rated_profiles_stripped(client, session):
     draft = create_draft(client, token)
     rated = create_profile(
         client, token=token, gender="male", age=31, height_cm=183, city="Leeds",
-        bio="hello", religion="Buddhist", label="private label",
+        bio="hello", religion="Buddhist", languages=["Thai"], label="private label",
     )
     _delete(client, token)
 
@@ -88,7 +88,7 @@ def test_drafts_are_deleted_and_rated_profiles_stripped(client, session):
     profile = session.get(Profile, rated["id"])
     assert (profile.gender, profile.age, profile.height_cm) == ("male", 31, 183)
     assert (profile.label, profile.display_name, profile.bio) == ("", "", "")
-    assert profile.city is None and profile.religion is None
+    assert profile.city is None and profile.religion is None and profile.languages == []
     assert profile.status == "deleted"
     assert profile.funding is None
 

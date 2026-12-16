@@ -4,6 +4,7 @@ import FullscreenIcon from "@mui/icons-material/Fullscreen";
 import LockIcon from "@mui/icons-material/Lock";
 import SendIcon from "@mui/icons-material/Send";
 import Alert from "@mui/material/Alert";
+import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -50,6 +51,7 @@ import {
 import { useAuth } from "../AuthContext";
 import { useKarmaRules } from "../karmaRules";
 import { type StoreSource, storeLink } from "../store";
+import { LANGUAGES, MAX_LANGUAGES } from "../languages";
 import { cmToFeetInches, feetInchesToCm, setHeightUnit, useHeightUnit } from "../height";
 import ProfileCard from "../components/ProfileCard";
 import ProfileFeedbackPanel from "../components/ProfileFeedbackPanel";
@@ -84,6 +86,7 @@ type FormState = {
   kids: string;
   religion: string;
   politics: string;
+  languages: string[];
   bio: string;
 };
 
@@ -102,6 +105,7 @@ function toForm(p: Profile): FormState {
     kids: p.kids ?? "",
     religion: p.religion ?? "",
     politics: p.politics ?? "",
+    languages: p.languages,
     bio: p.bio,
   };
 }
@@ -131,6 +135,7 @@ function toFields(f: FormState): CardFields & { label: string } {
     kids: str(f.kids),
     religion: str(f.religion),
     politics: str(f.politics),
+    languages: f.languages,
     bio: f.bio,
   };
 }
@@ -465,6 +470,31 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
             {selectField("politics", "Politics", POLITICS)}
           </Stack>
           <TextField label="Religion" value={form.religion} onChange={(e) => set("religion")(e.target.value)} />
+          <Autocomplete
+            multiple
+            freeSolo
+            autoSelect
+            filterSelectedOptions
+            options={LANGUAGES}
+            value={form.languages}
+            onChange={(_, next) => {
+              // Typed-in names are tidied and deduplicated like the backend does.
+              const seen = new Set<string>();
+              const languages = next
+                .map((l) => l.trim().replace(/\s+/g, " "))
+                .filter((l) => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase()))
+                .slice(0, MAX_LANGUAGES);
+              setForm((f) => ({ ...f, languages }));
+            }}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Languages"
+                placeholder={form.languages.length < MAX_LANGUAGES ? "Pick or type a language" : undefined}
+                helperText={`Up to ${MAX_LANGUAGES}`}
+              />
+            )}
+          />
         </Stack>
       </Paper>
 

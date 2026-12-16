@@ -19,6 +19,7 @@ CARD_FIELDS = (
     "kids",
     "religion",
     "politics",
+    "languages",
     "bio",
 )
 

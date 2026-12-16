@@ -39,6 +39,7 @@ _CLEARED_PROFILE_FIELDS = {
     "kids": None,
     "religion": None,
     "politics": None,
+    "languages": [],
     "bio": "",
 }
 

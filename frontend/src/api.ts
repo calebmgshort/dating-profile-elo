@@ -96,6 +96,7 @@ export interface CardFields {
   kids: string | null;
   religion: string | null;
   politics: string | null;
+  languages: string[];
   bio: string;
 }
 

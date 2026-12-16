@@ -249,7 +249,8 @@ def duplicate_profile(
     original = _get_owned_profile(profile_id, current_user, session)
 
     copy = Profile(
-        **{field: getattr(original, field) for field in CARD_FIELDS},
+        **{field: getattr(original, field) for field in CARD_FIELDS if field != "languages"},
+        languages=list(original.languages),
         label=f"{original.label} (copy)",
         owner_id=current_user.id,
         duplicated_from_id=original.id,
