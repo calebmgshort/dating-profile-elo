@@ -1,0 +1,9 @@
+[Unit]
+Description=Profile Lab nightly backup
+
+[Service]
+Type=oneshot
+User=profilelab
+Group=profilelab
+EnvironmentFile=/etc/profilelab/profilelab.env
+ExecStart=/srv/profilelab/deploy/backup.sh

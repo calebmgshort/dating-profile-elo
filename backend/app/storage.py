@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-# On the server, a directory on the persistent disk, e.g. /var/lib/elo/photos.
+# On the server, a directory on the persistent disk, e.g. /var/lib/profilelab/photos.
 PHOTOS_DIR = Path(os.environ.get("PHOTOS_DIR", "photos"))
 
 # What the browser <input> is told to accept; everything is re-encoded to JPEG.

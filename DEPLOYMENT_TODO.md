@@ -16,16 +16,24 @@ steps and config files are in [deploy/](deploy/README.md).
       `deploy/README.md`.
 - [x] **Database.** SQLite on the server's disk with a single server
       process. `DATABASE_URL` comes from the environment
-      (`sqlite:////var/lib/elo/elo.db` on the server).
+      (`sqlite:////var/lib/profilelab/profilelab.db` on the server).
 - [x] **Migrations.** Alembic, with a baseline migration (`0001`) of the
       schema as of 2026-12-14. The app migrates on startup, and `deploy.sh`
-      backs up and runs `elo-migrate` before restarting. Every model change
+      backs up and runs `profilelab-migrate` before restarting. Every model change
       now needs a migration (see README, "Changing the database schema").
 - [x] **Photo storage.** On the server's disk; `PHOTOS_DIR` comes from the
-      environment (`/var/lib/elo/photos` on the server).
-- [ ] **Backups.** `deploy/backup.sh` runs nightly (`elo-backup.timer`).
+      environment (`/var/lib/profilelab/photos` on the server).
+- [ ] **Hetzner automatic backups.** When creating the server, tick
+      "Backups" (about 20% of the server price, so about €1/month). Hetzner
+      keeps 7 daily images of the whole server, restored with one click.
+      This doesn't replace the off-site backups below: it's the same
+      company, and restoring rolls back the whole server.
+- [ ] **Backups.** `deploy/backup.sh` runs nightly (`profilelab-backup.timer`).
       Still to do: set up the B2/R2 bucket and `BACKUP_REMOTE`, and test a
       restore.
+- [ ] Later, once the site has real traffic: encrypt the off-site backups
+      (an rclone `crypt` remote over the bucket), since they hold users'
+      photos and emails. Save its passwords off the server.
 - [x] **HTTPS** everywhere: Caddy gets the certificate automatically.
 
 ## Configuration and secrets
@@ -85,7 +93,7 @@ steps and config files are in [deploy/](deploy/README.md).
 
 ## Usage metrics and the weekly report
 
-- [x] **Schedule the report.** `elo-report.timer` runs it Mondays 08:00 Pacific.
+- [x] **Schedule the report.** `profilelab-report.timer` runs it Mondays 08:00 Pacific.
 - [ ] Set `ANALYTICS_EXCLUDE_EMAILS` to your real accounts, and visit the
       live site once with `?internal=1` on each of your devices.
 - [ ] **Retention.** A job that deletes raw events older than about 13
@@ -115,5 +123,5 @@ steps and config files are in [deploy/](deploy/README.md).
       production database rather than copying `elo.db`.
 - [ ] Smoke test the live site: sign up, confirm the email, upload, submit a profile, vote,
       send a contact message (and check the email arrives), delete an account.
-- [ ] Error monitoring or at least log retention (`journalctl -u elo` keeps logs; consider Sentry's free tier), so a 500 on the live site
+- [ ] Error monitoring or at least log retention (`journalctl -u profilelab` keeps logs; consider Sentry's free tier), so a 500 on the live site
       gets noticed.

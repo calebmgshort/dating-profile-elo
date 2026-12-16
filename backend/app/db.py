@@ -5,7 +5,7 @@ from sqlalchemy.engine import Connection
 from sqlmodel import Session, create_engine
 
 # On the server, an absolute path on the persistent disk, e.g.
-# sqlite:////var/lib/elo/elo.db (four slashes).
+# sqlite:////var/lib/profilelab/profilelab.db (four slashes).
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./elo.db")
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})

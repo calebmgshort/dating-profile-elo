@@ -13,7 +13,7 @@ profilelaboratory.com {
 	# The frontend build. Unknown paths get index.html so deep links like
 	# /profiles/abc work on refresh.
 	handle {
-		root * /srv/elo/frontend/dist
+		root * /srv/profilelab/frontend/dist
 		try_files {path} /index.html
 		file_server
 	}

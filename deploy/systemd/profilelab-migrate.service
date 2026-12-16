@@ -1,0 +1,10 @@
+[Unit]
+Description=Profile Lab database migrations (alembic upgrade head)
+
+[Service]
+Type=oneshot
+User=profilelab
+Group=profilelab
+WorkingDirectory=/srv/profilelab/backend
+EnvironmentFile=/etc/profilelab/profilelab.env
+ExecStart=/srv/profilelab/backend/.venv/bin/alembic upgrade head
