@@ -24,4 +24,4 @@ sudo systemctl start profilelab-migrate
 
 sudo systemctl restart profilelab
 sleep 2
-systemctl is-active --quiet profilelab && echo "Deployed $(git -C /srv/profilelab log -1 --format='%h %s')"
+systemctl is-active --quiet profilelab && echo "Deployed $(as_app git -C /srv/profilelab log -1 --format='%h %s')"
