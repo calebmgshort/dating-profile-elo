@@ -28,6 +28,9 @@ def sent_emails_fixture(monkeypatch, verification_emails):
     monkeypatch.setenv("MAIL_BACKEND", "console")
     monkeypatch.setenv("NOTIFICATION_SWEEP", "off")
     monkeypatch.setenv("CONTACT_EMAIL_TO", "owner@example.com")
+    # backend/.env may turn this on for local development; tests that
+    # want it set it themselves.
+    monkeypatch.delenv("AUTO_VERIFY_EMAILS", raising=False)
 
     def fake_send(to, subject, body, reply_to=None):
         email = {"to": to, "subject": subject, "body": body, "reply_to": reply_to}

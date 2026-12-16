@@ -9,10 +9,16 @@ sent to the address either (app.notifications).
 
 The token is signed with its own key, so it can't be used to log in, and
 names the address it was sent to, so it stops working if the address ever
-changes. The link's host is SITE_URL."""
+changes. The link's host is SITE_URL.
+
+For local development, AUTO_VERIFY_EMAILS=on confirms every account as it
+signs up or logs in, with no email. It only works while SITE_URL is on
+localhost, so a server that copies the setting by mistake ignores it."""
 import logging
+import os
 import time
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 import jwt
 from fastapi import Depends, HTTPException
@@ -43,6 +49,28 @@ class InvalidToken(Exception):
 
 def is_verified(user: User) -> bool:
     return user.email_verified_at is not None
+
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def auto_verify_enabled() -> bool:
+    """AUTO_VERIFY_EMAILS=on, and SITE_URL is on this machine."""
+    if os.environ.get("AUTO_VERIFY_EMAILS", "off") != "on":
+        return False
+    if urlparse(site_url()).hostname not in _LOCAL_HOSTS:
+        logger.warning("Ignoring AUTO_VERIFY_EMAILS=on: SITE_URL %s isn't localhost", site_url())
+        return False
+    return True
+
+
+def auto_verify(user: User, now: datetime) -> bool:
+    """Confirm the account without an email if auto_verify_enabled;
+    whether it did. The caller adds and commits."""
+    if is_verified(user) or not auto_verify_enabled():
+        return False
+    user.email_verified_at = now
+    return True
 
 
 def verification_token(user: User) -> str:

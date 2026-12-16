@@ -9,6 +9,7 @@ from app.auth import create_access_token, get_current_user, hash_password, verif
 from app.db import get_session
 from app.email_verification import (
     InvalidToken,
+    auto_verify,
     can_resend,
     is_verified,
     send_verification_email,
@@ -73,6 +74,7 @@ def signup(
         email_notifications=user_in.email_notifications,
         is_public=user_in.is_public,
     )
+    auto_verified = auto_verify(user, datetime.now(timezone.utc))
     set_username(session, user, username)
     # What they chose at signup, for the weekly report.
     record_event(
@@ -80,7 +82,8 @@ def signup(
     )
     session.commit()
     session.refresh(user)
-    background_tasks.add_task(send_verification_email_now, session.get_bind(), user.id)
+    if not auto_verified:
+        background_tasks.add_task(send_verification_email_now, session.get_bind(), user.id)
 
     token = create_access_token(user.id)
     return Token(access_token=token, user=_user_read(session, user))
@@ -102,6 +105,8 @@ def login(
             detail="This account has been suspended. If you think that's a mistake, use the Contact page.",
         )
 
+    if auto_verify(user, datetime.now(timezone.utc)):
+        session.add(user)
     record_event(session, visit, "login", user.id)
     session.commit()
     token = create_access_token(user.id)

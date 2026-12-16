@@ -169,3 +169,33 @@ def test_notification_emails_wait_for_a_confirmed_address(anon_client, auto_veri
         assert send_due_emails(session, datetime.now(timezone.utc) + EMAIL_INTERVAL) == 1
     [digest] = [e for e in sent_emails if e["to"] == "owner@example.com"]
     assert "> Nice" in digest["body"]
+
+
+def test_auto_verify_confirms_new_accounts_on_localhost_without_an_email(
+    anon_client, unverified, verification_emails, monkeypatch
+):
+    monkeypatch.setenv("SITE_URL", "http://localhost:5173")
+    monkeypatch.setenv("AUTO_VERIFY_EMAILS", "on")
+    signup = _signup(anon_client, "new@example.com")
+    assert signup["user"]["email_verified"] is True
+    assert verification_emails == []
+
+
+def test_auto_verify_confirms_older_accounts_when_they_log_in(anon_client, unverified, verification_emails, monkeypatch):
+    monkeypatch.setenv("SITE_URL", "http://localhost:5173")
+    _signup(anon_client, "new@example.com")
+    assert len(verification_emails) == 1
+
+    monkeypatch.setenv("AUTO_VERIFY_EMAILS", "on")
+    login = anon_client.post("/auth/login", json={"email": "new@example.com", "password": signup_body("x")["password"]})
+    assert login.status_code == 200, login.text
+    assert login.json()["user"]["email_verified"] is True
+    assert _me(anon_client, login.json()["access_token"])["email_verified"] is True
+
+
+def test_auto_verify_is_ignored_off_localhost(anon_client, unverified, verification_emails, monkeypatch):
+    # SITE_URL is https://site.example (the site fixture).
+    monkeypatch.setenv("AUTO_VERIFY_EMAILS", "on")
+    signup = _signup(anon_client, "new@example.com")
+    assert signup["user"]["email_verified"] is False
+    assert len(verification_emails) == 1
