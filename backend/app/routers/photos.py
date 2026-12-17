@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlmodel import Session, col, select
 
@@ -50,6 +50,12 @@ def _get_owned_photo(photo_id: str, user: User, session: Session) -> Photo:
 @router.post("", response_model=LibraryPhotoRead, status_code=201)
 async def upload_photo(
     file: UploadFile = File(...),
+    # The crop the uploader chose, in pixels of the upright image. All four
+    # or none: with none the whole photo is kept.
+    crop_x: int | None = Form(None),
+    crop_y: int | None = Form(None),
+    crop_width: int | None = Form(None),
+    crop_height: int | None = Form(None),
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
     visit: Visit = Depends(get_visit),
@@ -60,11 +66,19 @@ async def upload_photo(
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=400, detail="Image is too large (10 MB max)")
 
+    crop_fields = (crop_x, crop_y, crop_width, crop_height)
+    if all(field is None for field in crop_fields):
+        crop = None
+    elif any(field is None for field in crop_fields):
+        raise HTTPException(status_code=400, detail="Crop needs x, y, width and height")
+    else:
+        crop = crop_fields
+
     photo = Photo(owner_id=current_user.id, filename="", content_type="")
     try:
-        photo.filename, photo.content_type = process_and_save(photo.id, data)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Could not read image")
+        photo.filename, photo.content_type = process_and_save(photo.id, data, crop)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
     session.add(photo)
     record_event(session, visit, "photo_uploaded", current_user.id)

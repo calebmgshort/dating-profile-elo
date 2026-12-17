@@ -17,11 +17,16 @@ def init_storage() -> None:
     PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def process_and_save(photo_id: str, data: bytes) -> tuple[str, str]:
+# A crop rectangle (x, y, width, height) in pixels of the upright image,
+# i.e. after EXIF orientation is applied, which is what the browser shows.
+Crop = tuple[int, int, int, int]
+
+
+def process_and_save(photo_id: str, data: bytes, crop: Crop | None = None) -> tuple[str, str]:
     """Decode an uploaded image, drop all metadata (including EXIF GPS),
-    correct orientation, downscale, and re-encode as JPEG. Returns
-    (filename, content_type). Raises ValueError if the bytes aren't a
-    readable image.
+    correct orientation, crop if asked, downscale, and re-encode as JPEG.
+    Returns (filename, content_type). Raises ValueError, with a message fit
+    for the user, if the bytes aren't a readable image or the crop misses it.
     """
     try:
         image = Image.open(io.BytesIO(data))
@@ -32,6 +37,8 @@ def process_and_save(photo_id: str, data: bytes) -> tuple[str, str]:
     # Bake in EXIF orientation, then discard everything else by copying pixels
     # into a fresh image that carries no metadata.
     image = ImageOps.exif_transpose(image)
+    if crop is not None:
+        image = image.crop(_clamp_crop(crop, image.size))
     if image.mode not in ("RGB", "L"):
         image = image.convert("RGB")
     image.thumbnail((MAX_DIMENSION, MAX_DIMENSION))
@@ -45,6 +52,18 @@ def process_and_save(photo_id: str, data: bytes) -> tuple[str, str]:
     filename = f"{photo_id}.jpg"
     (PHOTOS_DIR / filename).write_bytes(buffer.getvalue())
     return filename, "image/jpeg"
+
+
+def _clamp_crop(crop: Crop, size: tuple[int, int]) -> tuple[int, int, int, int]:
+    """The crop's box clipped to the image. The browser rounds its crop to
+    whole pixels, so it can overhang the edge by a pixel; clipping absorbs
+    that. A crop that leaves nothing of the image is refused."""
+    x, y, width, height = crop
+    left, top = max(x, 0), max(y, 0)
+    right, bottom = min(x + width, size[0]), min(y + height, size[1])
+    if right <= left or bottom <= top:
+        raise ValueError("Crop is outside the image")
+    return left, top, right, bottom
 
 
 def photo_file_path(filename: str) -> Path:

@@ -231,9 +231,24 @@ export async function fetchPhotoObjectUrl(photoId: string): Promise<string> {
 
 // ---- photo library ----
 
-export function uploadPhoto(file: File): Promise<LibraryPhoto> {
+/** The part of a photo to keep, in pixels of the image as the browser
+ *  shows it (upright, after EXIF orientation). */
+export interface PhotoCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function uploadPhoto(file: File, crop?: PhotoCrop): Promise<LibraryPhoto> {
   const formData = new FormData();
   formData.append("file", file);
+  if (crop) {
+    formData.append("crop_x", String(crop.x));
+    formData.append("crop_y", String(crop.y));
+    formData.append("crop_width", String(crop.width));
+    formData.append("crop_height", String(crop.height));
+  }
   return request<LibraryPhoto>("/photos", { method: "POST", body: formData });
 }
 

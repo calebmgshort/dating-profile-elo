@@ -27,6 +27,69 @@ def test_upload_is_reencoded_as_jpeg_without_metadata(client):
     assert len(stored.getexif()) == 0
 
 
+def _upload(client, token, image, **crop):
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return client.post(
+        "/photos",
+        files={"file": ("photo.png", io.BytesIO(buffer.getvalue()), "image/png")},
+        data={f"crop_{key}": str(value) for key, value in crop.items()},
+        headers=auth(token),
+    )
+
+
+def _stored(client, token, response):
+    image = client.get(f"/photos/{response.json()['id']}/image", headers=auth(token))
+    return Image.open(io.BytesIO(image.content))
+
+
+def test_upload_keeps_only_the_chosen_crop(client):
+    token = fresh_token(client)
+    # Left half red, right half blue: crop to the blue half.
+    source = Image.new("RGB", (80, 40), "red")
+    source.paste(Image.new("RGB", (40, 40), "blue"), (40, 0))
+
+    response = _upload(client, token, source, x=40, y=0, width=40, height=40)
+    assert response.status_code == 201
+    stored = _stored(client, token, response)
+    assert stored.size == (40, 40)
+    red, green, blue = stored.getpixel((20, 20))
+    assert blue > 200 and red < 50
+
+
+def test_crop_is_clipped_to_the_image_edge(client):
+    token = fresh_token(client)
+    response = _upload(client, token, Image.new("RGB", (40, 40), "red"), x=10, y=10, width=31, height=31)
+    assert response.status_code == 201
+    assert _stored(client, token, response).size == (30, 30)
+
+
+def test_crop_applies_to_the_upright_image(client):
+    token = fresh_token(client)
+    # Stored 80x40 but tagged "rotate 90", so it is shown 40x80.
+    source = Image.new("RGB", (80, 40), "red")
+    exif = Image.Exif()
+    exif[0x0112] = 6  # Orientation
+    buffer = io.BytesIO()
+    source.save(buffer, format="JPEG", exif=exif)
+    response = client.post(
+        "/photos",
+        files={"file": ("photo.jpg", io.BytesIO(buffer.getvalue()), "image/jpeg")},
+        data={"crop_x": "0", "crop_y": "0", "crop_width": "40", "crop_height": "60"},
+        headers=auth(token),
+    )
+    assert response.status_code == 201
+    assert _stored(client, token, response).size == (40, 60)
+
+
+def test_upload_rejects_a_partial_or_empty_crop(client):
+    token = fresh_token(client)
+    image = Image.new("RGB", (40, 40), "red")
+    assert _upload(client, token, image, x=0, y=0, width=10).status_code == 400
+    assert _upload(client, token, image, x=50, y=0, width=10, height=10).status_code == 400
+    assert _upload(client, token, image, x=0, y=0, width=0, height=10).status_code == 400
+
+
 def test_upload_rejects_unsupported_type_and_unreadable_bytes(client):
     token = fresh_token(client)
     wrong_type = client.post(
