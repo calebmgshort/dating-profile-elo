@@ -25,6 +25,7 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -292,6 +293,7 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
   const [saved, setSaved] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
 
   const dirty = useMemo(() => JSON.stringify(toForm(profile)) !== JSON.stringify(form), [profile, form]);
 
@@ -354,6 +356,20 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
       navigate("/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not delete");
+    }
+  };
+
+  // Copies the saved version, so unsaved edits have to be saved first.
+  const duplicate = async () => {
+    setDuplicating(true);
+    setError(null);
+    try {
+      const copy = await duplicateProfile(profile.id);
+      navigate(`/profiles/${copy.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not duplicate profile");
+    } finally {
+      setDuplicating(false);
     }
   };
 
@@ -531,6 +547,18 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
           {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
         </Button>
         <Box sx={{ flex: 1 }} />
+        <Tooltip title={dirty ? "Save your changes first: the copy is made from the saved version" : ""}>
+          <span>
+            <Button
+              startIcon={<ContentCopyIcon />}
+              disabled={dirty || duplicating}
+              data-track="profile_edit_duplicate_draft"
+              onClick={duplicate}
+            >
+              {duplicating ? "Duplicating…" : "Duplicate"}
+            </Button>
+          </span>
+        </Tooltip>
         <Button color="error" data-track="profile_edit_delete_draft" onClick={remove}>
           Delete draft
         </Button>
