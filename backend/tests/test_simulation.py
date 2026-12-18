@@ -81,6 +81,7 @@ def test_one_voter_alone_cannot_shrink_rd_below_taste_spread():
     assert rating_deviation < floor * 1.05  # ...but does get close to it
 
 
+@pytest.mark.slow
 def test_informative_pairing_stays_calibrated():
     # Matching close opponents too tightly made 95% ranges overconfident;
     # app.matchmaking's settings are chosen to keep them honest.
@@ -95,6 +96,7 @@ def _checkpoint(scenario_name: str, pairing: str, votes: int, group: str = "all"
     return next(summaries for target, _, summaries in rows if target == votes)
 
 
+@pytest.mark.slow
 def test_informative_pairing_serves_the_karma_tier_first():
     random_pairs = _checkpoint("karma_minority", "per_voter", 500, group="karma")
     informative = _checkpoint("karma_minority", "informative", 500, group="karma")
@@ -103,6 +105,7 @@ def test_informative_pairing_serves_the_karma_tier_first():
     assert informative["coverage_95"].mean >= 0.90
 
 
+@pytest.mark.slow
 def test_informative_pairing_catches_up_profiles_that_join_late():
     random_pairs = _checkpoint("arrivals", "per_voter", 2000)
     informative = _checkpoint("arrivals", "informative", 2000)
@@ -118,6 +121,7 @@ def test_credits_buy_nothing_in_a_tiny_community():
         assert outcome.days_to_ready is None
 
 
+@pytest.mark.slow
 def test_credits_beat_karma_on_a_busy_site_with_enough_voters():
     busy = critical_mass.SCENARIOS["busy"]
     for seed in range(2):

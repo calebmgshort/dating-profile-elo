@@ -221,6 +221,15 @@ cd backend
 .venv/bin/pytest
 ```
 
+That skips the few slow simulator tests (marked `slow`, about two
+minutes together). Run them before committing changes to the rating maths,
+matchmaking or `sim/`, or before deploying:
+
+```bash
+.venv/bin/pytest -m slow     # only the slow tests
+.venv/bin/pytest -m ""       # everything
+```
+
 ## Changing the database schema
 
 Tables are created and changed only by [Alembic](https://alembic.sqlalchemy.org/)

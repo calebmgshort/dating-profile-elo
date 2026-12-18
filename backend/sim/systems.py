@@ -27,8 +27,9 @@ class RatingSystem:
 
 
 class CurrentGlicko(RatingSystem):
-    """The app's current system: plain Glicko-1 via app.elo, ignoring who
-    cast each vote - the same calls backend/app/main.py makes."""
+    """Plain Glicko-1 via app.elo, ignoring who cast each vote. The app
+    used this before switching to VoterAwareGlicko; it's kept as the
+    baseline that shows why (see tests/test_simulation.py)."""
 
     name = "current_glicko"
 

@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+import bcrypt
 import pytest
 from sqlalchemy import event
 from fastapi.testclient import TestClient
@@ -60,6 +61,18 @@ def auto_verify_fixture():
 def unverified_fixture(auto_verify):
     """Accounts created from here on start unconfirmed, as they really do."""
     auto_verify["on"] = False
+
+
+@pytest.fixture(autouse=True)
+def cheap_password_hashing(monkeypatch):
+    """Hash passwords at bcrypt's lowest cost. The default cost takes about
+    0.2s a hash, which made signups most of the suite's running time.
+    Checking a password reads the cost from the hash, so nothing else
+    changes."""
+    real_gensalt = bcrypt.gensalt
+    monkeypatch.setattr(
+        bcrypt, "gensalt", lambda rounds=4, prefix=b"2b": real_gensalt(rounds=4, prefix=prefix)
+    )
 
 
 @pytest.fixture(autouse=True)
