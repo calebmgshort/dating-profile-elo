@@ -52,8 +52,8 @@ def _vote(session, voter: User, hours: float, *, response_ms=None, karma_charged
 def test_weeks_run_monday_to_sunday_pacific():
     assert week_containing(date(2026, 11, 22)) == WEEK  # a Sunday
     # Midnight Pacific is 08:00 UTC in winter and 07:00 UTC in summer.
-    assert WEEK.start == datetime(2026, 11, 16, 8)
-    assert week_containing(date(2026, 6, 3)).start == datetime(2026, 6, 1, 7)
+    assert WEEK.start == datetime(2026, 11, 16, 8, tzinfo=timezone.utc)
+    assert week_containing(date(2026, 6, 3)).start == datetime(2026, 6, 1, 7, tzinfo=timezone.utc)
     assert WEEK.label == "Mon Nov 16 – Sun Nov 22, 2026"
 
 

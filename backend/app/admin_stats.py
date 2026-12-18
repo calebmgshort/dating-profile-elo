@@ -18,6 +18,7 @@ from app.reports import (
     Week,
     WeekStats,
     _utc,
+    as_utc,
     build_week,
     exclusion_emails,
     load_exclusions,
@@ -77,7 +78,7 @@ def _trend(session: Session, today: date, exclusions: Exclusions) -> list[AdminD
     start, end = _utc(first), _utc(today + timedelta(days=1))
 
     def day_of(moment: datetime) -> date:
-        return moment.replace(tzinfo=timezone.utc).astimezone(REPORT_TIMEZONE).date()
+        return as_utc(moment).astimezone(REPORT_TIMEZONE).date()
 
     visitors: dict[date, set[str]] = defaultdict(set)
     signups: Counter = Counter()

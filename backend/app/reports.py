@@ -68,9 +68,16 @@ FUNNEL_STEPS = [
 
 
 def _utc(day: date) -> datetime:
-    """Midnight Pacific at the start of day, as the database stores times:
-    UTC, without a time zone."""
-    return datetime.combine(day, time(), REPORT_TIMEZONE).astimezone(timezone.utc).replace(tzinfo=None)
+    """Midnight Pacific at the start of day, in UTC. Aware, since SQLModel
+    refuses naive datetimes in queries from 0.0.50 on (the database still
+    stores UTC without a time zone)."""
+    return datetime.combine(day, time(), REPORT_TIMEZONE).astimezone(timezone.utc)
+
+
+def as_utc(moment: datetime) -> datetime:
+    """A time read from the database, as an aware UTC datetime: SQLModel
+    0.0.50 returns them aware, earlier versions naive."""
+    return moment.astimezone(timezone.utc) if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -323,8 +330,8 @@ def build_week(session: Session, week: Week, exclusions: Exclusions) -> WeekStat
         visits=len(by_session),
         signups=len(signups),
         active_users=len({event.user_id for event in events if event.user_id}),
-        total_users=sum(1 for user in users if user.deleted_at is None or user.deleted_at >= week.end),
-        deleted_users=sum(1 for user in users if user.deleted_at and week.start <= user.deleted_at < week.end),
+        total_users=sum(1 for user in users if user.deleted_at is None or as_utc(user.deleted_at) >= week.end),
+        deleted_users=sum(1 for user in users if user.deleted_at and week.start <= as_utc(user.deleted_at) < week.end),
         votes=len(comparisons),
         voters=len({comparison.voter_id for comparison in comparisons}),
         referrers=referrers,
@@ -414,9 +421,8 @@ def pool_snapshot(session: Session, now: datetime, this_week: Week) -> PoolSnaps
         )
     ).all():
         voted_on |= {winner_id, loser_id}
-    naive_now = now.astimezone(timezone.utc).replace(tzinfo=None)
     days_waiting = [
-        (naive_now - profile.submitted_at.replace(tzinfo=None)).total_seconds() / 86400
+        (now - as_utc(profile.submitted_at)).total_seconds() / 86400
         for profile in waiting
         if profile.submitted_at
     ]
