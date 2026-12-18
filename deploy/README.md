@@ -196,3 +196,25 @@ the server's **Console** in Hetzner and log in as `caleb` with your
 password, then add a new key to `/home/caleb/.ssh/authorized_keys`. If
 you've lost that password too, **Rescue → Reset root password** in
 Hetzner gives you a root login for the same console.
+
+## Status check
+
+`sudo profilelab-status` prints a read-only report: the settings (secrets
+show only as "set, N characters"), any leftover `.env` or `.secret_key`,
+database row counts, the accounts (emails masked), photos, and the backup
+remote's name. It changes nothing. A `sudoers` rule lets `caleb` run it
+without a password, so Claude can check the server without your password
+and without any other root access.
+
+To install it, or after changing [profilelab-status](profilelab-status)
+(the server runs its own root-owned copy, not the one in the checkout):
+
+```bash
+sudo install -o root -g root -m 755 /srv/profilelab/deploy/profilelab-status /usr/local/bin/profilelab-status
+sudo visudo -cf /srv/profilelab/deploy/sudoers/profilelab-status
+sudo install -o root -g root -m 440 /srv/profilelab/deploy/sudoers/profilelab-status /etc/sudoers.d/profilelab-status
+```
+
+`visudo -cf` checks the rule before it's installed: a broken file in
+`/etc/sudoers.d/` can lock you out of `sudo`. To remove it:
+`sudo rm /etc/sudoers.d/profilelab-status /usr/local/bin/profilelab-status`.

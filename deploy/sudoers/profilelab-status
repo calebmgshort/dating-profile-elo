@@ -1,0 +1,5 @@
+# Lets caleb run the read-only status check (deploy/profilelab-status) as
+# root without a password, and nothing else. The "" means no arguments.
+# Install with mode 440 as /etc/sudoers.d/profilelab-status (see
+# deploy/README.md, "Status check").
+caleb ALL=(root) NOPASSWD: /usr/local/bin/profilelab-status ""

@@ -1,0 +1,212 @@
+#!/usr/bin/python3 -I
+"""Read-only report on the live server's settings and data, for checking
+DEPLOYMENT_TODO.md without a sudo password.
+
+Installed root-owned at /usr/local/bin/profilelab-status, and allowed for
+`caleb` without a password by /etc/sudoers.d/profilelab-status (see
+deploy/README.md, "Status check"). Run it as `sudo profilelab-status`.
+
+It changes nothing, and is careful not to print secrets:
+- Settings are shown in full only if listed in SHOW_IN_FULL. Every other
+  setting (SECRET_KEY, RESEND_API_KEY, SMTP_PASSWORD, anything new) shows
+  only whether it is set and its length.
+- Account emails are masked (c***@example.com).
+- It reads the settings file as root, then drops to the `profilelab` user
+  for everything else, so any file SQLite touches stays the app's. It never
+  runs code from the app's checkout, which the app's user can write.
+- It takes no arguments.
+"""
+import os
+import pwd
+import sqlite3
+import stat
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ENV_FILE = Path("/etc/profilelab/profilelab.env")
+APP_USER = "profilelab"
+CHECKOUT = Path("/srv/profilelab")
+
+SHOW_IN_FULL = {
+    "DATABASE_URL", "PHOTOS_DIR", "SITE_URL",
+    "MAIL_BACKEND", "MAIL_FROM", "SMTP_HOST", "SMTP_PORT", "SMTP_USER",
+    "CONTACT_EMAIL_TO", "REPORT_EMAIL_TO", "ADMIN_EMAILS", "ANALYTICS_EXCLUDE_EMAILS",
+    "BACKUP_REMOTE", "NOTIFICATION_SWEEP", "AUTO_VERIFY_EMAILS",
+}
+# Expected in a live settings file (config/server.env.example).
+REQUIRED = [
+    "SECRET_KEY", "DATABASE_URL", "PHOTOS_DIR", "SITE_URL", "MAIL_BACKEND",
+    "MAIL_FROM", "CONTACT_EMAIL_TO", "REPORT_EMAIL_TO", "ADMIN_EMAILS",
+    "ANALYTICS_EXCLUDE_EMAILS", "BACKUP_REMOTE",
+]
+MAX_ACCOUNTS_LISTED = 50
+
+
+def heading(title: str) -> None:
+    print(f"\n== {title}")
+
+
+def parse_env(text: str) -> dict[str, str]:
+    """KEY=value lines, like systemd's EnvironmentFile. Never executed."""
+    values = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values
+
+
+def show_settings(env: dict[str, str], env_stat: os.stat_result | None) -> None:
+    heading(f"Settings ({ENV_FILE})")
+    if env_stat is None:
+        print("  file missing")
+        return
+    owner = pwd.getpwuid(env_stat.st_uid).pw_name
+    print(f"  file: owner {owner}, mode {stat.S_IMODE(env_stat.st_mode):o}")
+    for key in sorted(set(env) | set(REQUIRED)):
+        value = env.get(key)
+        if value is None:
+            shown = "MISSING"
+        elif value == "":
+            shown = "EMPTY"
+        elif key in SHOW_IN_FULL:
+            shown = value
+        else:
+            shown = f"set ({len(value)} characters, hidden)"
+        print(f"  {key} = {shown}")
+    site = env.get("SITE_URL", "")
+    if site and "localhost" in site:
+        print("  WARNING: SITE_URL points at localhost")
+
+
+def drop_to_app_user() -> None:
+    user = pwd.getpwnam(APP_USER)
+    os.setgroups([])
+    os.setgid(user.pw_gid)
+    os.setuid(user.pw_uid)
+    os.environ["HOME"] = user.pw_dir
+    os.chdir("/")
+
+
+def show_leftover_files() -> None:
+    heading("Leftover local-only files (should all be absent)")
+    for path in [CHECKOUT / ".env", CHECKOUT / "backend" / ".env",
+                 CHECKOUT / "backend" / ".secret_key"]:
+        print(f"  {path}: {'PRESENT' if path.exists() else 'absent'}")
+
+
+def mask_email(email: str | None) -> str:
+    if not email:
+        return "(deleted)"
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}***@{domain}"
+
+
+def scalar(db: sqlite3.Connection, sql: str, *args):
+    try:
+        return db.execute(sql, args).fetchone()[0]
+    except sqlite3.Error as error:
+        return f"error: {error}"
+
+
+def show_database(env: dict[str, str]) -> None:
+    url = env.get("DATABASE_URL", "")
+    heading("Database")
+    prefix = "sqlite:///"
+    if not url.startswith(prefix):
+        print(f"  can't read DATABASE_URL {url!r}")
+        return
+    path = url[len(prefix):]
+    if not Path(path).exists():
+        print(f"  {path}: missing")
+        return
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    print(f"  file: {path}, {Path(path).stat().st_size / 1e6:.1f} MB")
+    print(f"  migration: {scalar(db, 'SELECT version_num FROM alembic_version')}")
+
+    for table in ["user", "profile", "photo", "comparison", "feedback",
+                  "feedbackreply", "notification", "report", "contactmessage", "event"]:
+        print(f"  {table}: {scalar(db, f'SELECT count(*) FROM {table}')} rows")
+
+    print(f"  open reports: {scalar(db, 'SELECT count(*) FROM report WHERE status = ?', 'open')}")
+    print("  contact messages never emailed: "
+          f"{scalar(db, 'SELECT count(*) FROM contactmessage WHERE emailed_at IS NULL')}")
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=395)).strftime("%Y-%m-%d")
+    print(f"  oldest event: {scalar(db, 'SELECT min(occurred_at) FROM event')}")
+    print(f"  events older than 13 months: "
+          f"{scalar(db, 'SELECT count(*) FROM event WHERE occurred_at < ?', cutoff)}")
+    print(f"  internal events (?internal=1 / excluded accounts): "
+          f"{scalar(db, 'SELECT count(*) FROM event WHERE internal')}")
+
+    own = {e.strip().lower() for key in ("ADMIN_EMAILS", "ANALYTICS_EXCLUDE_EMAILS")
+           for e in env.get(key, "").split(",") if e.strip()}
+    heading(f"Accounts (newest first, at most {MAX_ACCOUNTS_LISTED}; emails masked)")
+    try:
+        rows = db.execute(
+            "SELECT email, created_at, email_verified_at, suspended_at FROM user "
+            "ORDER BY created_at DESC LIMIT ?", (MAX_ACCOUNTS_LISTED,)).fetchall()
+    except sqlite3.Error as error:
+        print(f"  error: {error}")
+        rows = []
+    for email, created, verified, suspended in rows:
+        flags = []
+        if email and email.lower() in own:
+            flags.append("yours (in ADMIN_EMAILS or ANALYTICS_EXCLUDE_EMAILS)")
+        flags.append("verified" if verified else "UNVERIFIED")
+        if suspended:
+            flags.append("suspended")
+        print(f"  {mask_email(email):32} created {str(created)[:16]}  {', '.join(flags)}")
+    db.close()
+
+
+def show_photos(env: dict[str, str]) -> None:
+    heading("Photos")
+    folder = Path(env.get("PHOTOS_DIR", ""))
+    if not folder.is_dir():
+        print(f"  {folder}: missing")
+        return
+    files = [p for p in folder.rglob("*") if p.is_file()]
+    print(f"  {folder}: {len(files)} files, {sum(p.stat().st_size for p in files) / 1e6:.1f} MB")
+
+
+def show_backup_remote() -> None:
+    heading("Off-site backup remote (rclone, names only)")
+    conf = Path(pwd.getpwnam(APP_USER).pw_dir) / ".config" / "rclone" / "rclone.conf"
+    if not conf.exists():
+        print(f"  {conf}: missing")
+        return
+    names = [line.strip()[1:-1] for line in conf.read_text().splitlines()
+             if line.strip().startswith("[") and line.strip().endswith("]")]
+    print(f"  remotes configured: {', '.join(names) or 'none'}")
+
+
+def main() -> None:
+    if len(sys.argv) > 1:
+        sys.exit("profilelab-status takes no arguments")
+    if os.geteuid() != 0:
+        sys.exit("Run as: sudo profilelab-status")
+
+    env, env_stat = {}, None
+    if ENV_FILE.exists():
+        env_stat = ENV_FILE.stat()
+        env = parse_env(ENV_FILE.read_text())
+    drop_to_app_user()
+
+    print(f"profilelab-status, {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
+    for section in (lambda: show_settings(env, env_stat), show_leftover_files,
+                    lambda: show_database(env), lambda: show_photos(env),
+                    show_backup_remote):
+        try:
+            section()
+        except Exception as error:  # one broken section shouldn't hide the rest
+            print(f"  error: {type(error).__name__}: {error}")
+
+
+if __name__ == "__main__":
+    main()
