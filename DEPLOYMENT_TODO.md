@@ -12,7 +12,7 @@ process; SQLite and photos on the server's disk; email via Resend. Setup
 steps and config files are in [deploy/](deploy/README.md).
 
 - [x] **Pick a host.** Single VPS, see above.
-- [ ] Buy the domain, create the server, point DNS at it, follow
+- [x] Buy the domain, create the server, point DNS at it, follow
       `deploy/README.md`.
 - [x] **Database.** SQLite on the server's disk with a single server
       process. `DATABASE_URL` comes from the environment
@@ -23,24 +23,22 @@ steps and config files are in [deploy/](deploy/README.md).
       now needs a migration (see README, "Changing the database schema").
 - [x] **Photo storage.** On the server's disk; `PHOTOS_DIR` comes from the
       environment (`/var/lib/profilelab/photos` on the server).
-- [ ] **Hetzner automatic backups.** When creating the server, tick
+- [x] **Hetzner automatic backups.** When creating the server, tick
       "Backups" (about 20% of the server price, so about €1/month). Hetzner
       keeps 7 daily images of the whole server, restored with one click.
       This doesn't replace the off-site backups below: it's the same
       company, and restoring rolls back the whole server.
-- [ ] **Backups.** `deploy/backup.sh` runs nightly (`profilelab-backup.timer`).
-      Still to do: set up the B2/R2 bucket and `BACKUP_REMOTE`, and test a
-      restore.
-- [ ] Later, once the site has real traffic: encrypt the off-site backups
-      (an rclone `crypt` remote over the bucket), since they hold users'
-      photos and emails. Save its passwords off the server.
+- [x] **Backups.** `deploy/backup.sh` runs nightly (`profilelab-backup.timer`).
+      Off-site copies go to Backblaze B2 (`BACKUP_REMOTE=b2:profilelaboratory-backups/profilelab`).
+      Restore from B2 tested 2026-12-17.
 - [x] **HTTPS** everywhere: Caddy gets the certificate automatically.
 
 ## Configuration and secrets
 
-- [ ] **`SECRET_KEY`** must be set as an environment variable. Without it,
+- [x] **`SECRET_KEY`** must be set as an environment variable. Without it,
       `app/auth.py` generates `.secret_key` on disk, and on an ephemeral
-      disk that logs everyone out on every deploy.
+      disk that logs everyone out on every deploy. Checked 2026-12-17: the
+      server has no `.secret_key`, which the app would have made without it.
 - [ ] Move everything in `backend/.env` into the host's environment variables
       (no `.env` file on the server): `CONTACT_EMAIL_TO`, `REPORT_EMAIL_TO`,
       `ANALYTICS_EXCLUDE_EMAILS`, `ADMIN_EMAILS`, `MAIL_BACKEND` and the mail
@@ -81,9 +79,10 @@ steps and config files are in [deploy/](deploy/README.md).
       so they point at localhost until that's set. Sign up with a real
       address on the live site and check the link arrives, isn't in spam,
       and opens `/verify-email` on the live domain.
-- [ ] Signup sends the verification email in a background task after the
+- [x] Signup sends the verification email in a background task after the
       response, so a failed send only shows in the logs (the user can press
-      "Send again"). Make sure those log lines are visible somewhere.
+      "Send again"). Make sure those log lines are visible somewhere. They
+      are: `journalctl -u profilelab` (kept on disk in `/var/log/journal`).
 - [ ] **Re-send unsent contact messages.** Rows with `contactmessage.emailed_at IS NULL`
       (the email failed, or the process restarted mid-send) should be
       re-sent on startup or from a cron job.
