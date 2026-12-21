@@ -16,6 +16,7 @@ https://profilelaboratory.com ──► Caddy (HTTPS, automatic certificates)
 | Settings and secrets | `/etc/profilelab/profilelab.env`, made from [config/server.env.example](../config/server.env.example) |
 | Web server config | `/etc/caddy/Caddyfile`, a copy of [Caddyfile](Caddyfile) |
 | Services and timers | `/etc/systemd/system/profilelab*`, copies of [systemd/](systemd/) |
+| Log retention (30 days) | `/etc/systemd/journald.conf.d/profilelab-retention.conf`, a copy of [journald/](journald/profilelab-retention.conf); the web server's log rotation is in the Caddyfile |
 
 Frontend and API share one address, so the browser needs no CORS setup and
 the frontend is built with `VITE_API_URL=/api`.
@@ -148,6 +149,7 @@ The file is readable only by root and the app, and never goes in git.
 sudo cp /srv/profilelab/deploy/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
 sudo systemctl enable profilelab && sudo systemctl enable --now profilelab-report.timer profilelab-backup.timer profilelab-retry-emails.timer profilelab-event-retention.timer
 sudo cp /srv/profilelab/deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+sudo mkdir -p /etc/systemd/journald.conf.d && sudo cp /srv/profilelab/deploy/journald/profilelab-retention.conf /etc/systemd/journald.conf.d/ && sudo systemctl restart systemd-journald
 /srv/profilelab/deploy/deploy.sh
 ```
 
@@ -159,7 +161,10 @@ confirm it, and check that the Admin tab shows.
 
 Run `sudo -u profilelab -H rclone config` to add the B2 or R2 bucket. Then
 set `BACKUP_REMOTE=<remote>:<bucket>` in `/etc/profilelab/profilelab.env`,
-and check with `sudo systemctl start profilelab-backup`.
+and check with `sudo systemctl start profilelab-backup`. `backup.sh` keeps
+30 days of database backups in the bucket and deletes older ones for good
+(on B2, `--b2-hard-delete`, so they aren't just hidden); the photos there
+always match the site's.
 
 ## Day to day
 
@@ -192,6 +197,7 @@ ships; a server set up from scratch with step 6 already has them all.
 |---|---|
 | The daily email retry (`profilelab-retry-emails`) | `sudo cp /srv/profilelab/deploy/systemd/profilelab-retry-emails.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now profilelab-retry-emails.timer`, then check it's listed in `systemctl list-timers 'profilelab-*'` |
 | Deleting old usage events (`profilelab-event-retention`) | `sudo cp /srv/profilelab/deploy/systemd/profilelab-event-retention.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now profilelab-event-retention.timer`, then check it's listed in `systemctl list-timers 'profilelab-*'` |
+| 30-day log retention | `sudo mkdir -p /etc/systemd/journald.conf.d && sudo cp /srv/profilelab/deploy/journald/profilelab-retention.conf /etc/systemd/journald.conf.d/ && sudo systemctl restart systemd-journald`, then `sudo caddy validate --config /srv/profilelab/deploy/Caddyfile --adapter caddyfile && sudo cp /srv/profilelab/deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy` |
 
 Add a row here whenever a change needs one.
 

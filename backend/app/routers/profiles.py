@@ -9,7 +9,7 @@ from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
 from app.email_verification import get_verified_user
-from app.models import DELETED, DRAFT, SUBMITTED, Comparison, Photo, Profile, ProfilePhoto, User
+from app.models import DELETED, DRAFT, SUBMITTED, Photo, Profile, ProfilePhoto, User
 from app.moderation import is_admin, profile_shown
 from app.profile_views import CARD_FIELDS, RankContext, missing_for_submission, ordered_photo_links, to_read
 from app.schemas import AllocationCreate, ProfileCreate, ProfilePhotosSet, ProfileRead, ProfileUpdate
@@ -379,15 +379,3 @@ def take_back_votes(
     return to_read(profile, session, current_user)
 
 
-@router.get("/{profile_id}/comparisons", response_model=list[Comparison])
-def get_profile_comparisons(
-    profile_id: str,
-    session: Session = Depends(get_session),
-    current_user: User | None = Depends(get_current_user_optional),
-):
-    profile = _get_viewable_profile(profile_id, current_user, session)
-    return session.exec(
-        select(Comparison)
-        .where((Comparison.winner_id == profile.id) | (Comparison.loser_id == profile.id))
-        .order_by(col(Comparison.created_at))
-    ).all()

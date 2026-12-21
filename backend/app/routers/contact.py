@@ -70,7 +70,9 @@ def create_contact_message(
         contact_email=contact_email,
         page=(body.page or None) and body.page[:200],
         user_agent=(request.headers.get("user-agent") or "")[:300] or None,
-        ip=ip,
+        # Only kept to rate-limit logged-out senders; logged-in ones are
+        # limited by their account instead.
+        ip=None if current_user else ip,
     )
     session.add(contact)
     session.commit()

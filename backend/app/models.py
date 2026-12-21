@@ -275,7 +275,7 @@ class ContactMessage(SQLModel, table=True):
     # The page they came from, for context on bug reports.
     page: str | None = None
     user_agent: str | None = None
-    # Rate-limits anonymous senders.
+    # Rate-limits anonymous senders. Only stored when logged out.
     ip: str | None = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=_utcnow, index=True)
     # None until the email to CONTACT_EMAIL_TO has gone out. The daily

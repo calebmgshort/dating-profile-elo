@@ -70,6 +70,24 @@ def test_reports_from_before_0003_count_as_emailed(tmp_path):
     assert tuple(row) == ("2026-12-01 10:00:00", 0)
 
 
+def test_0005_clears_ips_of_logged_in_contact_messages(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    with engine.begin() as connection:
+        command.upgrade(_config(connection), "0004")
+        for row_id, user_id in (("logged-in", "'u1'"), ("logged-out", "NULL")):
+            connection.execute(
+                text(
+                    "INSERT INTO contactmessage (id, user_id, message, ip, created_at, email_attempts)"
+                    f" VALUES ('{row_id}', {user_id}, 'hello there', '203.0.113.7', '2026-12-01 10:00:00', 0)"
+                )
+            )
+    with engine.begin() as connection:
+        migrate(connection)
+    with engine.connect() as connection:
+        rows = dict(connection.execute(text("SELECT id, ip FROM contactmessage")).all())
+    assert rows == {"logged-in": None, "logged-out": "203.0.113.7"}
+
+
 def test_one_head():
     """Two migrations both following the same one (e.g. from two branches)
     must be put in order before deploying."""

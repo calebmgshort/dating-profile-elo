@@ -98,8 +98,9 @@ steps and config files are in [deploy/](deploy/README.md).
       live site once with `?internal=1` on each of your devices. Set to your
       address (checked 2026-12-21); every device you use is logged in, which
       leaves its browser out of the reports too.
-- [ ] **Retention.** A job that deletes raw events older than about 13
-      months.
+- [x] **Retention.** A job that deletes raw events older than about 13
+      months. Done: `profilelab-event-retention.timer` deletes events older than
+      395 days on the 1st of each month (installed 2026-12-21).
 - [x] Decide: record a server-side `login_failed` event? Count page
       refreshes as new page views (they currently are)? Decided 2026-12-21:
       record failed logins (no user id), and don't count refreshes.

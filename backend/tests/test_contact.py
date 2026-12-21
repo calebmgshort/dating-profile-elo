@@ -18,6 +18,7 @@ def test_logged_in_message_is_saved_and_emailed(client, session, sent_emails):
 
     row = session.exec(select(ContactMessage)).one()
     assert row.user_id is not None
+    assert row.ip is None  # only kept for logged-out senders
     assert row.message == MESSAGE
     assert row.page == "/compare"
     assert row.emailed_at is not None
@@ -35,6 +36,7 @@ def test_anonymous_message_replies_to_contact_email(anon_client, session, sent_e
 
     row = session.exec(select(ContactMessage)).one()
     assert row.user_id is None
+    assert row.ip is not None
     assert row.contact_email == "visitor@example.com"
     assert sent_emails[0]["reply_to"] == "visitor@example.com"
 

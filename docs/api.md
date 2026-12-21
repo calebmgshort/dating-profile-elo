@@ -30,7 +30,6 @@ API sits under `/api` (`/api/auth/me` and so on).
 | `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
 | `POST /profiles/{id}/allocation` | required, owner only | `{currency: "karma" \| "credits", votes}`: moves that many votes' worth from the wallet to the profile; switching currency returns the other's unspent allocation first; 409 if the wallet is short or karma already funds another profile |
 | `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
-| `GET /profiles/{id}/comparisons` | optional | a profile's comparison history (same access as `GET /profiles/{id}`) |
 | `POST /contact` | optional | `{message, contact_email?, page?}` — saved, then emailed to `CONTACT_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
 | `GET /feedback/next` | required | the next profile in the feedback queue (`card`, `owner_username` if public); 404 when none is left |
 | `POST /feedback/skip` | required | `{profile_id}`: not shown again for 7 days |

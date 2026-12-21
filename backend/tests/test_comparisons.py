@@ -100,18 +100,16 @@ def test_established_profile_moves_less_than_fresh_profile(client):
     assert veteran_gain < newcomer_loss
 
 
-def test_comparison_log_appears_in_profile_history(client):
+def test_votes_on_a_profile_are_not_listed(client, anon_client):
+    """Votes say who voted and how fast: nobody can list them, not even
+    the profile's owner."""
     owner = fresh_token(client)
     winner = create_profile(client, token=owner)
     loser = create_profile(client, token=owner)
     client.post("/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]})
 
-    winner_comparisons = client.get(f"/profiles/{winner['id']}/comparisons", headers=auth(owner)).json()
-    loser_comparisons = client.get(f"/profiles/{loser['id']}/comparisons", headers=auth(owner)).json()
-
-    assert len(winner_comparisons) == 1
-    assert len(loser_comparisons) == 1
-    assert winner_comparisons[0]["id"] == loser_comparisons[0]["id"]
+    for http in (client, anon_client):
+        assert http.get(f"/profiles/{winner['id']}/comparisons", headers=auth(owner)).status_code in (404, 405)
 
 
 def test_cannot_compare_profile_against_itself(client):

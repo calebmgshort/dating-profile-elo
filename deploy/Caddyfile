@@ -18,8 +18,16 @@ profilelaboratory.com {
 		file_server
 	}
 
+	# Visitors' IP addresses are in here: keep about 30 days, as the privacy
+	# policy says. Small files, so each one is about a day of traffic and
+	# old ones can be deleted on time. (Caddy leaves Authorization headers
+	# out of the log.)
 	log {
-		output file /var/log/caddy/access.log
+		output file /var/log/caddy/access.log {
+			roll_size 1MiB
+			roll_keep 30
+			roll_keep_for 720h
+		}
 	}
 }
 
