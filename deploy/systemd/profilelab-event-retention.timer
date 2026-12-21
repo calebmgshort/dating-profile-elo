@@ -1,0 +1,10 @@
+[Unit]
+Description=Delete old usage events on the 1st of each month, Pacific time
+
+[Timer]
+# After the nightly backup (03:30), so that night's backup still has them.
+OnCalendar=*-*-01 04:30:00 America/Los_Angeles
+Persistent=true
+
+[Install]
+WantedBy=timers.target

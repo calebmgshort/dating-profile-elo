@@ -153,6 +153,8 @@ def build_overview(session: Session, week: Week, now: datetime, include_internal
         single_page_visits=this.single_page_visits,
         login_visits=this.login_visits,
         login_visits_completed=this.login_visits_completed,
+        failed_login_visits=this.failed_login_visits,
+        failed_login_visits_recovered=this.failed_login_visits_recovered,
         returning=this.returning,
         previous_signups=this.previous_signups,
         flagged_users=[

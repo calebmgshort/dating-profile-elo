@@ -98,6 +98,8 @@ def login(
     email = _normalize_email(user_in.email)
     user = session.exec(select(User).where(User.email == email)).first()
     if user is None or not verify_password(user_in.password, user.password_hash):
+        record_event(session, visit, "login_failed", None)
+        session.commit()
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if user.suspended_at is not None:
         raise HTTPException(

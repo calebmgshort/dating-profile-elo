@@ -134,11 +134,24 @@ def test_signup_and_login_are_recorded_with_the_visit(anon_client, session):
     anon_client.post("/auth/login", json={"email": "new@example.com", "password": "wrong-password"}, headers=VISIT_HEADERS)
 
     user = session.exec(select(User)).one()
-    signup, login = _server_events(session)
+    signup, login, failed = _server_events(session)
     assert (signup.name, login.name) == ("signup", "login")
     for event in (signup, login):
         assert (event.visitor_id, event.session_id, event.user_id) == (VISITOR, SESSION, user.id)
         assert event.path is None
+    # A wrong password says which browser, but not whose account.
+    assert (failed.name, failed.visitor_id, failed.session_id, failed.user_id) == (
+        "login_failed", VISITOR, SESSION, None
+    )
+
+
+def test_a_login_with_an_unknown_email_is_recorded_as_failed(anon_client, session):
+    response = anon_client.post(
+        "/auth/login", json={"email": "nobody@example.com", "password": "password123"}, headers=VISIT_HEADERS
+    )
+    assert response.status_code == 401
+    [failed] = _server_events(session)
+    assert (failed.name, failed.user_id) == ("login_failed", None)
 
 
 def test_missing_or_malformed_ids_are_left_empty(anon_client, session):

@@ -17,6 +17,10 @@ from app.models import Event
 ServerEventName = Literal[
     "signup",
     "login",
+    # A wrong email or password. Has no user_id: it says nothing about whose
+    # account, only that this browser couldn't get in (the site has no
+    # password reset yet).
+    "login_failed",
     "photo_uploaded",
     "profile_created",
     "profile_submitted",
@@ -69,7 +73,7 @@ def get_visit(
 
 
 def record_event(
-    session: Session, visit: Visit, name: ServerEventName, user_id: str, **properties: str | int | bool
+    session: Session, visit: Visit, name: ServerEventName, user_id: str | None, **properties: str | int | bool
 ) -> None:
     """Add the event to the session, to be saved by the caller's commit
     along with what it records."""

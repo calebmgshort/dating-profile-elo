@@ -642,6 +642,8 @@ class AdminOverview(SQLModel):
     single_page_visits: int
     login_visits: int
     login_visits_completed: int
+    failed_login_visits: int
+    failed_login_visits_recovered: int
     returning: int
     previous_signups: int
     flagged_users: list[AdminFlaggedUser]

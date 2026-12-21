@@ -745,6 +745,8 @@ export interface AdminOverview {
   single_page_visits: number;
   login_visits: number;
   login_visits_completed: number;
+  failed_login_visits: number;
+  failed_login_visits_recovered: number;
   returning: number;
   previous_signups: number;
   flagged_users: {

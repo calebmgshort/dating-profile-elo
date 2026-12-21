@@ -317,6 +317,9 @@ export default function AdminOverviewPage() {
           {share(data.single_page_visits, data.visits)}.
           {" "}Visits that reached the login page: {data.login_visits}, of which {data.login_visits_completed} logged
           in or signed up{share(data.login_visits_completed, data.login_visits)}.
+          {" "}Visits with a wrong email or password: {data.failed_login_visits}, of which{" "}
+          {data.failed_login_visits_recovered} then logged in or signed up
+          {share(data.failed_login_visits_recovered, data.failed_login_visits)}.
         </Typography>
       </Section>
 

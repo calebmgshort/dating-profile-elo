@@ -100,6 +100,36 @@ def test_login_page_visits(session):
     assert (stats.login_visits, stats.login_visits_completed) == (3, 1)
 
 
+def test_failed_login_visits(session):
+    alice = _user(session, "alice@example.com")
+    _event(session, "login_failed", 1, visit="locked-out")
+    _event(session, "login_failed", 1.1, visit="locked-out")
+    _event(session, "login_failed", 2, visit="got-in")
+    _event(session, "login", 2.1, visit="got-in", user=alice)
+    _event(session, "login", 3, visit="fine", user=alice)
+
+    stats = build_week(session, WEEK, Exclusions())
+    assert (stats.failed_login_visits, stats.failed_login_visits_recovered) == (2, 1)
+    assert "Visits with a wrong email or password: 2, of which 1 then logged in or signed up" in build_report(
+        session, WEEK, NOW
+    )
+
+
+def test_refreshes_are_not_new_page_views(session):
+    # Landed on /store, refreshed it, left: still a single-page visit.
+    _event(session, "page_view", 1, visit="refresher", path="/store")
+    _event(session, "page_view", 1.1, visit="refresher", path="/store")
+    # Coming back to a page after another one is a new view.
+    _event(session, "page_view", 2, visit="browser", path="/store")
+    _event(session, "page_view", 2.1, visit="browser", path="/leaderboard")
+    _event(session, "page_view", 2.2, visit="browser", path="/store")
+
+    stats = build_week(session, WEEK, Exclusions())
+    assert stats.single_page_visits == 1
+    assert stats.store_visits == {"direct": 3}
+    assert stats.exit_pages == {"/store": 2}
+
+
 def test_funnel_and_coming_back(session):
     alice = _user(session, "alice@example.com")
     bob = _user(session, "bob@example.com")
@@ -226,7 +256,8 @@ def test_people_who_would_pay(session, monkeypatch):
 
 def test_store_visits_by_where_the_link_was(session):
     _event(session, "page_view", 1, path="/store", properties={"from": "header"})
-    _event(session, "page_view", 2, path="/store", properties={"from": "header"})
+    # Another visit: in the same one, a second identical view is a refresh.
+    _event(session, "page_view", 2, visit="s2", path="/store", properties={"from": "header"})
     _event(session, "page_view", 3, path="/store", properties={"from": "compare"})
     _event(session, "page_view", 4, path="/store")
     _event(session, "page_view", 5, path="/checkout", properties={"from": "header"})

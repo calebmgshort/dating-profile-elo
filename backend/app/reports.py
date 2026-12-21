@@ -185,6 +185,10 @@ class WeekStats:
     single_page_visits: int
     login_visits: int
     login_visits_completed: int
+    # Visits with a wrong email or password, and how many of those then
+    # logged in or signed up.
+    failed_login_visits: int
+    failed_login_visits_recovered: int
     # How many of this week's signups had reached each FUNNEL_STEPS step by now.
     funnel: list[int]
     # Of the previous week's signups, how many came back this week.
@@ -272,6 +276,21 @@ def _flagged_users(events: list[Event], comparisons: list[Comparison]) -> list[F
     return flagged
 
 
+def _without_refreshes(visit: list[Event]) -> list[Event]:
+    """A visit's events, leaving out each page view of the same address as
+    the visit's previous page view (same page, same ?from=): a refresh
+    isn't a new page. Coming back to a page after another one still counts."""
+    kept, last = [], None
+    for event in visit:
+        if event.name == "page_view":
+            address = (event.path, (event.properties or {}).get("from"))
+            if address == last:
+                continue
+            last = address
+        kept.append(event)
+    return kept
+
+
 def build_week(session: Session, week: Week, exclusions: Exclusions) -> WeekStats:
     events = _week_events(session, week, exclusions)
 
@@ -279,11 +298,18 @@ def build_week(session: Session, week: Week, exclusions: Exclusions) -> WeekStat
     for event in events:
         if event.session_id:
             by_session[event.session_id].append(event)
+    by_session = {session_id: _without_refreshes(visit) for session_id, visit in by_session.items()}
     referrers: Counter = Counter()
     landing_pages: Counter = Counter()
     exit_pages: Counter = Counter()
     single_page_visits = login_visits = login_visits_completed = 0
+    failed_login_visits = failed_login_visits_recovered = 0
     for visit in by_session.values():
+        failures = [event for event in visit if event.name == "login_failed"]
+        if failures:
+            failed_login_visits += 1
+            if any(event.name in ("login", "signup") and event.occurred_at > failures[0].occurred_at for event in visit):
+                failed_login_visits_recovered += 1
         page_views = [event for event in visit if event.name == "page_view"]
         if not page_views:
             continue
@@ -341,6 +367,8 @@ def build_week(session: Session, week: Week, exclusions: Exclusions) -> WeekStat
         single_page_visits=single_page_visits,
         login_visits=login_visits,
         login_visits_completed=login_visits_completed,
+        failed_login_visits=failed_login_visits,
+        failed_login_visits_recovered=failed_login_visits_recovered,
         funnel=_funnel(session, signups),
         returning=returned,
         previous_signups=len(previous_signups),
@@ -353,7 +381,8 @@ def build_week(session: Session, week: Week, exclusions: Exclusions) -> WeekStat
         opt_ins={event.user_id for event in events if event.name == NOTIFY_OPT_IN and event.user_id},
         store_visits=Counter(
             (event.properties or {}).get("from") or "direct"
-            for event in events
+            for visit in by_session.values()
+            for event in visit
             if event.name == "page_view" and event.path == "/store"
         ),
     )
@@ -546,6 +575,9 @@ def format_report(
         f"  Visits that reached the login page: {this.login_visits},"
         f" of which {this.login_visits_completed} logged in or signed up"
         f"{_share(this.login_visits_completed, this.login_visits)}",
+        f"  Visits with a wrong email or password: {this.failed_login_visits},"
+        f" of which {this.failed_login_visits_recovered} then logged in or signed up"
+        f"{_share(this.failed_login_visits_recovered, this.failed_login_visits)}",
         "",
         "COMING BACK",
         f"  Last week's new users who came back: {this.returning} of {this.previous_signups}"

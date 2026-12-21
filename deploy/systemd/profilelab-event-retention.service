@@ -1,0 +1,10 @@
+[Unit]
+Description=Profile Lab: delete usage events older than about 13 months
+
+[Service]
+Type=oneshot
+User=profilelab
+Group=profilelab
+WorkingDirectory=/srv/profilelab/backend
+EnvironmentFile=/etc/profilelab/profilelab.env
+ExecStart=/srv/profilelab/backend/.venv/bin/python -m app.event_retention

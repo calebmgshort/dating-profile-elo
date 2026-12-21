@@ -86,21 +86,23 @@ steps and config files are in [deploy/](deploy/README.md).
       response, so a failed send only shows in the logs (the user can press
       "Send again"). Make sure those log lines are visible somewhere. They
       are: `journalctl -u profilelab` (kept on disk in `/var/log/journal`).
-- [ ] **Re-send unsent contact messages.** Rows with `contactmessage.emailed_at IS NULL`
+- [x] **Re-send unsent contact messages.** Rows with `contactmessage.emailed_at IS NULL`
       (the email failed, or the process restarted mid-send) should be
-      re-sent on startup or from a cron job.
+      re-sent on startup or from a cron job. Done: `profilelab-retry-emails.timer`
+      re-sends them, and report alerts, daily for a week (running since 2026-12-21).
 
 ## Usage metrics and the weekly report
 
 - [x] **Schedule the report.** `profilelab-report.timer` runs it Mondays 08:00 Pacific.
-- [ ] Set `ANALYTICS_EXCLUDE_EMAILS` to your real accounts, and visit the
-      live site once with `?internal=1` on each of your devices.
+- [x] Set `ANALYTICS_EXCLUDE_EMAILS` to your real accounts, and visit the
+      live site once with `?internal=1` on each of your devices. Set to your
+      address (checked 2026-12-21); every device you use is logged in, which
+      leaves its browser out of the reports too.
 - [ ] **Retention.** A job that deletes raw events older than about 13
       months.
-- [ ] Decide: record a server-side `login_failed` event? Count page
-      refreshes as new page views (they currently are)?
-- [ ] Later, once there's real traffic: the optional LLM summary section in
-      the weekly email (about $0.25/week).
+- [x] Decide: record a server-side `login_failed` event? Count page
+      refreshes as new page views (they currently are)? Decided 2026-12-21:
+      record failed logins (no user id), and don't count refreshes.
 
 ## Privacy and legal
 
