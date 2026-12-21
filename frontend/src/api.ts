@@ -498,6 +498,26 @@ export function updateAccount(changes: AccountChanges): Promise<User> {
   return request<User>("/auth/me", jsonBody("PATCH", changes));
 }
 
+// Emails a reset link if the address has an account. The answer is the
+// same either way (docs/design/password-reset.md).
+export function forgotPassword(email: string): Promise<void> {
+  return request<void>("/auth/forgot-password", jsonBody("POST", { email }));
+}
+
+// The link in the reset email: sets the new password and logs in. Every
+// other session is logged out.
+export function resetPassword(token: string, password: string): Promise<AuthResponse> {
+  return request<AuthResponse>("/auth/reset-password", jsonBody("POST", { token, password }));
+}
+
+// Returns a new login for this browser; every other session is logged out.
+export function changePassword(currentPassword: string, newPassword: string): Promise<AuthResponse> {
+  return request<AuthResponse>(
+    "/auth/change-password",
+    jsonBody("POST", { current_password: currentPassword, new_password: newPassword }),
+  );
+}
+
 // Permanent. The password is asked for again as a safeguard.
 export function deleteAccount(password: string): Promise<void> {
   return request<void>("/auth/me", jsonBody("DELETE", { password }));

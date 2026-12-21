@@ -1,5 +1,6 @@
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import bcrypt
@@ -36,6 +37,28 @@ SECRET_KEY = _load_secret_key()
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_BYTES = 72  # bcrypt's limit
+
+
+def check_new_password(password: str) -> None:
+    """The rules for a password being chosen, at signup or later."""
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
+    if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise HTTPException(status_code=400, detail=f"Password must be at most {MAX_PASSWORD_BYTES} characters")
+
+
+def change_password(user: User, password: str, now: datetime) -> None:
+    """Give an existing account a new password, which logs out every
+    session started before now (see _decode_user) and stops every password
+    reset link sent before (app.password_reset). The caller checks the
+    password with check_new_password, then adds and commits; a token made
+    after this call keeps working."""
+    user.password_hash = hash_password(password)
+    user.password_changed_at = now
+
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
@@ -52,7 +75,8 @@ def verify_password(password: str, password_hash: str | None) -> bool:
 
 
 def create_access_token(user_id: str) -> str:
-    payload = {"sub": user_id, "exp": time.time() + TOKEN_TTL_SECONDS}
+    now = time.time()
+    payload = {"sub": user_id, "iat": now, "exp": now + TOKEN_TTL_SECONDS}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -68,7 +92,18 @@ def _decode_user(credentials: HTTPAuthorizationCredentials | None, session: Sess
     # when they expire.
     if user is None or user.deleted_at is not None or user.suspended_at is not None:
         return None
+    # Changing the password logs out every session started before it.
+    # A token from before tokens carried "iat" counts as issued at 0.
+    if user.password_changed_at is not None:
+        issued_at = payload.get("iat", 0)
+        if not isinstance(issued_at, (int, float)) or issued_at < _timestamp(user.password_changed_at):
+            return None
     return user
+
+
+def _timestamp(moment: datetime) -> float:
+    """Seconds since the epoch; the database hands back naive UTC times."""
+    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).timestamp()
 
 
 def get_current_user(

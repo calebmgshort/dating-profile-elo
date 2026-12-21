@@ -50,6 +50,10 @@ export default function AccountPage() {
           </Stack>
         </Paper>
 
+        <Paper sx={{ p: 3 }}>
+          <ChangePasswordSetting />
+        </Paper>
+
 
         <Paper variant="outlined" sx={{ p: 3, borderColor: "error.main" }}>
           <Typography variant="subtitle1" fontWeight={600} gutterBottom>
@@ -247,6 +251,104 @@ function EmailNotificationsSetting() {
         }
         label="Email me when I get feedback or replies"
       />
+    </Stack>
+  );
+}
+
+function ChangePasswordSetting() {
+  const { changePassword } = useAuth();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const mismatch = repeat !== "" && repeat !== next;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (next !== repeat) return;
+    setError(null);
+    setDone(false);
+    setSaving(true);
+    try {
+      await changePassword(current, next);
+      setCurrent("");
+      setNext("");
+      setRepeat("");
+      setDone(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not change your password");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Stack component="form" spacing={2} onSubmit={submit}>
+      <Box>
+        <Typography variant="subtitle1" fontWeight={600}>
+          Password
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          Changing it logs you out everywhere else.
+        </Typography>
+      </Box>
+      {error && <Alert severity="error">{error}</Alert>}
+      {done && (
+        <Alert severity="success" onClose={() => setDone(false)}>
+          Password changed. You've been logged out everywhere else.
+        </Alert>
+      )}
+      <TextField
+        label="Current password"
+        type="password"
+        size="small"
+        autoComplete="current-password"
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+        helperText={
+          <>
+            Forgot it?{" "}
+            <Link component={RouterLink} to="/forgot-password">
+              Reset it by email
+            </Link>
+          </>
+        }
+        required
+      />
+      <TextField
+        label="New password"
+        type="password"
+        size="small"
+        autoComplete="new-password"
+        value={next}
+        onChange={(e) => setNext(e.target.value)}
+        helperText="At least 8 characters"
+        required
+      />
+      <TextField
+        label="Repeat new password"
+        type="password"
+        size="small"
+        autoComplete="new-password"
+        value={repeat}
+        onChange={(e) => setRepeat(e.target.value)}
+        error={mismatch}
+        helperText={mismatch ? "The passwords don't match" : undefined}
+        required
+      />
+      <Box>
+        <Button
+          type="submit"
+          variant="contained"
+          disabled={saving || !current || !next || next !== repeat}
+          data-track="account_change_password"
+        >
+          {saving ? "Saving…" : "Change password"}
+        </Button>
+      </Box>
     </Stack>
   );
 }

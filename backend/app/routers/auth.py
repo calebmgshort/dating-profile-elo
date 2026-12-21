@@ -1,11 +1,18 @@
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlmodel import Session, func, select
 
 from app.account_deletion import delete_account
 from app.analytics import Visit, get_visit, record_event
-from app.auth import create_access_token, get_current_user, hash_password, verify_password
+from app.auth import (
+    change_password,
+    check_new_password,
+    create_access_token,
+    get_current_user,
+    hash_password,
+    verify_password,
+)
 from app.db import get_session
 from app.email_verification import (
     InvalidToken,
@@ -18,7 +25,25 @@ from app.email_verification import (
 )
 from app.models import MINIMUM_AGE, Comparison, User, age_on
 from app.moderation import is_admin
-from app.schemas import AccountDelete, AccountUpdate, LoginRequest, SignupRequest, Token, UserRead, VerifyEmailRequest
+from app.password_reset import (
+    InvalidResetToken,
+    over_rate_limit,
+    send_password_changed_email_now,
+    send_reset_email_now,
+    user_for_reset_token,
+)
+from app.schemas import (
+    AccountDelete,
+    AccountUpdate,
+    ForgotPasswordRequest,
+    LoginRequest,
+    PasswordChange,
+    ResetPasswordRequest,
+    SignupRequest,
+    Token,
+    UserRead,
+    VerifyEmailRequest,
+)
 from app.storage import delete_photo_file
 from app.usernames import check_username, set_username
 
@@ -50,10 +75,7 @@ def signup(
     visit: Visit = Depends(get_visit),
 ):
     email = _normalize_email(user_in.email)
-    if len(user_in.password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-    if len(user_in.password.encode("utf-8")) > 72:
-        raise HTTPException(status_code=400, detail="Password must be at most 72 characters")
+    check_new_password(user_in.password)
     if user_in.birth_date > date.today():
         raise HTTPException(status_code=400, detail="Birth date can't be in the future")
     if age_on(user_in.birth_date, date.today()) < MINIMUM_AGE:
@@ -154,6 +176,74 @@ def resend_verification(
         raise HTTPException(status_code=502, detail="We couldn't send the email. Please try again later.")
     session.commit()
     return Response(status_code=204)
+
+
+@router.post("/forgot-password", status_code=204)
+def forgot_password(
+    body: ForgotPasswordRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    session: Session = Depends(get_session),
+    visit: Visit = Depends(get_visit),
+):
+    """Email a password reset link, if the address has an account. The
+    answer is the same either way, and comes before the account is even
+    looked up (app.password_reset)."""
+    email = _normalize_email(body.email)
+    if over_rate_limit(request.client.host if request.client else ""):
+        raise HTTPException(status_code=429, detail="That's a lot of requests at once. Please try again later.")
+    background_tasks.add_task(send_reset_email_now, session.get_bind(), email, visit)
+    return Response(status_code=204)
+
+
+@router.post("/reset-password", response_model=Token)
+def reset_password(
+    body: ResetPasswordRequest,
+    background_tasks: BackgroundTasks,
+    session: Session = Depends(get_session),
+    visit: Visit = Depends(get_visit),
+):
+    """The link in the reset email: set the new password and log in. Every
+    other session is logged out, and the link stops working."""
+    try:
+        user = user_for_reset_token(session, body.token)
+    except InvalidResetToken as error:
+        raise HTTPException(status_code=400, detail=error.message)
+    check_new_password(body.password)
+    now = datetime.now(timezone.utc)
+    change_password(user, body.password, now)
+    # Opening the link proves the address, as the verification link would.
+    if not is_verified(user):
+        user.email_verified_at = now
+        record_event(session, visit, "email_verified", user.id)
+    session.add(user)
+    record_event(session, visit, "password_reset", user.id)
+    session.commit()
+    session.refresh(user)
+    background_tasks.add_task(send_password_changed_email_now, session.get_bind(), user.id)
+    return Token(access_token=create_access_token(user.id), user=_user_read(session, user))
+
+
+@router.post("/change-password", response_model=Token)
+def change_current_password(
+    body: PasswordChange,
+    background_tasks: BackgroundTasks,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+    visit: Visit = Depends(get_visit),
+):
+    """Change the password, knowing the current one. Returns a new token for
+    this browser; every other session is logged out."""
+    if not verify_password(body.current_password, current_user.password_hash):
+        raise HTTPException(status_code=403, detail="Incorrect password")
+    check_new_password(body.new_password)
+    change_password(current_user, body.new_password, datetime.now(timezone.utc))
+    session.add(current_user)
+    record_event(session, visit, "password_changed", current_user.id)
+    session.commit()
+    session.refresh(current_user)
+    background_tasks.add_task(send_password_changed_email_now, session.get_bind(), current_user.id)
+    return Token(access_token=create_access_token(current_user.id), user=_user_read(session, current_user))
 
 
 @router.get("/me", response_model=UserRead)

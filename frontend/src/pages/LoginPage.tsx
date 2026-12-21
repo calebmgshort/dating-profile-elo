@@ -14,6 +14,7 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { type FormEvent, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
 import { ageOn } from "../age";
@@ -90,6 +91,19 @@ export default function LoginPage() {
             helperText={mode === "signup" ? "At least 8 characters" : undefined}
             required
           />
+          {mode === "login" && (
+            <Typography variant="body2" sx={{ mt: "8px !important" }}>
+              <Link
+                component={RouterLink}
+                to="/forgot-password"
+                state={{ email }}
+                underline="hover"
+                data-track="login_forgot_password"
+              >
+                Forgot your password?
+              </Link>
+            </Typography>
+          )}
           {mode === "signup" && (
             <>
               <TextField

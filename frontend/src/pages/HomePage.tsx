@@ -289,12 +289,16 @@ export default function HomePage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, refreshUser } = useAuth();
-  // Arrived from the link in the verification email.
+  // Arrived from the link in the verification email, or from setting a new
+  // password with the one in the reset email.
   const [emailConfirmed, setEmailConfirmed] = useState(false);
+  const [passwordReset, setPasswordReset] = useState(false);
   // Show it, then drop it from history so a reload doesn't say it again.
   useEffect(() => {
-    if ((location.state as { emailConfirmed?: boolean } | null)?.emailConfirmed) {
-      setEmailConfirmed(true);
+    const state = location.state as { emailConfirmed?: boolean; passwordReset?: boolean } | null;
+    if (state?.emailConfirmed || state?.passwordReset) {
+      setEmailConfirmed(!!state.emailConfirmed);
+      setPasswordReset(!!state.passwordReset);
       navigate(location.pathname, { replace: true, state: null });
     }
   }, [location.state, location.pathname, navigate]);
@@ -391,6 +395,11 @@ export default function HomePage() {
 
   return (
     <>
+      {passwordReset && (
+        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setPasswordReset(false)}>
+          Your password is changed. You've been logged out everywhere else.
+        </Alert>
+      )}
       {emailConfirmed && (
         <Alert severity="success" sx={{ mb: 2 }} onClose={() => setEmailConfirmed(false)}>
           Your email address is confirmed. You can now vote, submit profiles and give feedback.

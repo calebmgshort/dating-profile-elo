@@ -697,3 +697,17 @@ class AdminMessage(SQLModel):
 
 class VerifyEmailRequest(SQLModel):
     token: str
+
+
+class ForgotPasswordRequest(SQLModel):
+    email: str
+
+
+class ResetPasswordRequest(SQLModel):
+    token: str
+    password: str
+
+
+class PasswordChange(SQLModel):
+    current_password: str
+    new_password: str

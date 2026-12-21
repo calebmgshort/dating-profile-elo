@@ -100,6 +100,12 @@ class User(SQLModel, table=True):
     email_verified_at: datetime | None = None
     # When the last verification email went out, to rate-limit resending.
     verification_email_sent_at: datetime | None = None
+    # When the password was last reset or changed (app.auth.change_password);
+    # None if never. Login tokens issued before it no longer work.
+    password_changed_at: datetime | None = None
+    # When the last password reset email went out, to rate-limit them
+    # (app.password_reset).
+    password_reset_email_sent_at: datetime | None = None
     # When they were last sent a notification email: they get at most one
     # an hour (app.notifications).
     last_notification_email_at: datetime | None = None

@@ -48,12 +48,14 @@ import CheckoutPage from "./pages/CheckoutPage";
 import ComparePage from "./pages/ComparePage";
 import ContactPage from "./pages/ContactPage";
 import FeedbackPage from "./pages/FeedbackPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import GiveFeedbackPage from "./pages/GiveFeedbackPage";
 import HomePage from "./pages/HomePage";
 import HowItWorksPage from "./pages/HowItWorksPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
 import ProfileEditPage from "./pages/ProfileEditPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import StorePage from "./pages/StorePage";
 import UnsubscribePage from "./pages/UnsubscribePage";
 import UserPage from "./pages/UserPage";
@@ -431,6 +433,8 @@ function AppShell() {
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/unsubscribe" element={<UnsubscribePage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route
               path="/feedback"
               element={

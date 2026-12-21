@@ -8,6 +8,9 @@ API sits under `/api` (`/api/auth/me` and so on).
 |---|---|---|
 | `POST /auth/signup` | — | `{email, password, username, gender, birth_date, email_notifications?, is_public?}` (public unless `is_public` is false) → token + user; 409 if the username is taken (or held: a released name is kept for its previous owner for 30 days) |
 | `POST /auth/login` | — | `{email, password}` → token + user |
+| `POST /auth/forgot-password` | — | `{email}` → 204 whether or not the address has an account; emails a reset link if it does (at most one a minute). 429 past 10 requests an hour from one IP |
+| `POST /auth/reset-password` | — | `{token, password}` → token + user. The link works once, for an hour; 400 if it's expired, used or bad. Logs out every other session |
+| `POST /auth/change-password` | required | `{current_password, new_password}` → a new token + user; 403 if the current password is wrong. Logs out every other session, including the token used to call it |
 | `GET /auth/me` | required | current user, including their username, email setting and wallet (`karma`, `credits`) |
 | `PATCH /auth/me` | required | `{username?, email_notifications?, is_public?}` → the updated user |
 | `GET /users/{username}` | optional | a public account's page: username, month joined, feedback written and marked helpful, submitted profiles (cards; `leaderboard` only for top-half ones); 404 for private or unknown |

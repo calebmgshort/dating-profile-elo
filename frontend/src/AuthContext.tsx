@@ -1,12 +1,15 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
 import {
+  type AuthResponse,
   type SignupDetails,
   type User,
+  changePassword as apiChangePassword,
   deleteAccount as apiDeleteAccount,
   getAuthToken,
   getCurrentUser,
   login as apiLogin,
+  resetPassword as apiResetPassword,
   setAuthToken,
   signup as apiSignup,
 } from "./api";
@@ -17,6 +20,9 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   signup: (details: SignupDetails) => Promise<void>;
   logout: () => void;
+  // Both log in with the new password; every other session is logged out.
+  resetPassword: (token: string, password: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   // Deletes the account for good, then logs out.
   deleteAccount: (password: string) => Promise<void>;
   // Re-reads the user (e.g. their karma, which other people's votes spend).
@@ -41,17 +47,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const response = await apiLogin(email, password);
+  const loggedIn = (response: AuthResponse) => {
     setAuthToken(response.access_token);
     setUser(response.user);
   };
 
-  const signup = async (details: SignupDetails) => {
-    const response = await apiSignup(details);
-    setAuthToken(response.access_token);
-    setUser(response.user);
-  };
+  const login = async (email: string, password: string) => loggedIn(await apiLogin(email, password));
+
+  const signup = async (details: SignupDetails) => loggedIn(await apiSignup(details));
+
+  const resetPassword = async (token: string, password: string) =>
+    loggedIn(await apiResetPassword(token, password));
+
+  const changePassword = async (currentPassword: string, newPassword: string) =>
+    loggedIn(await apiChangePassword(currentPassword, newPassword));
 
   const logout = () => {
     setAuthToken(null);
@@ -72,7 +81,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout, deleteAccount, refreshUser, setKarma }}>
+    <AuthContext.Provider value={{
+        user,
+        loading,
+        login,
+        signup,
+        logout,
+        resetPassword,
+        changePassword,
+        deleteAccount,
+        refreshUser,
+        setKarma,
+      }}>
       {children}
     </AuthContext.Provider>
   );

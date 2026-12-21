@@ -18,9 +18,13 @@ ServerEventName = Literal[
     "signup",
     "login",
     # A wrong email or password. Has no user_id: it says nothing about whose
-    # account, only that this browser couldn't get in (the site has no
-    # password reset yet).
+    # account, only that this browser couldn't get in.
     "login_failed",
+    # Password reset and change (docs/design/password-reset.md). Requested
+    # is only recorded when a reset email actually went out.
+    "password_reset_requested",
+    "password_reset",
+    "password_changed",
     "photo_uploaded",
     "profile_created",
     "profile_submitted",
