@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Updates the live site to the latest main. Run on the server as your own
 # (sudo-capable) user:  /srv/profilelab/deploy/deploy.sh
-# or from your computer:  ssh you@server /srv/profilelab/deploy/deploy.sh
+# or from your computer:  ssh -t you@server /srv/profilelab/deploy/deploy.sh
+# (-t gives sudo a terminal to ask for your password in.)
 set -euo pipefail
 
 as_app() { sudo -u profilelab -H "$@"; }

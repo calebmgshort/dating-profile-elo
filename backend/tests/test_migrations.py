@@ -10,7 +10,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 from sqlmodel import SQLModel
 
 from app.db import ALEMBIC_INI, migrate
@@ -50,6 +50,24 @@ def test_migrate_twice_is_a_no_op(tmp_path):
     for _ in range(2):
         with engine.begin() as connection:
             migrate(connection)
+
+
+def test_reports_from_before_0003_count_as_emailed(tmp_path):
+    """So the daily retry (app.email_retry) doesn't send them all again."""
+    engine = create_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    with engine.begin() as connection:
+        command.upgrade(_config(connection), "0002")
+        connection.execute(
+            text(
+                "INSERT INTO report (id, target_type, target_id, target_user_id, text, created_at, status)"
+                " VALUES ('r1', 'profile', 'p1', 'u1', 'spam', '2026-12-01 10:00:00', 'open')"
+            )
+        )
+    with engine.begin() as connection:
+        migrate(connection)
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT emailed_at, email_attempts FROM report")).one()
+    assert tuple(row) == ("2026-12-01 10:00:00", 0)
 
 
 def test_one_head():

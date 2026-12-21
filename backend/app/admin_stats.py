@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from sqlmodel import Session, col, func, select
 
 from app.models import REPORT_OPEN, SUBMITTED, Comparison, ContactMessage, Event, Profile, Report, User
+from app.email_retry import unsent_counts
 from app.feedback_metrics import build_sections
 from app.reports import (
     FUNNEL_STEPS,
@@ -26,6 +27,7 @@ from app.reports import (
     would_pay,
 )
 from app.schemas import (
+    AdminUnsentEmails,
     AdminDay,
     AdminFlaggedUser,
     AdminNow,
@@ -41,6 +43,10 @@ from app.schemas import (
 # How many days the trend chart covers, today included.
 TREND_DAYS = 30
 
+
+# Contact messages and report alerts that couldn't be emailed are shown on
+# the overview for this long after they were saved.
+UNSENT_SHOWN_FOR = timedelta(days=30)
 
 def _top(counter: Counter) -> list[NamedCount]:
     return [NamedCount(name=name, count=count) for name, count in counter.most_common(TOP)]
@@ -58,7 +64,8 @@ def _now_counts(session: Session) -> AdminNow:
         return session.exec(statement).one()
 
     live = User.deleted_at.is_(None)
-    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+    now = datetime.now(timezone.utc)
+    week_ago = now - timedelta(days=7)
     return AdminNow(
         users=count(select(func.count()).select_from(User).where(live)),
         public_users=count(select(func.count()).select_from(User).where(live, col(User.is_public))),
@@ -69,6 +76,7 @@ def _now_counts(session: Session) -> AdminNow:
         messages_this_week=count(
             select(func.count()).select_from(ContactMessage).where(ContactMessage.created_at >= week_ago)
         ),
+        unsent=AdminUnsentEmails(**vars(unsent_counts(session, now - UNSENT_SHOWN_FOR, now))),
     )
 
 

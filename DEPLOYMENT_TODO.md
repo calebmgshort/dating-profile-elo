@@ -39,13 +39,14 @@ steps and config files are in [deploy/](deploy/README.md).
       `app/auth.py` generates `.secret_key` on disk, and on an ephemeral
       disk that logs everyone out on every deploy. Checked 2026-12-17: the
       server has no `.secret_key`, which the app would have made without it.
-- [ ] Move everything in `backend/.env` into the host's environment variables
+- [x] Move everything in `backend/.env` into the host's environment variables
       (no `.env` file on the server): `CONTACT_EMAIL_TO`, `REPORT_EMAIL_TO`,
       `ANALYTICS_EXCLUDE_EMAILS`, `ADMIN_EMAILS`, `MAIL_BACKEND` and the mail
-      credentials.
-- [ ] **`SITE_URL`** must be the live frontend's address. Links in the admin
+      credentials. Checked 2026-12-18 with `sudo profilelab-status`: all set in
+      `/etc/profilelab/profilelab.env`, and the server has no `.env`.
+- [x] **`SITE_URL`** must be the live frontend's address. Links in the admin
       emails (reports, suspensions, dismissals) use it, and it defaults to
-      `http://localhost:5173`.
+      `http://localhost:5173`. Set to `https://profilelaboratory.com` (checked 2026-12-18).
 - [x] **Notification emails run inside the web server.** The server runs
       one uvicorn process, so this is fine. `app/main.py`
       starts a loop that sends the hourly digests every 5 minutes. With more
@@ -71,14 +72,16 @@ steps and config files are in [deploy/](deploy/README.md).
 - [x] **Add an HTTP email API backend**: `MAIL_BACKEND=resend` (Resend) to
       `app/mailer.py` alongside `console` and `smtp`, in case the host blocks
       SMTP. Gmail SMTP with an app password is fine locally.
-- [ ] **Sending domain.** Verify a domain with the provider (SPF and DKIM
+- [x] **Sending domain.** Verify a domain with the provider (SPF and DKIM
       records) and set `MAIL_FROM`, so the mail doesn't land in spam.
       This matters most for the email-verification link: new users can't
-      submit a profile or give feedback until they click it.
-- [ ] **Email verification links** use `SITE_URL` (`app/email_verification.py`),
+      submit a profile or give feedback until they click it. Done: Resend
+      sends from `send.profilelaboratory.com` (SPF and DKIM in Cloudflare).
+- [x] **Email verification links** use `SITE_URL` (`app/email_verification.py`),
       so they point at localhost until that's set. Sign up with a real
       address on the live site and check the link arrives, isn't in spam,
-      and opens `/verify-email` on the live domain.
+      and opens `/verify-email` on the live domain. Tested 2026-12-18 with a
+      Gmail `+` address: arrived, not in spam, link worked.
 - [x] Signup sends the verification email in a background task after the
       response, so a failed send only shows in the logs (the user can press
       "Send again"). Make sure those log lines are visible somewhere. They
@@ -86,9 +89,6 @@ steps and config files are in [deploy/](deploy/README.md).
 - [ ] **Re-send unsent contact messages.** Rows with `contactmessage.emailed_at IS NULL`
       (the email failed, or the process restarted mid-send) should be
       re-sent on startup or from a cron job.
-- [ ] Turn on spam protection only if spam shows up: Cloudflare Turnstile on
-      the logged-out contact form. The honeypot and rate limit are the only
-      defences for now.
 
 ## Usage metrics and the weekly report
 
@@ -118,8 +118,9 @@ steps and config files are in [deploy/](deploy/README.md).
 
 ## Before announcing it
 
-- [ ] Clear out local test accounts and data. Start from an empty
-      production database rather than copying `elo.db`.
+- [x] Clear out local test accounts and data. Start from an empty
+      production database rather than copying `elo.db`. Checked 2026-12-18:
+      the live database holds only your own account and its profiles.
 - [ ] Smoke test the live site: sign up, confirm the email, upload, submit a profile, vote,
       send a contact message (and check the email arrives), delete an account.
 - [ ] Error monitoring or at least log retention (`journalctl -u profilelab` keeps logs; consider Sentry's free tier), so a 500 on the live site

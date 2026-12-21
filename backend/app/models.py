@@ -272,8 +272,11 @@ class ContactMessage(SQLModel, table=True):
     # Rate-limits anonymous senders.
     ip: str | None = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=_utcnow, index=True)
-    # None until the notification email has gone out.
+    # None until the email to CONTACT_EMAIL_TO has gone out. The daily
+    # retry (app.email_retry) tries again for a week.
     emailed_at: datetime | None = None
+    # How many times sending that email has failed.
+    email_attempts: int = Field(default=0)
 
 
 class Event(SQLModel, table=True):
@@ -347,6 +350,11 @@ class Report(SQLModel, table=True):
     resolution_note: str | None = None
     resolved_by_id: str | None = Field(default=None, foreign_key="user.id")
     resolved_at: datetime | None = None
+    # When the alert email reached at least one admin; None until then. The
+    # daily retry (app.email_retry) tries again for a week.
+    emailed_at: datetime | None = None
+    # How many times sending the alert has failed.
+    email_attempts: int = Field(default=0)
 
 
 # Where a feedback entry was written: the feedback queue (/give-feedback),

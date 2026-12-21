@@ -591,6 +591,14 @@ class AdminWouldPay(SQLModel):
     people: list[AdminWouldPayPerson]
 
 
+class AdminUnsentEmails(SQLModel):
+    """Emails to the admins that haven't gone out (app.email_retry), from
+    the last app.admin_stats.UNSENT_SHOWN_FOR."""
+
+    contact_messages: int
+    report_alerts: int
+
+
 class AdminNow(SQLModel):
     """The site right now, everyone included."""
 
@@ -601,6 +609,7 @@ class AdminNow(SQLModel):
     votes: int
     open_reports: int
     messages_this_week: int
+    unsent: AdminUnsentEmails
 
 
 class AdminDay(SQLModel):

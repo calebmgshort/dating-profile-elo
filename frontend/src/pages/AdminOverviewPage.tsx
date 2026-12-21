@@ -192,6 +192,31 @@ function name(username: string | null, userId: string): string {
 
 /** The Admin page's Overview tab (/admin): the weekly usage report's numbers
  *  (python -m app.reports) for this or last week, plus the site right now. */
+// Contact messages and report alerts whose email to you hasn't gone out. The
+// server retries each one daily for a week; after that, this is the only sign.
+function UnsentEmailsAlert({ unsent }: { unsent: AdminOverview["now"]["unsent"] }) {
+  const parts: ReactNode[] = [];
+  if (unsent.contact_messages)
+    parts.push(
+      <Link key="messages" component={RouterLink} to="/admin/messages">
+        {unsent.contact_messages} contact {unsent.contact_messages === 1 ? "message" : "messages"}
+      </Link>,
+    );
+  if (unsent.report_alerts)
+    parts.push(
+      <Link key="reports" component={RouterLink} to="/admin/reports">
+        {unsent.report_alerts} {unsent.report_alerts === 1 ? "report" : "reports"}
+      </Link>,
+    );
+  if (!parts.length) return null;
+  return (
+    <Alert severity="warning">
+      {parts.length === 2 ? [parts[0], " and ", parts[1]] : parts[0]} from the last 30 days couldn't be emailed
+      to you. They're retried daily for a week; read them here in case they never arrive.
+    </Alert>
+  );
+}
+
 export default function AdminOverviewPage() {
   const [week, setWeek] = useState<"this" | "last">("this");
   const [includeInternal, setIncludeInternal] = useState(false);
@@ -222,6 +247,7 @@ export default function AdminOverviewPage() {
 
   return (
     <Stack spacing={3}>
+      <UnsentEmailsAlert unsent={now.unsent} />
       <Section title="Right now" note="Everyone included, your own accounts too.">
         <Box
           sx={{

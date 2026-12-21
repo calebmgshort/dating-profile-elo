@@ -2,6 +2,7 @@
 about reports (docs/design/qualitative-feedback.md, section 6)."""
 import logging
 import os
+from datetime import datetime, timezone
 
 from sqlalchemy import Engine
 from sqlmodel import Session, select
@@ -40,13 +41,13 @@ def profile_shown(profile: Profile, owner: User) -> bool:
 # ---- emails ----
 
 
-def _send_to_admins(subject: str, body: str) -> None:
+def _send_to_admins(subject: str, body: str) -> bool:
+    """Whether it reached at least one admin."""
     to = admin_emails()
     if not to:
         logger.warning("ADMIN_EMAILS isn't set; not sent: %s", subject)
-        return
-    for address in to:
-        _send(address, subject, body)
+        return False
+    return any([_send(address, subject, body) for address in to])
 
 
 def _username(user: User | None) -> str:
@@ -86,31 +87,48 @@ def email_report(engine: Engine, report_id: str) -> None:
     """Sent after the response (a background task), so a slow mail server
     never keeps the reporter waiting."""
     with Session(engine) as session:
-        report = session.get(Report, report_id)
-        reporter = session.get(User, report.reporter_id) if report.reporter_id else None
-        preview = " ".join(report.text.split())
-        if len(preview) > 60:
-            preview = preview[:57] + "..."
-        body = "\n".join(
-            [
-                report.text,
-                "",
-                "---",
-                "Reported: " + describe_target(session, report)[0],
-                *describe_target(session, report)[1:],
-                f"Reported by: {_username(reporter)}",
-                f"Sent: {report.created_at:%Y-%m-%d %H:%M} UTC",
-                f"Review it: {site_url()}/admin/reports",
-            ]
-        )
-        _send_to_admins(f"[Profile Lab] Report: {preview}", body)
+        send_report_alert(session, session.get(Report, report_id))
 
 
-def _send(to: str, subject: str, body: str) -> None:
+def send_report_alert(session: Session, report: Report) -> bool:
+    """Email a new report to every admin and commit the outcome: emailed_at
+    once it reached at least one of them, one more email_attempts when it
+    reached none. Also used by the daily retry (app.email_retry), which
+    sends it to every admin again. Returns whether it reached anyone."""
+    reporter = session.get(User, report.reporter_id) if report.reporter_id else None
+    preview = " ".join(report.text.split())
+    if len(preview) > 60:
+        preview = preview[:57] + "..."
+    body = "\n".join(
+        [
+            report.text,
+            "",
+            "---",
+            "Reported: " + describe_target(session, report)[0],
+            *describe_target(session, report)[1:],
+            f"Reported by: {_username(reporter)}",
+            f"Sent: {report.created_at:%Y-%m-%d %H:%M} UTC",
+            f"Review it: {site_url()}/admin/reports",
+        ]
+    )
+    if not _send_to_admins(f"[Profile Lab] Report: {preview}", body):
+        report.email_attempts += 1
+        session.add(report)
+        session.commit()
+        return False
+    report.emailed_at = datetime.now(timezone.utc)
+    session.add(report)
+    session.commit()
+    return True
+
+
+def _send(to: str, subject: str, body: str) -> bool:
     try:
         mailer.send_email(to, subject, body)
     except Exception:
         logger.exception("Couldn't email %s: %s", to, subject)
+        return False
+    return True
 
 
 def _moderator_message(message: str) -> list[str]:

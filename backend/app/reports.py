@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 from sqlmodel import Session, col, or_, select
 
 from app import mailer
+from app.email_retry import Unsent, unsent_counts
 from app.models import KARMA_TEST_LIMIT, SUBMITTED, Comparison, Event, Profile, User
 from app.feedback_metrics import Section, build_sections
 from app.pairing import active_voter_ids, ready_target
@@ -482,6 +483,22 @@ def _would_pay_section(people: list[WouldPay]) -> list[str]:
     return lines
 
 
+def _unsent_line(unsent: Unsent) -> str:
+    """Emails to you from this week that never went out (app.email_retry):
+    if this email arrives, those are what it can't tell you otherwise."""
+    if not unsent.total:
+        return "Every contact message and report alert this week was emailed."
+    counts = [
+        f"{n} {noun}{'' if n == 1 else 's'}"
+        for n, noun in ((unsent.contact_messages, "contact message"), (unsent.report_alerts, "report alert"))
+        if n
+    ]
+    return (
+        f"Couldn't be emailed: {' and '.join(counts)} from this week."
+        " Read them under Admin > Messages and Admin > Reports."
+    )
+
+
 def format_report(
     this: WeekStats,
     last: WeekStats,
@@ -490,6 +507,7 @@ def format_report(
     now: datetime,
     internal_included: bool,
     sections: list[Section] = (),
+    unsent: Unsent = Unsent(),
 ) -> str:
     lines = [
         f"Profile Lab: week of {this.week.label} (Pacific)",
@@ -562,6 +580,7 @@ def format_report(
             lines.append(f"  {section.note}")
         lines += _table(section.rows)
         lines += [f"  {line}" for line in section.lines]
+    lines += ["", "EMAILS TO YOU", f"  {_unsent_line(unsent)}"]
     lines += ["", f"Generated {now.astimezone(REPORT_TIMEZONE):%a %b %d %Y, %H:%M} Pacific."]
     return "\n".join(lines)
 
@@ -572,7 +591,14 @@ def build_report(session: Session, week: Week, now: datetime, include_internal: 
     last = build_week(session, week.previous, exclusions)
     sections = build_sections(session, week.start, week.end, exclusions.user_ids, now)
     return format_report(
-        this, last, pool_snapshot(session, now, week), would_pay(session, exclusions), now, include_internal, sections
+        this,
+        last,
+        pool_snapshot(session, now, week),
+        would_pay(session, exclusions),
+        now,
+        include_internal,
+        sections,
+        unsent_counts(session, week.start, week.end),
     )
 
 

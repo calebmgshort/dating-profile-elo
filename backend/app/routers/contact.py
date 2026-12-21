@@ -77,40 +77,49 @@ def create_contact_message(
 
     # Sent after the response, so a slow or failing mail server never loses
     # the message or keeps the sender waiting.
-    background_tasks.add_task(
-        _email_contact_message, session.get_bind(), contact.id, current_user.email if current_user else None
-    )
+    background_tasks.add_task(_email_contact_message, session.get_bind(), contact.id)
     return Response(status_code=204)
 
 
-def _email_contact_message(engine: Engine, message_id: str, user_email: str | None) -> None:
+def _email_contact_message(engine: Engine, message_id: str) -> None:
+    with Session(engine) as session:
+        send_contact_email(session, session.get(ContactMessage, message_id))
+
+
+def send_contact_email(session: Session, contact: ContactMessage) -> bool:
+    """Email a contact message to CONTACT_EMAIL_TO and commit the outcome:
+    emailed_at when it went, one more email_attempts when it didn't. Also
+    used by the daily retry (app.email_retry). Returns whether it went."""
     to = os.environ.get("CONTACT_EMAIL_TO")
     if not to:
-        logger.warning("CONTACT_EMAIL_TO isn't set; contact message %s not emailed", message_id)
-        return
+        logger.warning("CONTACT_EMAIL_TO isn't set; contact message %s not emailed", contact.id)
+        return False
 
-    with Session(engine) as session:
-        contact = session.get(ContactMessage, message_id)
-        reply_to = user_email or contact.contact_email
-        subject = f"[Profile Lab] Message from {reply_to or 'an anonymous visitor'}"
-        body = "\n".join(
-            [
-                contact.message,
-                "",
-                "---",
-                f"From: {reply_to or 'anonymous'}" + (f" (user {contact.user_id})" if contact.user_id else ""),
-                f"Page: {contact.page or 'unknown'}",
-                f"Browser: {contact.user_agent or 'unknown'}",
-                f"Sent: {contact.created_at:%Y-%m-%d %H:%M} UTC",
-                f"Message id: {contact.id}",
-            ]
-        )
-        try:
-            mailer.send_email(to, subject, body, reply_to=reply_to)
-        except Exception:
-            # Kept with emailed_at unset, so it can be found and re-sent.
-            logger.exception("Couldn't email contact message %s", message_id)
-            return
-        contact.emailed_at = datetime.now(timezone.utc)
+    user = session.get(User, contact.user_id) if contact.user_id else None
+    reply_to = (user.email if user else None) or contact.contact_email
+    subject = f"[Profile Lab] Message from {reply_to or 'an anonymous visitor'}"
+    body = "\n".join(
+        [
+            contact.message,
+            "",
+            "---",
+            f"From: {reply_to or 'anonymous'}" + (f" (user {contact.user_id})" if contact.user_id else ""),
+            f"Page: {contact.page or 'unknown'}",
+            f"Browser: {contact.user_agent or 'unknown'}",
+            f"Sent: {contact.created_at:%Y-%m-%d %H:%M} UTC",
+            f"Message id: {contact.id}",
+        ]
+    )
+    try:
+        mailer.send_email(to, subject, body, reply_to=reply_to)
+    except Exception:
+        # Kept with emailed_at unset, so the daily retry sends it.
+        logger.exception("Couldn't email contact message %s", contact.id)
+        contact.email_attempts += 1
         session.add(contact)
         session.commit()
+        return False
+    contact.emailed_at = datetime.now(timezone.utc)
+    session.add(contact)
+    session.commit()
+    return True

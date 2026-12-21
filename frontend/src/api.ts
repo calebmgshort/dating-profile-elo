@@ -790,6 +790,8 @@ export interface AdminOverview {
     votes: number;
     open_reports: number;
     messages_this_week: number;
+    // Emails to the admins that haven't gone out, from the last 30 days.
+    unsent: { contact_messages: number; report_alerts: number };
   };
   trend: { day: string; visitors: number; signups: number; votes: number }[];
   // Feedback, threads, moderation and account choices.

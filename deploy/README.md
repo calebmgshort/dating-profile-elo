@@ -33,6 +33,7 @@ of the system. `deploy.sh` and the services all act as `profilelab`.
 | `profilelab-migrate` | Brings the database up to the latest migration. Run by `deploy.sh` |
 | `profilelab-backup` (+ `.timer`) | Backs up the database and photos, nightly at 03:30 Pacific ([backup.sh](backup.sh)) |
 | `profilelab-report` (+ `.timer`) | Emails the weekly usage report, Mondays at 08:00 Pacific |
+| `profilelab-retry-emails` (+ `.timer`) | Re-sends contact messages and report alerts that weren't emailed to you, daily at 07:00 Pacific, for up to 7 days after each was sent. Never emails users |
 
 ## First-time setup
 
@@ -144,7 +145,7 @@ The file is readable only by root and the app, and never goes in git.
 
 ```bash
 sudo cp /srv/profilelab/deploy/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
-sudo systemctl enable profilelab && sudo systemctl enable --now profilelab-report.timer profilelab-backup.timer
+sudo systemctl enable profilelab && sudo systemctl enable --now profilelab-report.timer profilelab-backup.timer profilelab-retry-emails.timer
 sudo cp /srv/profilelab/deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 /srv/profilelab/deploy/deploy.sh
 ```
@@ -163,13 +164,14 @@ and check with `sudo systemctl start profilelab-backup`.
 
 | What | Command |
 |---|---|
-| Deploy the latest `main` | `ssh caleb@SERVER_IP /srv/profilelab/deploy/deploy.sh` |
+| Deploy the latest `main` | `ssh -t caleb@SERVER_IP /srv/profilelab/deploy/deploy.sh` (`-t` so `sudo` can ask for your password) |
 | API logs | `sudo journalctl -u profilelab -f` |
 | Web server logs | `sudo journalctl -u caddy -n 50` |
 | Is the API running? | `systemctl status profilelab` |
 | Run a backup now | `sudo systemctl start profilelab-backup && sudo journalctl -u profilelab-backup -n 20` |
 | See the timers | `systemctl list-timers 'profilelab-*'` |
 | Send the report now | `sudo systemctl start profilelab-report` |
+| Retry unsent emails now | `sudo systemctl start profilelab-retry-emails && sudo journalctl -u profilelab-retry-emails -n 5` |
 | Which migration the database is at | `cd /srv/profilelab/backend && sudo -u profilelab env $(sudo grep ^DATABASE_URL /etc/profilelab/profilelab.env) .venv/bin/alembic current` |
 | Migration logs | `sudo journalctl -u profilelab-migrate -n 50` |
 | Change a setting | `sudo nano /etc/profilelab/profilelab.env`, then `sudo systemctl restart profilelab` |
@@ -179,6 +181,16 @@ the database, runs migrations and restarts the API. Changes to the
 Caddyfile or the systemd files aren't copied by `deploy.sh`. Copy them by
 hand as in step 6, then `sudo systemctl daemon-reload` or
 `sudo systemctl reload caddy`.
+
+**One-time setup after a deploy.** Some changes need a command on the
+server once, after the deploy that brings them. Run each one when it first
+ships; a server set up from scratch with step 6 already has them all.
+
+| Shipped in | Run once |
+|---|---|
+| The daily email retry (`profilelab-retry-emails`) | `sudo cp /srv/profilelab/deploy/systemd/profilelab-retry-emails.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now profilelab-retry-emails.timer`, then check it's listed in `systemctl list-timers 'profilelab-*'` |
+
+Add a row here whenever a change needs one.
 
 **Schema changes** ship as migration files in `backend/alembic/versions/`.
 If a migration fails, the deploy stops with the old server still running.
