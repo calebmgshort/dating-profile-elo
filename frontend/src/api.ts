@@ -816,6 +816,11 @@ export interface AdminOverview {
     messages_this_week: number;
     // Emails to the admins that haven't gone out, from the last 30 days.
     unsent: { contact_messages: number; report_alerts: number };
+    // Requests that crashed in the last 7 days, most frequent kind first.
+    server_errors: {
+      total: number;
+      groups: { method: string; path: string; error: string; count: number; last_at: string }[];
+    };
   };
   trend: { day: string; visitors: number; signups: number; votes: number }[];
   // Feedback, threads, moderation and account choices.

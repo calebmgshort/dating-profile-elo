@@ -107,12 +107,10 @@ steps and config files are in [deploy/](deploy/README.md).
 
 ## Privacy and legal
 
-- [ ] **Privacy policy** covering accounts, photos, votes, feedback (stored
+- [x] **Privacy policy** covering accounts, photos, votes, feedback (stored
       with the sender's IP when logged out) and usage analytics. Include
-      what account deletion keeps. Written: `/privacy`
-      (`frontend/src/pages/PrivacyPage.tsx`). It says server logs are kept
-      about 30 days, which is only true once the "30-day log retention"
-      one-time step in `deploy/README.md` has been run: tick this then.
+      what account deletion keeps. `/privacy`
+      (`frontend/src/pages/PrivacyPage.tsx`); logs are kept 30 days.
 - [x] **Terms of use**, including the 18+ rule and the photo rules (no
       nudity, no children). `/terms` (`frontend/src/pages/TermsPage.tsx`);
       signup says signing up agrees to it.
@@ -131,7 +129,11 @@ steps and config files are in [deploy/](deploy/README.md).
 - [x] Clear out local test accounts and data. Start from an empty
       production database rather than copying `elo.db`. Checked 2026-12-18:
       the live database holds only your own account and its profiles.
-- [ ] Smoke test the live site: sign up, confirm the email, upload, submit a profile, vote,
+- [x] Smoke test the live site: sign up, confirm the email, upload, submit a profile, vote,
       send a contact message (and check the email arrives), delete an account.
-- [ ] Error monitoring or at least log retention (`journalctl -u profilelab` keeps logs; consider Sentry's free tier), so a 500 on the live site
-      gets noticed.
+      Done by hand 2026-12-22.
+- [x] Error monitoring or at least log retention (`journalctl -u profilelab` keeps logs; consider Sentry's free tier), so a 500 on the live site
+      gets noticed. Built in (`backend/app/server_errors.py`): every 500 is
+      recorded, emailed to the admins in a daily summary, and shown on the
+      Admin overview and in the weekly report. Needs the one-time
+      `profilelab-server-errors` step in `deploy/README.md` after deploying.

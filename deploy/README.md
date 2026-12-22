@@ -35,6 +35,7 @@ of the system. `deploy.sh` and the services all act as `profilelab`.
 | `profilelab-backup` (+ `.timer`) | Backs up the database and photos, nightly at 03:30 Pacific ([backup.sh](backup.sh)) |
 | `profilelab-report` (+ `.timer`) | Emails the weekly usage report, Mondays at 08:00 Pacific |
 | `profilelab-retry-emails` (+ `.timer`) | Re-sends contact messages and report alerts that weren't emailed to you, daily at 07:00 Pacific, for up to 7 days after each was sent. Never emails users |
+| `profilelab-server-errors` (+ `.timer`) | Emails you a summary of requests that crashed, daily at 07:05 Pacific when there are new ones, and deletes records of them older than 30 days ([server_errors.py](../backend/app/server_errors.py)) |
 | `profilelab-event-retention` (+ `.timer`) | Deletes usage events older than about 13 months, on the 1st of each month at 04:30 Pacific ([event_retention.py](../backend/app/event_retention.py)) |
 
 ## First-time setup
@@ -147,7 +148,7 @@ The file is readable only by root and the app, and never goes in git.
 
 ```bash
 sudo cp /srv/profilelab/deploy/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
-sudo systemctl enable profilelab && sudo systemctl enable --now profilelab-report.timer profilelab-backup.timer profilelab-retry-emails.timer profilelab-event-retention.timer
+sudo systemctl enable profilelab && sudo systemctl enable --now profilelab-report.timer profilelab-backup.timer profilelab-retry-emails.timer profilelab-event-retention.timer profilelab-server-errors.timer
 sudo cp /srv/profilelab/deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 sudo mkdir -p /etc/systemd/journald.conf.d && sudo cp /srv/profilelab/deploy/journald/profilelab-retention.conf /etc/systemd/journald.conf.d/ && sudo systemctl restart systemd-journald
 /srv/profilelab/deploy/deploy.sh
@@ -178,6 +179,7 @@ always match the site's.
 | See the timers | `systemctl list-timers 'profilelab-*'` |
 | Send the report now | `sudo systemctl start profilelab-report` |
 | Retry unsent emails now | `sudo systemctl start profilelab-retry-emails && sudo journalctl -u profilelab-retry-emails -n 5` |
+| Email the server error summary now | `sudo systemctl start profilelab-server-errors && sudo journalctl -u profilelab-server-errors -n 5` |
 | Delete old usage events now | `sudo systemctl start profilelab-event-retention && sudo journalctl -u profilelab-event-retention -n 5` |
 | Which migration the database is at | `cd /srv/profilelab/backend && sudo -u profilelab env $(sudo grep ^DATABASE_URL /etc/profilelab/profilelab.env) .venv/bin/alembic current` |
 | Migration logs | `sudo journalctl -u profilelab-migrate -n 50` |
@@ -198,6 +200,7 @@ ships; a server set up from scratch with step 6 already has them all.
 | The daily email retry (`profilelab-retry-emails`) | `sudo cp /srv/profilelab/deploy/systemd/profilelab-retry-emails.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now profilelab-retry-emails.timer`, then check it's listed in `systemctl list-timers 'profilelab-*'` |
 | Deleting old usage events (`profilelab-event-retention`) | `sudo cp /srv/profilelab/deploy/systemd/profilelab-event-retention.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now profilelab-event-retention.timer`, then check it's listed in `systemctl list-timers 'profilelab-*'` |
 | 30-day log retention | `sudo mkdir -p /etc/systemd/journald.conf.d && sudo cp /srv/profilelab/deploy/journald/profilelab-retention.conf /etc/systemd/journald.conf.d/ && sudo systemctl restart systemd-journald`, then `sudo caddy validate --config /srv/profilelab/deploy/Caddyfile --adapter caddyfile && sudo cp /srv/profilelab/deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy` |
+| The daily server error summary (`profilelab-server-errors`) | `sudo cp /srv/profilelab/deploy/systemd/profilelab-server-errors.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now profilelab-server-errors.timer`, then check it's listed in `systemctl list-timers 'profilelab-*'` |
 
 Add a row here whenever a change needs one.
 

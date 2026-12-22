@@ -70,7 +70,8 @@ export default function PrivacyPage() {
             </>,
             <>
               <strong>Server logs:</strong> like most websites, the server logs each request with your IP address,
-              the page asked for and your browser type, for security and fixing problems.
+              the page asked for and your browser type, for security and fixing problems. When a request fails
+              with an error, we also note what kind of request it was and the error, without your IP address.
             </>,
           ]}
         />
@@ -148,7 +149,7 @@ export default function PrivacyPage() {
           items={[
             <>Your account and what you've added: until you delete them or your account.</>,
             <>Usage analytics: 13 months, then deleted.</>,
-            <>Server logs: about 30 days.</>,
+            <>Server logs, and records of errors on the site: about 30 days.</>,
             <>Backups: up to 30 days. Anything deleted from the site is gone from backups within 30 days.</>,
             <>Contact messages and reports: kept, so we can follow up; see below for what account deletion removes.</>,
           ]}

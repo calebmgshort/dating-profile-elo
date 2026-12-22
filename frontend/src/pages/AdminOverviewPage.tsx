@@ -1,4 +1,5 @@
 import Alert from "@mui/material/Alert";
+import AlertTitle from "@mui/material/AlertTitle";
 import Box from "@mui/material/Box";
 import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
@@ -217,6 +218,34 @@ function UnsentEmailsAlert({ unsent }: { unsent: AdminOverview["now"]["unsent"] 
   );
 }
 
+// Requests that crashed with a 500 in the last 7 days (app.server_errors). A
+// summary is also emailed to you each morning; the tracebacks are in the
+// server log.
+function ServerErrorsAlert({ errors }: { errors: AdminOverview["now"]["server_errors"] }) {
+  if (!errors.total) return null;
+  const others = errors.total - errors.groups.reduce((sum, group) => sum + group.count, 0);
+  return (
+    <Alert severity="error">
+      <AlertTitle>
+        {errors.total} server {errors.total === 1 ? "error" : "errors"} in the last 7 days
+      </AlertTitle>
+      <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+        {errors.groups.map((group) => (
+          <li key={`${group.method} ${group.path} ${group.error}`}>
+            <Box component="code" sx={{ fontSize: "0.85em" }}>
+              {group.method} {group.path}
+            </Box>
+            : {group.error} ({group.count === 1 ? "once" : `${group.count} times`}, last{" "}
+            {new Date(group.last_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })})
+          </li>
+        ))}
+        {others > 0 && <li>and {others} more of other kinds</li>}
+      </Box>
+      Full details: <code>journalctl -u profilelab | grep -A30 Traceback</code> on the server.
+    </Alert>
+  );
+}
+
 export default function AdminOverviewPage() {
   const [week, setWeek] = useState<"this" | "last">("this");
   const [includeInternal, setIncludeInternal] = useState(false);
@@ -247,6 +276,7 @@ export default function AdminOverviewPage() {
 
   return (
     <Stack spacing={3}>
+      <ServerErrorsAlert errors={now.server_errors} />
       <UnsentEmailsAlert unsent={now.unsent} />
       <Section title="Right now" note="Everyone included, your own accounts too.">
         <Box

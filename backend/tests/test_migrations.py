@@ -92,3 +92,14 @@ def test_one_head():
     """Two migrations both following the same one (e.g. from two branches)
     must be put in order before deploying."""
     assert len(ScriptDirectory.from_config(_config()).get_heads()) == 1
+
+
+def test_0006_adds_the_server_error_table(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    with engine.begin() as connection:
+        command.upgrade(_config(connection), "0005")
+        assert "servererror" not in inspect(connection).get_table_names()
+    with engine.begin() as connection:
+        migrate(connection)
+    with engine.connect() as connection:
+        assert "servererror" in inspect(connection).get_table_names()

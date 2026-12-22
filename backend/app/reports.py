@@ -24,6 +24,7 @@ from sqlmodel import Session, col, or_, select
 
 from app import mailer
 from app.email_retry import Unsent, unsent_counts
+from app.server_errors import ErrorGroup, errors_between, format_group, group_errors
 from app.models import KARMA_TEST_LIMIT, SUBMITTED, Comparison, Event, Profile, User
 from app.feedback_metrics import Section, build_sections
 from app.pairing import active_voter_ids, ready_target
@@ -528,6 +529,21 @@ def _unsent_line(unsent: Unsent) -> str:
     )
 
 
+# The kinds of server error the report lists; the rest are only counted.
+ERROR_GROUPS_LISTED = 5
+
+
+def _server_error_lines(groups: list[ErrorGroup]) -> list[str]:
+    total = sum(group.count for group in groups)
+    if not total:
+        return ["  None this week."]
+    lines = [f"  {total} request{'' if total == 1 else 's'} failed. Details are on the Admin overview."]
+    lines += [f"    {format_group(group)}" for group in groups[:ERROR_GROUPS_LISTED]]
+    if len(groups) > ERROR_GROUPS_LISTED:
+        lines.append(f"    ...and {len(groups) - ERROR_GROUPS_LISTED} other kinds")
+    return lines
+
+
 def format_report(
     this: WeekStats,
     last: WeekStats,
@@ -537,6 +553,7 @@ def format_report(
     internal_included: bool,
     sections: list[Section] = (),
     unsent: Unsent = Unsent(),
+    server_errors: list[ErrorGroup] = (),
 ) -> str:
     lines = [
         f"Profile Lab: week of {this.week.label} (Pacific)",
@@ -612,6 +629,7 @@ def format_report(
             lines.append(f"  {section.note}")
         lines += _table(section.rows)
         lines += [f"  {line}" for line in section.lines]
+    lines += ["", "SERVER ERRORS", *_server_error_lines(list(server_errors))]
     lines += ["", "EMAILS TO YOU", f"  {_unsent_line(unsent)}"]
     lines += ["", f"Generated {now.astimezone(REPORT_TIMEZONE):%a %b %d %Y, %H:%M} Pacific."]
     return "\n".join(lines)
@@ -631,6 +649,7 @@ def build_report(session: Session, week: Week, now: datetime, include_internal: 
         include_internal,
         sections,
         unsent_counts(session, week.start, week.end),
+        group_errors(errors_between(session, week.start, week.end)),
     )
 
 

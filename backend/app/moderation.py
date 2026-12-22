@@ -41,7 +41,7 @@ def profile_shown(profile: Profile, owner: User) -> bool:
 # ---- emails ----
 
 
-def _send_to_admins(subject: str, body: str) -> bool:
+def send_to_admins(subject: str, body: str) -> bool:
     """Whether it reached at least one admin."""
     to = admin_emails()
     if not to:
@@ -111,7 +111,7 @@ def send_report_alert(session: Session, report: Report) -> bool:
             f"Review it: {site_url()}/admin/reports",
         ]
     )
-    if not _send_to_admins(f"[Profile Lab] Report: {preview}", body):
+    if not send_to_admins(f"[Profile Lab] Report: {preview}", body):
         report.email_attempts += 1
         session.add(report)
         session.commit()

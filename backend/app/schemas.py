@@ -599,6 +599,22 @@ class AdminUnsentEmails(SQLModel):
     report_alerts: int
 
 
+class AdminServerErrorGroup(SQLModel):
+    method: str
+    path: str
+    error: str
+    count: int
+    last_at: datetime
+
+
+class AdminServerErrors(SQLModel):
+    """Requests that crashed (app.server_errors) in the last
+    app.admin_stats.ERRORS_SHOWN_FOR, most frequent kind first."""
+
+    total: int
+    groups: list[AdminServerErrorGroup]
+
+
 class AdminNow(SQLModel):
     """The site right now, everyone included."""
 
@@ -610,6 +626,7 @@ class AdminNow(SQLModel):
     open_reports: int
     messages_this_week: int
     unsent: AdminUnsentEmails
+    server_errors: AdminServerErrors
 
 
 class AdminDay(SQLModel):

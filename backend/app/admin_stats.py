@@ -8,6 +8,7 @@ from sqlmodel import Session, col, func, select
 
 from app.models import REPORT_OPEN, SUBMITTED, Comparison, ContactMessage, Event, Profile, Report, User
 from app.email_retry import unsent_counts
+from app.server_errors import errors_between, group_errors
 from app.feedback_metrics import build_sections
 from app.reports import (
     FUNNEL_STEPS,
@@ -27,6 +28,8 @@ from app.reports import (
     would_pay,
 )
 from app.schemas import (
+    AdminServerErrorGroup,
+    AdminServerErrors,
     AdminUnsentEmails,
     AdminDay,
     AdminFlaggedUser,
@@ -47,6 +50,10 @@ TREND_DAYS = 30
 # Contact messages and report alerts that couldn't be emailed are shown on
 # the overview for this long after they were saved.
 UNSENT_SHOWN_FOR = timedelta(days=30)
+# Server errors from this long ago are shown on the overview, at most
+# ERROR_GROUPS_SHOWN kinds of them.
+ERRORS_SHOWN_FOR = timedelta(days=7)
+ERROR_GROUPS_SHOWN = 5
 
 def _top(counter: Counter) -> list[NamedCount]:
     return [NamedCount(name=name, count=count) for name, count in counter.most_common(TOP)]
@@ -77,7 +84,14 @@ def _now_counts(session: Session) -> AdminNow:
             select(func.count()).select_from(ContactMessage).where(ContactMessage.created_at >= week_ago)
         ),
         unsent=AdminUnsentEmails(**vars(unsent_counts(session, now - UNSENT_SHOWN_FOR, now))),
+        server_errors=_server_errors(session, now),
     )
+
+
+def _server_errors(session: Session, now: datetime) -> AdminServerErrors:
+    errors = errors_between(session, now - ERRORS_SHOWN_FOR, now)
+    groups = group_errors(errors)[:ERROR_GROUPS_SHOWN]
+    return AdminServerErrors(total=len(errors), groups=[AdminServerErrorGroup(**vars(g)) for g in groups])
 
 
 def _trend(session: Session, today: date, exclusions: Exclusions) -> list[AdminDay]:

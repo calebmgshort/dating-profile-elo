@@ -1,0 +1,9 @@
+[Unit]
+Description=Email a summary of new server errors every morning, Pacific time
+
+[Timer]
+OnCalendar=*-*-* 07:05:00 America/Los_Angeles
+Persistent=true
+
+[Install]
+WantedBy=timers.target

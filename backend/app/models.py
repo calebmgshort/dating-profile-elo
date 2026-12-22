@@ -445,3 +445,21 @@ class Notification(SQLModel, table=True):
     # other way (moderation outcomes). None for kinds that aren't emailed.
     emailed_at: datetime | None = None
 
+
+
+class ServerError(SQLModel, table=True):
+    """A request that crashed with a 500 (app.server_errors). The full
+    traceback is only in the server log; this is what's needed to notice it:
+    no IP address or account. Emailed to the admins in a daily summary, and
+    deleted after app.server_errors.KEEP_FOR, like the logs."""
+
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    occurred_at: datetime = Field(default_factory=_utcnow, index=True)
+    method: str
+    # The route's pattern (/profiles/{profile_id}), not the address asked
+    # for, so ids aren't kept and the same bug adds up under one name.
+    path: str
+    # The exception's type and the start of its message.
+    error: str
+    # When the daily summary that included it reached an admin.
+    emailed_at: datetime | None = None
