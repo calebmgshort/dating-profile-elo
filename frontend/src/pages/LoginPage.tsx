@@ -179,6 +179,20 @@ export default function LoginPage() {
             {mode === "login" ? "Log in" : "Sign up"}
           </Button>
 
+          {mode === "signup" && (
+            <Typography variant="body2" color="text.secondary" align="center">
+              By signing up you confirm you're 18 or older and agree to the{" "}
+              <Link component={RouterLink} to="/terms" target="_blank">
+                Terms of use
+              </Link>{" "}
+              and{" "}
+              <Link component={RouterLink} to="/privacy" target="_blank">
+                Privacy policy
+              </Link>
+              .
+            </Typography>
+          )}
+
           <Typography variant="body2" align="center">
             {mode === "login" ? "Need an account? " : "Already have an account? "}
             <Link

@@ -109,15 +109,22 @@ steps and config files are in [deploy/](deploy/README.md).
 
 - [ ] **Privacy policy** covering accounts, photos, votes, feedback (stored
       with the sender's IP when logged out) and usage analytics. Include
-      what account deletion keeps.
-- [ ] **Terms of use**, including the 18+ rule and the photo rules (no
-      nudity, no children).
-- [ ] Link both from the footer (`Footer` in `frontend/src/App.tsx`).
-- [ ] **Analytics consent.** Respect `navigator.globalPrivacyControl`, and
+      what account deletion keeps. Written: `/privacy`
+      (`frontend/src/pages/PrivacyPage.tsx`). It says server logs are kept
+      about 30 days, which is only true once the "30-day log retention"
+      one-time step in `deploy/README.md` has been run: tick this then.
+- [x] **Terms of use**, including the 18+ rule and the photo rules (no
+      nudity, no children). `/terms` (`frontend/src/pages/TermsPage.tsx`);
+      signup says signing up agrees to it.
+- [x] Link both from the footer (`Footer` in `frontend/src/App.tsx`).
+- [x] **Analytics consent.** Respect `navigator.globalPrivacyControl`, and
       for EU visitors either show a consent banner or skip `track()` until
-      they consent.
-- [ ] A way to report a profile or photo that breaks the rules, and a plan
-      for acting on reports.
+      they consent. Done in `frontend/src/visit.ts`: Global Privacy Control
+      means no analytics; a European time zone gets a banner and nothing is
+      kept until yes; anyone can turn it off on `/privacy`.
+- [x] A way to report a profile or photo that breaks the rules, and a plan
+      for acting on reports. Reports are emailed to `ADMIN_EMAILS` (retried
+      daily), and the admin acts on them from Admin > Reports.
 
 ## Before announcing it
 

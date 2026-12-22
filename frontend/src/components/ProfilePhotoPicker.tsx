@@ -13,10 +13,12 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Grid from "@mui/material/Grid";
 import IconButton from "@mui/material/IconButton";
+import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 
 import { ApiError, type LibraryPhoto, type Profile, type ProfilePhoto, listLibrary, setProfilePhotos } from "../api";
 import AuthImage from "./AuthImage";
@@ -197,7 +199,11 @@ function LibraryDialog({
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
           <Typography variant="body2" color="text.secondary">
             Pick up to {room} more. They're added in the order you pick them. Nudity and
-            children are prohibited.
+            children are prohibited (see the{" "}
+            <Link component={RouterLink} to="/terms" target="_blank">
+              photo rules
+            </Link>
+            ).
           </Typography>
           <PhotoUploadButton
             data-track="photo_picker_upload"

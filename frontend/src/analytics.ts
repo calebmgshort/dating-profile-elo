@@ -4,7 +4,7 @@
 // backend/app/routers/events.py; the server records the events that matter
 // most (signups, votes, ...) itself.
 import { API_URL, getAuthToken } from "./api";
-import { isInternal, touchSession, visitorId, visitStartedThisPageLoad } from "./visit";
+import { analyticsAllowed, isInternal, onConsentChange, touchSession, visitorId, visitStartedThisPageLoad } from "./visit";
 
 // Mirrors EventName in backend/app/schemas.py.
 type EventName = "page_view" | "click";
@@ -51,6 +51,9 @@ function externalReferrer(): string | null {
 }
 
 export function track(name: EventName, properties: Record<string, unknown> = {}): void {
+  if (!analyticsAllowed()) {
+    return;
+  }
   const sessionId = touchSession();
   const token = getAuthToken();
   if (sessionId !== queueSessionId || token !== queueToken) {
@@ -121,6 +124,13 @@ function trackClick(event: MouseEvent): void {
   }
   track("click", properties);
 }
+
+// Saying no drops anything not sent yet.
+onConsentChange(() => {
+  if (!analyticsAllowed()) {
+    queue = [];
+  }
+});
 
 // Capturing, so it sees the click before any handler can stop it.
 document.addEventListener("click", trackClick, { capture: true });

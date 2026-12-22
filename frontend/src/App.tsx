@@ -38,6 +38,7 @@ import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate }
 import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { NotificationsProvider } from "./notifications";
+import AnalyticsConsentBanner from "./components/AnalyticsConsentBanner";
 import Logo from "./components/Logo";
 import NotificationsMenu from "./components/NotificationsMenu";
 import VerifyEmailBanner from "./components/VerifyEmailBanner";
@@ -52,11 +53,13 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import GiveFeedbackPage from "./pages/GiveFeedbackPage";
 import HomePage from "./pages/HomePage";
 import HowItWorksPage from "./pages/HowItWorksPage";
+import PrivacyPage from "./pages/PrivacyPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
 import ProfileEditPage from "./pages/ProfileEditPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import StorePage from "./pages/StorePage";
+import TermsPage from "./pages/TermsPage";
 import UnsubscribePage from "./pages/UnsubscribePage";
 import UserPage from "./pages/UserPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
@@ -360,6 +363,12 @@ function Footer() {
         <Link component={RouterLink} to={contactLink(location.pathname)} variant="body2" color="text.secondary" underline="hover">
           Contact
         </Link>
+        <Link component={RouterLink} to="/privacy" variant="body2" color="text.secondary" underline="hover">
+          Privacy
+        </Link>
+        <Link component={RouterLink} to="/terms" variant="body2" color="text.secondary" underline="hover">
+          Terms
+        </Link>
       </Stack>
     </Box>
   );
@@ -431,6 +440,8 @@ function AppShell() {
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/contact" element={<ContactPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
             <Route path="/unsubscribe" element={<UnsubscribePage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -513,6 +524,7 @@ function AppShell() {
         </Box>
       </Container>
       <Footer />
+      <AnalyticsConsentBanner />
     </Box>
   );
 }

@@ -1,4 +1,4 @@
-import { isInternal, touchSession, visitorId } from "./visit";
+import { analyticsAllowed, isInternal, touchSession, visitorId } from "./visit";
 
 export const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
@@ -186,9 +186,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set("Authorization", `Bearer ${authToken}`);
   }
   // So events the server records itself (a signup, a vote) join up with the
-  // page views and clicks that led to them.
-  headers.set("X-Visitor-Id", visitorId());
-  headers.set("X-Session-Id", touchSession());
+  // page views and clicks that led to them, if analytics are allowed.
+  if (analyticsAllowed()) {
+    headers.set("X-Visitor-Id", visitorId());
+    headers.set("X-Session-Id", touchSession());
+  }
   if (isInternal()) {
     headers.set("X-Analytics-Internal", "1");
   }
