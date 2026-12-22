@@ -324,9 +324,7 @@ math generally), recompute every profile's rating from the stored votes:
 ## Deploying
 
 The live site runs on one small server. [deploy/README.md](deploy/README.md)
-is the setup guide and day-to-day reference, and
-[DEPLOYMENT_TODO.md](DEPLOYMENT_TODO.md) lists what's still to do before
-and after launch.
+is the setup guide and day-to-day reference.
 
 ## API
 

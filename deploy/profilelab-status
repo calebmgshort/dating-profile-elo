@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """Read-only report on the live server's settings and data, for checking
-DEPLOYMENT_TODO.md without a sudo password.
+them without a sudo password.
 
 Installed root-owned at /usr/local/bin/profilelab-status, and allowed for
 `caleb` without a password by /etc/sudoers.d/profilelab-status (see

@@ -574,8 +574,8 @@ returning users):
 - 10 users
 
 Breaking even is the longer-term goal. To make it concrete, write the actual
-monthly hosting cost into `DEPLOYMENT_TODO.md` when deploying. At these
-prices, a cost of $10–25 a month is two to five $5 packs a month.
+monthly hosting cost down once deployed. At these prices, a cost of $10–25 a
+month is two to five $5 packs a month.
 
 ## Out of scope
 
