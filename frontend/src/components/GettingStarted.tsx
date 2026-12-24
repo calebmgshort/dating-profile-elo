@@ -45,6 +45,8 @@ export function gettingStartedSteps(props: {
   // Has written feedback on someone's profile.
   givenFeedback: boolean;
   onNewProfile: () => void;
+  // Opens "Tell us about you" (aboutYou.tsx).
+  onAboutYou: () => void;
 }): Step[] | null {
   const { user, profiles } = props;
   const drafts = profiles.filter((p) => p.status === "draft");
@@ -59,6 +61,16 @@ export function gettingStartedSteps(props: {
         </>
       ),
       done: user.email_verified,
+    },
+    {
+      title: "Tell us about you",
+      description: "Your gender and birth date, so we can show how different people vote. Nobody sees your birth date.",
+      done: user.gender !== null && user.birth_date !== null,
+      action: (
+        <Button size="small" variant="outlined" data-track="checklist_about_you" onClick={props.onAboutYou}>
+          Tell us about you
+        </Button>
+      ),
     },
     {
       title: "Build a profile",
@@ -120,6 +132,7 @@ export default function GettingStarted(props: {
   profiles: Profile[];
   givenFeedback: boolean;
   onNewProfile: () => void;
+  onAboutYou: () => void;
   onHide: () => void;
 }) {
   const steps = gettingStartedSteps(props);

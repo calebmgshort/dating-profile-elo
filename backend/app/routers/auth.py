@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlmodel import Session, func, select
 
+from app.about_you import check_details, has_details
 from app.account_deletion import delete_account
 from app.analytics import Visit, get_visit, record_event
 from app.auth import (
@@ -259,8 +260,10 @@ def update_current_user(
     visit: Visit = Depends(get_visit),
 ):
     """Change the username, the email notification setting or whether the
-    account is public. Choosing public or private here, either way, also
+    account is public, or give the gender and birth date asked after signup
+    (app.about_you). Choosing public or private here, either way, also
     answers the top-half question for good."""
+    check_details(current_user, body.gender, body.birth_date, date.today())
     if body.username is not None:
         set_username(session, current_user, check_username(session, body.username, current_user))
     if body.email_notifications is not None:
@@ -275,6 +278,13 @@ def update_current_user(
         )
         current_user.is_public = body.is_public
         current_user.visibility_chosen_at = datetime.now(timezone.utc)
+    had_details = has_details(current_user)
+    if body.gender is not None:
+        current_user.gender = body.gender
+    if body.birth_date is not None:
+        current_user.birth_date = body.birth_date
+    if not had_details and has_details(current_user):
+        record_event(session, visit, "about_you_saved", current_user.id, where=body.about_you_where)
     session.add(current_user)
     session.commit()
     session.refresh(current_user)

@@ -17,10 +17,8 @@ import { type FormEvent, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
-import { ageOn } from "../age";
+import { MINIMUM_AGE, ageOn } from "../age";
 import { ApiError, GENDER_LABELS, type Gender } from "../api";
-
-const MINIMUM_AGE = 18;
 
 export default function LoginPage() {
   const { login, signup } = useAuth();

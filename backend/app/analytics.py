@@ -46,6 +46,8 @@ ServerEventName = Literal[
     # Account settings (docs/design/qualitative-feedback.md, "Metrics").
     "visibility_chosen",
     "email_notifications_changed",
+    # Gender and birth date, the first time both are in (app.about_you).
+    "about_you_saved",
 ]
 
 _BROWSER_ID = re.compile(r"[0-9a-f]{32}")

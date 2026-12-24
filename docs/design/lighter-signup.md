@@ -1,6 +1,6 @@
 # Design: a lighter sign-up, and a way out of every email
 
-Status: planned, 2026-12-23. Built so far: the email footer and List-Unsubscribe.
+Status: planned, 2026-12-23. Built so far: the email footer and List-Unsubscribe; optional gender and birth date; the "Tell us about you" dialog and gate.
 
 ## Why
 

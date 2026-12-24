@@ -31,6 +31,11 @@ class AccountUpdate(SQLModel):
     # Where is_public was chosen, for the metrics: the Account page, or the
     # one-time question when a private profile first reaches the top half.
     source: Literal["account", "top_half_question"] = "account"
+    # Asked after signup (app.about_you). Once set, they can't change.
+    gender: Gender | None = None
+    birth_date: date | None = None
+    # What opened the "Tell us about you" dialog, for the metrics.
+    about_you_where: Literal["compare", "give_feedback", "new_profile", "checklist", "account", "api"] = "account"
 
 
 class AccountDelete(SQLModel):

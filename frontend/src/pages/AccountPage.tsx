@@ -16,6 +16,7 @@ import Typography from "@mui/material/Typography";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
+import { hasDetails, useAboutYou } from "../aboutYou";
 import { useAuth } from "../AuthContext";
 import { ApiError, GENDER_LABELS, updateAccount } from "../api";
 
@@ -24,6 +25,7 @@ const NOT_GIVEN = "Not given yet";
 
 export default function AccountPage() {
   const { user } = useAuth();
+  const { askAboutYou } = useAboutYou();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const { hash } = useLocation();
 
@@ -48,6 +50,13 @@ export default function AccountPage() {
               label="Birth date"
               value={user.birth_date ? new Date(`${user.birth_date}T00:00`).toLocaleDateString() : NOT_GIVEN}
             />
+            {!hasDetails(user) && (
+              <Box sx={{ pt: 1 }}>
+                <Button size="small" variant="outlined" data-track="account_about_you" onClick={() => askAboutYou("account")}>
+                  Tell us about you
+                </Button>
+              </Box>
+            )}
           </Stack>
         </Paper>
 

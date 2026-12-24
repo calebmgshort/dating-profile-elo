@@ -24,6 +24,7 @@ import Typography from "@mui/material/Typography";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
+import { useAboutYou } from "../aboutYou";
 import { ageOn } from "../age";
 import {
   ApiError,
@@ -289,6 +290,7 @@ export default function HomePage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, refreshUser } = useAuth();
+  const { askAboutYou } = useAboutYou();
   // Arrived from the link in the verification email, or from setting a new
   // password with the one in the reset email.
   const [emailConfirmed, setEmailConfirmed] = useState(false);
@@ -350,7 +352,9 @@ export default function HomePage() {
     }
   };
 
-  const openNew = () => {
+  const openNew = async () => {
+    // A profile starts from its owner's gender and age.
+    if (!(await askAboutYou("new_profile"))) return;
     setLabel("");
     setDialogOpen(true);
   };
@@ -373,7 +377,7 @@ export default function HomePage() {
     !checklistHiddenNow &&
     user !== null &&
     profiles !== null &&
-    gettingStartedSteps({ user, profiles, givenFeedback, onNewProfile: () => {} }) !== null;
+    gettingStartedSteps({ user, profiles, givenFeedback, onNewProfile: () => {}, onAboutYou: () => {} }) !== null;
 
   const photosButton = (
     <Button startIcon={<PhotoLibraryIcon />} data-track="home_photos" onClick={() => setPhotosOpen(true)}>
@@ -417,6 +421,7 @@ export default function HomePage() {
           profiles={profiles}
           givenFeedback={givenFeedback}
           onNewProfile={openNew}
+          onAboutYou={() => askAboutYou("checklist")}
           onHide={() => setChecklistHiddenNow(true)}
         />
       )}

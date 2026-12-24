@@ -3,12 +3,12 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session, col, or_, select
 
+from app.about_you import get_ready_user, get_user_with_details
 from app.account_deletion import strip_rated_profile
 from app.allocation import KarmaTestLimitHit, allocate, karma_tests, take_back
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
-from app.email_verification import get_verified_user
 from app.models import DELETED, DRAFT, SUBMITTED, Photo, Profile, ProfilePhoto, User
 from app.moderation import is_admin, profile_shown
 from app.profile_views import CARD_FIELDS, RankContext, missing_for_submission, ordered_photo_links, to_read
@@ -118,7 +118,8 @@ def list_my_profiles(
 def create_profile(
     profile_in: ProfileCreate,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    # Starts from the owner's gender and age, so it needs them.
+    current_user: User = Depends(get_user_with_details),
     visit: Visit = Depends(get_visit),
 ):
     profile = Profile(
@@ -318,7 +319,7 @@ def list_versions(
 def submit_profile(
     profile_id: str,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_verified_user),
+    current_user: User = Depends(get_ready_user),
     visit: Visit = Depends(get_visit),
 ):
     """Submit a draft for rating: it enters the comparison pool and is

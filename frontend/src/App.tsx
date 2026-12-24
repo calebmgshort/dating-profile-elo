@@ -37,6 +37,7 @@ import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate }
 
 import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
+import { AboutYouGate, AboutYouProvider } from "./aboutYou";
 import { NotificationsProvider } from "./notifications";
 import AnalyticsConsentBanner from "./components/AnalyticsConsentBanner";
 import Logo from "./components/Logo";
@@ -465,7 +466,9 @@ function AppShell() {
               path="/give-feedback"
               element={
                 <RequireAuth>
-                  <GiveFeedbackPage />
+                  <AboutYouGate where="give_feedback" doing="give feedback">
+                    <GiveFeedbackPage />
+                  </AboutYouGate>
                 </RequireAuth>
               }
             />
@@ -473,7 +476,9 @@ function AppShell() {
               path="/compare"
               element={
                 <RequireAuth>
-                  <ComparePage />
+                  <AboutYouGate where="compare" doing="vote">
+                    <ComparePage />
+                  </AboutYouGate>
                 </RequireAuth>
               }
             />
@@ -532,9 +537,11 @@ function AppShell() {
 export default function App() {
   return (
     <AuthProvider>
-      <NotificationsProvider>
-        <AppShell />
-      </NotificationsProvider>
+      <AboutYouProvider>
+        <NotificationsProvider>
+          <AppShell />
+        </NotificationsProvider>
+      </AboutYouProvider>
     </AuthProvider>
   );
 }

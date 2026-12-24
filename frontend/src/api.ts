@@ -181,6 +181,16 @@ export class ApiError extends Error {
   }
 }
 
+// The 409 the server answers when gender and birth date are needed and not
+// in yet (backend app/about_you.py). The app opens the "Tell us about you"
+// dialog on it; see aboutYou.tsx.
+const ABOUT_YOU_NEEDED = "about_you_needed";
+let onAboutYouNeeded: (() => void) | null = null;
+
+export function setAboutYouNeededHandler(handler: (() => void) | null) {
+  onAboutYouNeeded = handler;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (authToken) {
@@ -202,6 +212,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       (body && typeof body === "object" && "detail" in body
         ? String((body as { detail?: unknown }).detail)
         : null) ?? response.statusText;
+    if (response.status === 409 && message === ABOUT_YOU_NEEDED) {
+      onAboutYouNeeded?.();
+      throw new ApiError(409, "Tell us a little about yourself first.");
+    }
     throw new ApiError(response.status, message);
   }
   if (response.status === 204) {
@@ -495,7 +509,14 @@ export interface AccountChanges {
   is_public?: boolean;
   // Where is_public was chosen, for the metrics.
   source?: "account" | "top_half_question";
+  // Asked after signup; once given, they can't change.
+  gender?: Gender;
+  birth_date?: string;
+  // What opened the "Tell us about you" dialog, for the metrics.
+  about_you_where?: AboutYouWhere;
 }
+
+export type AboutYouWhere = "compare" | "give_feedback" | "new_profile" | "checklist" | "account" | "api";
 
 export function updateAccount(changes: AccountChanges): Promise<User> {
   return request<User>("/auth/me", jsonBody("PATCH", changes));
