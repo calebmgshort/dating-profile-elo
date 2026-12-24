@@ -147,13 +147,38 @@ vote so far.
      as long as they're needed. A restart resets the count, which is fine for
      a speed bump.
 6. The page shows **pending karma** (held votes × `KARMA_PER_VOTE_CAST`) where
-   it shows karma for users.
+   it shows karma for users. It also says the votes don't count yet (see
+   *Saying that held votes don't count yet*).
+
+### Saying that held votes don't count yet
+
+From the first vote, the page says plainly that held votes don't count yet.
+That's honest: people are giving their time, and finding out later that 40
+votes never counted would feel like a trick. It's also the best reason to
+sign up, because it shows exactly what signing up gets them.
+
+- **A line next to the vote count, always visible** (not a pop-up on each
+  vote):
+  - guest: "12 votes · they'll count once you sign up"
+  - signed up but unverified: "12 votes · confirm your email and they'll
+    count"
+
+  The line has a tooltip: "Votes are kept for 30 days."
+- **After verification**, once: "Your 12 votes now count, and you've earned
+  12 karma." This confirms the signup worked. Show it on the page they land
+  on after clicking the link (or after login, for an already-verified
+  account). Use the number of votes actually applied, since dropped ones
+  aren't counted.
+- **Held for review:** the line reads "Some of your votes are being checked
+  before they count", as below. The after-verification message counts only
+  the votes that were applied.
 
 ### Nudges to sign up
 
-- **After 10 held votes, once:** a card above the pair: "You've earned 10
-  karma. Sign up to keep it and get your own profile rated." The voter can
-  dismiss it and keep voting.
+- **After 10 held votes, once:** a card above the pair: "Your 10 votes and
+  10 karma are waiting. Sign up to make them count and get your own profile
+  rated. Votes are kept for 30 days." The voter can dismiss it and keep
+  voting.
 - **"Give feedback" under each card** reads "Sign up to give feedback" for a
   guest. If they type a draft first, it's kept in localStorage and offered
   back on the feedback page after verification. It's posted under their
@@ -208,6 +233,11 @@ Then it deletes the applied and dropped `HeldVote` rows and the now-empty
 counts applied and dropped. It does all of this in one transaction. A guest
 has at most 100 held votes, so this is quick enough to run inside the
 request.
+
+It returns the counts: applied, dropped, and still held for review. The
+`/auth/verify-email` and `/auth/login` responses include them as
+`held_votes`, so the page can say "Your 12 votes now count" with the real
+number.
 
 **Refactor needed:** pull the rating, comparison-writing and karma part of
 `create_comparison` (`routers/comparisons.py`) into
@@ -419,8 +449,13 @@ Frontend:
   account is verified and its votes are applied.
 - `api.ts`: send `X-Guest-Token` on comparison, signup and login calls.
 - `App.tsx`: /compare no longer requires login.
-- `ComparePage.tsx`: guest mode (pending karma, the 10-vote card, signup at
-  the limit, "Sign up to give feedback").
+- `ComparePage.tsx`: guest mode:
+  - pending karma, and the "they'll count once you sign up" line
+  - the 10-vote card
+  - signup at the limit
+  - "Sign up to give feedback"
+- `VerifyEmailPage.tsx` and `LoginPage.tsx`: "Your 12 votes now count", from
+  the response's `held_votes`.
 - `HomePage.tsx`: "Start voting" call to action.
 - `GettingStarted.tsx`: "Vote" no longer waits for "Confirm your email".
 - `PrivacyPage.tsx`: the guest token and held votes (what, why, 30 days).
@@ -455,6 +490,9 @@ Docs: README (`/compare` row in the routes table, the Compare paragraph),
 - **Cleanup:** expiry deletes old unclaimed guests and keeps linked ones.
   Account deletion removes the account's guests.
 - **Migrations:** `test_migrations` covers 0007.
+- **Counts after verification:** `/auth/verify-email` and `/auth/login`
+  return the applied, dropped and held-for-review counts. Applied doesn't
+  include dropped votes.
 - **Trolling checks:** each check flags a batch built to fail it, and passes
   a batch of ordinary votes. A flagged guest's votes aren't applied at
   verification or login, and the account gets no karma for them. Apply then
