@@ -42,7 +42,8 @@ API sits under `/api` (`/api/auth/me` and so on).
 | `DELETE /replies/{id}` | required, author only | delete your reply |
 | `GET /notifications` | required | the latest 30, with unread counts |
 | `POST /notifications/read` | required | `{ids?, feedback_ids?, all?}` |
-| `POST /notifications/unsubscribe` | none | `{token}` from an email's link: turns notification emails off |
+| `POST /notifications/unsubscribe` | none | `{token}` from the link at the foot of every email to a user: turns feedback emails off |
+| `POST /notifications/unsubscribe/one-click?token=` | none | the same, for the `List-Unsubscribe` header on feedback emails (RFC 8058): the mail app posts here itself; the form body is ignored; 204 |
 | `POST` · `DELETE /feedback/{id}/helpful` | required, owner only | mark or unmark helpful |
 | `POST /reports` | required | `{target_type: "profile" \| "user" \| "feedback", target_id, text}` (feedback: only on your own profile) (1-2000 characters); emailed to every admin; changes nothing by itself; reporting the same thing again while it's open does nothing; 400 for your own |
 | `GET /admin/reports?status=open\|resolved` | admins only | open reports oldest first, or the latest resolved ones, with the reported card |

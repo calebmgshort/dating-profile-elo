@@ -6,7 +6,8 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models import FeedbackReply, Notification, User
-from app.notifications import EMAIL_INTERVAL, send_due_emails, unsubscribe_token
+from app.notifications import EMAIL_INTERVAL, send_due_emails
+from app.user_emails import unsubscribe_token
 from tests.helpers import auth, create_profile, signup_body
 
 ADMIN_EMAIL = "boss@example.com"

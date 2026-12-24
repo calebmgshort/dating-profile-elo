@@ -8,15 +8,11 @@ Moderation outcomes are emailed straight away by app.moderation, whatever
 the email setting, so they're stored as already emailed."""
 import asyncio
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 
-import jwt
 from sqlalchemy import Engine
 from sqlmodel import Session, col, select
 
-from app import mailer
-from app.auth import ALGORITHM, SECRET_KEY
 from app.models import (
     EMAILED_KINDS,
     NOTIFY_FEEDBACK,
@@ -33,6 +29,7 @@ from app.models import (
     Report,
     User,
 )
+from app.user_emails import send_to_user, site_url
 
 logger = logging.getLogger(__name__)
 
@@ -46,10 +43,6 @@ QUOTE_LENGTH = 300
 
 def _utc(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
-
-
-def site_url() -> str:
-    return os.environ.get("SITE_URL", "http://localhost:5173").rstrip("/")
 
 
 # ---- making them ----
@@ -144,19 +137,6 @@ def describe(session: Session, notification: Notification) -> tuple[str, str]:
 # ---- the hourly email digest ----
 
 
-def unsubscribe_token(user_id: str) -> str:
-    """For the link in every notification email. Signed with its own key, so
-    it can never be used to log in, and it never expires."""
-    return jwt.encode({"unsubscribe": user_id}, SECRET_KEY + ":unsubscribe", algorithm=ALGORITHM)
-
-
-def user_for_unsubscribe(token: str) -> str | None:
-    try:
-        return jwt.decode(token, SECRET_KEY + ":unsubscribe", algorithms=[ALGORITHM]).get("unsubscribe")
-    except jwt.PyJWTError:
-        return None
-
-
 def _quote(text: str | None) -> list[str]:
     if not text:
         return []
@@ -210,9 +190,7 @@ def send_due_emails(session: Session, now: datetime) -> int:
             *[line for n in notifications for line in _digest_lines(session, n)],
             f"Read and reply: {site_url()}/feedback",
             "",
-            "You get at most one of these emails an hour. To stop them, open this link:",
-            f"{site_url()}/unsubscribe?token={unsubscribe_token(user.id)}",
-            "or turn them off on your Account page.",
+            "You get at most one of these emails an hour.",
         ]
         subject = (
             "[Profile Lab] " + describe(session, notifications[0])[0]
@@ -220,7 +198,7 @@ def send_due_emails(session: Session, now: datetime) -> int:
             else f"[Profile Lab] {count} new things about your feedback"
         )
         try:
-            mailer.send_email(user.email, subject, "\n".join(body))
+            send_to_user(user, subject, body, list_unsubscribe=True)
         except Exception:
             logger.exception("Couldn't send notification email to user %s", user_id)
             continue

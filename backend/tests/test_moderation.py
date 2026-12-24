@@ -305,6 +305,11 @@ def test_warning_emails_the_account_and_tells_each_reporter(anon_client, session
     assert "have warned them" in told[0]["body"]
     # The warning itself is between the admin and the account.
     assert "Please keep your bio civil." not in told[0]["body"]
+    # Emails to users end with the footer; the admins' don't.
+    for email in (*warned, *told):
+        assert "Manage your emails: https://site.example/account#emails" in email["body"]
+    alerts = [e for e in sent_emails if e["to"] == ADMIN_EMAIL]
+    assert alerts and all("Manage your emails" not in e["body"] for e in alerts)
     # Nothing changes for the profile.
     assert anon_client.get("/auth/me", headers=auth(owner)).status_code == 200
     assert profile["id"] in {p.id for p in votable_profiles(session, _me(anon_client, fresh_token(anon_client))["id"])}

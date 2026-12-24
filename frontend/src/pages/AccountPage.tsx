@@ -13,8 +13,8 @@ import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { type FormEvent, useState } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { type FormEvent, useEffect, useState } from "react";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
 import { ApiError, GENDER_LABELS, updateAccount } from "../api";
@@ -22,6 +22,12 @@ import { ApiError, GENDER_LABELS, updateAccount } from "../api";
 export default function AccountPage() {
   const { user } = useAuth();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const { hash } = useLocation();
+
+  // "Manage your emails" at the foot of every email links here as #emails.
+  useEffect(() => {
+    if (user && hash === "#emails") document.getElementById("emails")?.scrollIntoView({ behavior: "smooth" });
+  }, [user, hash]);
 
   if (!user) return null;
 
@@ -238,7 +244,7 @@ function EmailNotificationsSetting() {
   };
 
   return (
-    <Stack spacing={1}>
+    <Stack id="emails" spacing={1} sx={{ scrollMarginTop: 16 }}>
       {error && <Alert severity="error">{error}</Alert>}
       <FormControlLabel
         control={
@@ -251,6 +257,10 @@ function EmailNotificationsSetting() {
         }
         label="Email me when I get feedback or replies"
       />
+      <Typography variant="body2" color="text.secondary">
+        Emails about your account itself, like confirming your address, a password change or a message from the
+        moderators, are always sent.
+      </Typography>
     </Stack>
   );
 }

@@ -33,8 +33,8 @@ def sent_emails_fixture(monkeypatch, verification_emails):
     # want it set it themselves.
     monkeypatch.delenv("AUTO_VERIFY_EMAILS", raising=False)
 
-    def fake_send(to, subject, body, reply_to=None):
-        email = {"to": to, "subject": subject, "body": body, "reply_to": reply_to}
+    def fake_send(to, subject, body, reply_to=None, headers=None):
+        email = {"to": to, "subject": subject, "body": body, "reply_to": reply_to, "headers": headers}
         (verification_emails if subject == email_verification.SUBJECT else sent).append(email)
 
     monkeypatch.setattr(mailer, "send_email", fake_send)

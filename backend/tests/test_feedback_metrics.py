@@ -6,7 +6,7 @@ import pytest
 
 from app.feedback_metrics import build_sections
 from app.models import Feedback, Profile
-from app.notifications import unsubscribe_token
+from app.user_emails import unsubscribe_token
 from app.reports import build_report, local_today, week_containing
 from tests.helpers import auth, create_profile, fresh_token, signup_body
 
