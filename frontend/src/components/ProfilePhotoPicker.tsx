@@ -36,6 +36,17 @@ export default function ProfilePhotoPicker({ profileId, photos, onChange }: Prop
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // With nothing in the library, "Add photos" goes straight to the file
+  // picker: an empty library dialog is just a detour. Null until known.
+  const [libraryEmpty, setLibraryEmpty] = useState<boolean | null>(null);
+  // The row being dragged, to reorder by drag and drop.
+  const [dragging, setDragging] = useState<number | null>(null);
+
+  useEffect(() => {
+    listLibrary()
+      .then((library) => setLibraryEmpty(library.length === 0))
+      .catch(() => setLibraryEmpty(false));
+  }, []);
 
   // Every edit is the whole new list, saved at once.
   const save = async (next: { photo_id: string; caption: string | null }[]) => {
@@ -59,26 +70,48 @@ export default function ProfilePhotoPicker({ profileId, photos, onChange }: Prop
     save(next);
   };
 
+  const room = MAX_PHOTOS - photos.length;
+
+  // The photos land on this profile in the order they were picked.
+  const addUploaded = (uploaded: LibraryPhoto[]) => {
+    if (uploaded.length === 0) return;
+    setLibraryEmpty(false);
+    save([...current, ...uploaded.map((photo) => ({ photo_id: photo.id, caption: null }))].slice(0, MAX_PHOTOS));
+  };
+
+  const addButton = (big: boolean) => {
+    const props = {
+      variant: big ? ("contained" as const) : ("outlined" as const),
+      size: big ? ("large" as const) : ("small" as const),
+      startIcon: <AddPhotoAlternateIcon />,
+      disabled: busy || room <= 0 || libraryEmpty === null,
+      children: big ? "Add your photos" : "Add photos",
+    };
+    return libraryEmpty ? (
+      <PhotoUploadButton
+        {...props}
+        data-track={big ? "photo_picker_upload_first" : "photo_picker_upload_direct"}
+        maxFiles={room}
+        onAllUploaded={addUploaded}
+        onError={setError}
+      />
+    ) : (
+      <Button {...props} data-track="photo_picker_open" onClick={() => setLibraryOpen(true)} />
+    );
+  };
+
   return (
     <Box>
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
         <Typography variant="subtitle1" fontWeight={600}>
           Photos ({photos.length}/{MAX_PHOTOS})
         </Typography>
-        <Button
-          variant="outlined"
-          size="small"
-          startIcon={<AddPhotoAlternateIcon />}
-          disabled={busy || photos.length >= MAX_PHOTOS}
-          data-track="photo_picker_open"
-          onClick={() => setLibraryOpen(true)}
-        >
-          Add photos
-        </Button>
+        {photos.length > 0 && addButton(false)}
       </Stack>
 
       <Typography variant="caption" color="text.secondary">
-        The first photo is your cover — it's what people see first, so it matters most.
+        The first photo is your cover — it's what people see first, so it matters most. Drag photos
+        to reorder them.
       </Typography>
 
       {error && (
@@ -89,11 +122,37 @@ export default function ProfilePhotoPicker({ profileId, photos, onChange }: Prop
 
       <Stack spacing={2} sx={{ mt: 2 }}>
         {photos.map((photo, i) => (
-          <Stack key={photo.photo_id} direction="row" spacing={2} alignItems="flex-start">
-            <AuthImage
-              photoId={photo.photo_id}
-              sx={{ width: 96, height: 128, borderRadius: 2, flexShrink: 0 }}
-            />
+          <Stack
+            key={photo.photo_id}
+            direction="row"
+            spacing={2}
+            alignItems="flex-start"
+            onDragOver={(e) => {
+              if (dragging !== null) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragging !== null && dragging !== i) move(dragging, i);
+              setDragging(null);
+            }}
+            sx={{ opacity: dragging === i ? 0.4 : 1 }}
+          >
+            {/* The photo is the handle: dragging it moves the row. */}
+            <Box
+              draggable={!busy}
+              title="Drag to reorder"
+              onDragStart={(e) => {
+                setDragging(i);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragEnd={() => setDragging(null)}
+              sx={{ flexShrink: 0, cursor: busy ? undefined : "grab" }}
+            >
+              <AuthImage
+                photoId={photo.photo_id}
+                sx={{ width: 96, height: 128, borderRadius: 2, pointerEvents: "none" }}
+              />
+            </Box>
             <Box sx={{ flex: 1 }}>
               <TextField
                 fullWidth
@@ -137,9 +196,16 @@ export default function ProfilePhotoPicker({ profileId, photos, onChange }: Prop
           </Stack>
         ))}
         {photos.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
-            No photos yet — add a few to see the card come together.
-          </Typography>
+          <Stack
+            alignItems="center"
+            spacing={1.5}
+            sx={{ py: 4, border: "2px dashed", borderColor: "divider", borderRadius: 2, textAlign: "center" }}
+          >
+            {addButton(true)}
+            <Typography variant="body2" color="text.secondary">
+              Pick up to {MAX_PHOTOS}. The first one is your cover.
+            </Typography>
+          </Stack>
         )}
       </Stack>
 
@@ -147,7 +213,7 @@ export default function ProfilePhotoPicker({ profileId, photos, onChange }: Prop
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
         selectedIds={new Set(photos.map((p) => p.photo_id))}
-        room={MAX_PHOTOS - photos.length}
+        room={room}
         onAdd={(photoIds) => {
           setLibraryOpen(false);
           save([...current, ...photoIds.map((photo_id) => ({ photo_id, caption: null }))]);

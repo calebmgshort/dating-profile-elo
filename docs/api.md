@@ -20,14 +20,14 @@ API sits under `/api` (`/api/auth/me` and so on).
 | `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public account: anyone, private: logged-in voters), never once an admin suspended its owner; admins see any photo on a submitted profile |
 | `GET /profiles` | optional | leaderboard: top-half submitted profiles of public accounts, plus your own |
 | `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
-| `POST /profiles` | required | `{label, ...card fields}` → new draft |
+| `POST /profiles` | required | `{label?, ...card fields}` → new draft; no label names it "Profile N", and no age starts it at the owner's |
 | `GET /profiles/{id}` | optional | owner: any status but deleted; others: a public account's submitted profile in the top half only, unless its owner is suspended; admins: any submitted profile |
 | `PATCH /profiles/{id}` | required, owner only | `label` any time; card fields drafts only (409 otherwise) |
 | `PUT /profiles/{id}/photos` | required, owner only | drafts only: `{photos: [{photo_id, caption}]}` in display order |
 | `DELETE /profiles/{id}` | required, owner only | a draft is removed; a submitted profile is stripped and hidden for good (its votes still count for others) |
 | `POST /profiles/{id}/duplicate` | required, owner only | new draft with the same content and (shared) photos, recording the original as its previous version |
 | `GET /profiles/{id}/versions` | required, owner only | every version of the profile, oldest first; deleted ones left out |
-| `POST /profiles/{id}/submit` | required, owner only | draft → submitted: enters the pool, locked from here on |
+| `POST /profiles/{id}/submit` | required, owner only | `{use_karma?}` (optional body). Draft → submitted: enters the pool, locked from here on. With `use_karma: true`, every vote's worth of karma in the wallet is allocated to it as well |
 | `POST /profiles/{id}/allocation` | required, owner only | `{currency: "karma" \| "credits", votes}`: moves that many votes' worth from the wallet to the profile; switching currency returns the other's unspent allocation first; 409 if the wallet is short or karma already funds another profile |
 | `DELETE /profiles/{id}/allocation` | required, owner only | returns the unspent allocation to the wallet |
 | `POST /contact` | optional | `{message, contact_email?, page?}` — saved, then emailed to `CONTACT_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |

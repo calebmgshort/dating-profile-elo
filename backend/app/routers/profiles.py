@@ -9,10 +9,17 @@ from app.allocation import KarmaTestLimitHit, allocate, karma_tests, take_back
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import get_session
-from app.models import DELETED, DRAFT, SUBMITTED, Photo, Profile, ProfilePhoto, User
+from app.models import DELETED, DRAFT, KARMA, SUBMITTED, VOTE_COST, Photo, Profile, ProfilePhoto, User, age_on
 from app.moderation import is_admin, profile_shown
 from app.profile_views import CARD_FIELDS, RankContext, missing_for_submission, ordered_photo_links, to_read
-from app.schemas import AllocationCreate, ProfileCreate, ProfilePhotosSet, ProfileRead, ProfileUpdate
+from app.schemas import (
+    AllocationCreate,
+    ProfileCreate,
+    ProfilePhotosSet,
+    ProfileRead,
+    ProfileSubmit,
+    ProfileUpdate,
+)
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -70,6 +77,19 @@ def _clean_label(label: str | None) -> str:
     return label
 
 
+def _default_label(user: User, session: Session) -> str:
+    """"Profile N" for a new profile created without a label, so a first
+    profile needs no naming. N counts the owner's profiles, skipping any
+    number already in use as a label."""
+    labels = session.exec(
+        select(Profile.label).where(Profile.owner_id == user.id, Profile.status != DELETED)
+    ).all()
+    n = len(labels) + 1
+    while f"Profile {n}" in labels:
+        n += 1
+    return f"Profile {n}"
+
+
 @router.get("", response_model=list[ProfileRead])
 def list_leaderboard(
     session: Session = Depends(get_session),
@@ -123,9 +143,11 @@ def create_profile(
     visit: Visit = Depends(get_visit),
 ):
     profile = Profile(
-        **profile_in.model_dump(exclude={"label", "gender"}),
+        **profile_in.model_dump(exclude={"label", "gender", "age"}),
         gender=profile_in.gender or current_user.gender,
-        label=_clean_label(profile_in.label),
+        # Omitted: the owner's own age today.
+        age=profile_in.age if profile_in.age is not None else age_on(current_user.birth_date, _utcnow().date()),
+        label=(profile_in.label or "").strip() or _default_label(current_user, session),
         owner_id=current_user.id,
     )
     session.add(profile)
@@ -321,9 +343,12 @@ def submit_profile(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_ready_user),
     visit: Visit = Depends(get_visit),
+    submission: ProfileSubmit | None = None,
 ):
     """Submit a draft for rating: it enters the comparison pool and is
-    locked for good, so every vote it gets is about the same profile."""
+    locked for good, so every vote it gets is about the same profile. With
+    use_karma, all the karma in the wallet goes onto it too, so a new user's
+    first profile gets votes without having to learn about allocating."""
     profile = _get_owned_draft(profile_id, current_user, session)
     missing = missing_for_submission(profile, session)
     if missing:
@@ -334,7 +359,19 @@ def submit_profile(
     profile.status = SUBMITTED
     profile.submitted_at = profile.updated_at = _utcnow()
     session.add(profile)
-    record_event(session, visit, "profile_submitted", current_user.id)
+
+    karma_votes = current_user.karma // VOTE_COST[KARMA] if submission and submission.use_karma else 0
+    if karma_votes:
+        try:
+            allocate(session, current_user, profile, KARMA, karma_votes)
+        except KarmaTestLimitHit:
+            # Submitting still goes ahead; the profile just starts unfunded.
+            record_event(
+                session, visit, "karma_test_limit_hit", current_user.id,
+                karma_tests_active=len(karma_tests(session, current_user)),
+            )
+            karma_votes = 0
+    record_event(session, visit, "profile_submitted", current_user.id, karma_allocated=karma_votes)
     session.commit()
     session.refresh(profile)
     return to_read(profile, session, current_user)

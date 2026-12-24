@@ -74,7 +74,7 @@ export function gettingStartedSteps(props: {
     },
     {
       title: "Build a profile",
-      description: "Upload your photos, pick and order them, then add a name, age and bio, just like on a dating app.",
+      description: "Add your photos, a name and an age. A bio and the rest are optional.",
       done: profiles.length > 0,
       action: (
         <Button size="small" variant="outlined" data-track="checklist_new_profile" onClick={props.onNewProfile}>
@@ -103,8 +103,8 @@ export function gettingStartedSteps(props: {
     {
       title: "Vote or give feedback",
       description:
-        "Each vote earns you karma to put on your own profile so it gets votes. Giving helpful feedback " +
-        "gets your own profiles feedback sooner.",
+        "Each vote earns you karma, which you can add to your profile from its page to get it more votes. " +
+        "Giving helpful feedback gets your own profiles feedback sooner.",
       done: user.votes_cast > 0 || props.givenFeedback,
       action: (
         <Stack direction="row" spacing={1}>

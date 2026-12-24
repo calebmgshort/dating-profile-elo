@@ -291,6 +291,7 @@ export function getProfile(profileId: string): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}`);
 }
 
+/** A blank label lets the server name it "Profile N". */
 export function createProfile(label: string, fields: Partial<CardFields> = {}): Promise<Profile> {
   return request<Profile>("/profiles", jsonBody("POST", { label, ...fields }));
 }
@@ -350,8 +351,9 @@ export function getUserPage(username: string): Promise<UserPage> {
   return request<UserPage>(`/users/${encodeURIComponent(username)}`);
 }
 
-export function submitProfile(profileId: string): Promise<Profile> {
-  return request<Profile>(`/profiles/${profileId}/submit`, { method: "POST" });
+/** With useKarma, all the karma in the wallet goes onto the profile too. */
+export function submitProfile(profileId: string, useKarma = false): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}/submit`, jsonBody("POST", { use_karma: useKarma }));
 }
 
 // ---- karma and credits ----

@@ -151,7 +151,8 @@ def clean_languages(languages: list[str]) -> list[str]:
 
 
 class ProfileCreate(SQLModel):
-    label: str
+    # Omitted or blank: "Profile N" (routers/profiles.py, _default_label).
+    label: str = ""
     display_name: str = ""
     # Omitted: the owner's own gender.
     gender: Gender | None = None
@@ -303,6 +304,12 @@ class UserPageRead(SQLModel):
 class AllocationCreate(SQLModel):
     currency: Literal["karma", "credits"]
     votes: int
+
+
+class ProfileSubmit(SQLModel):
+    # Put every vote's worth of karma in the wallet onto the profile as it's
+    # submitted.
+    use_karma: bool = False
 
 
 class KarmaRules(SQLModel):

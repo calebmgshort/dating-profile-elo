@@ -1,3 +1,6 @@
+from datetime import date
+
+from app.models import age_on
 from tests.helpers import auth, create_draft, create_profile, fresh_token, upload_photo
 
 
@@ -14,8 +17,22 @@ def test_new_profile_is_an_unrated_draft(client):
     assert draft["label"] == "variant"
 
 
-def test_label_is_required(client):
-    response = client.post("/profiles", json={"label": "  "})
+def test_a_profile_made_without_a_label_is_named_profile_n(client):
+    token = fresh_token(client)
+    first = client.post("/profiles", json={}, headers=auth(token)).json()
+    second = client.post("/profiles", json={"label": "  "}, headers=auth(token)).json()
+    assert (first["label"], second["label"]) == ("Profile 1", "Profile 2")
+
+    # Deleted profiles aren't counted, and a number still in use is skipped.
+    assert client.delete(f"/profiles/{first['id']}", headers=auth(token)).status_code == 204
+    third = client.post("/profiles", json={}, headers=auth(token)).json()
+    assert third["label"] == "Profile 3"
+
+
+def test_label_cant_be_cleared(client):
+    token = fresh_token(client)
+    draft = create_draft(client, token)
+    response = client.patch(f"/profiles/{draft['id']}", json={"label": "  "}, headers=auth(token))
     assert response.status_code == 400
 
 
@@ -134,9 +151,20 @@ def test_draft_can_be_deleted(client):
 # ---- submitting ----
 
 
+def test_new_profile_starts_at_its_owners_age_unless_given_one(client):
+    token = fresh_token(client)
+    birth_date = date.fromisoformat(client.get("/auth/me", headers=auth(token)).json()["birth_date"])
+    default = client.post("/profiles", json={}, headers=auth(token)).json()
+    explicit = client.post("/profiles", json={"age": 25}, headers=auth(token)).json()
+    assert default["age"] == age_on(birth_date, date.today())
+    assert explicit["age"] == 25
+
+
 def test_submit_requires_name_age_and_a_photo(client):
     token = fresh_token(client)
     draft = client.post("/profiles", json={"label": "empty"}, headers=auth(token)).json()
+    # It starts at the owner's age; clear that to see it asked for.
+    client.patch(f"/profiles/{draft['id']}", json={"age": None}, headers=auth(token))
 
     response = client.post(f"/profiles/{draft['id']}/submit", headers=auth(token))
     assert response.status_code == 400
