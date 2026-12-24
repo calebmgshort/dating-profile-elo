@@ -1,6 +1,5 @@
-import hashlib
 import io
-import re
+from datetime import date
 from uuid import uuid4
 
 from PIL import Image
@@ -16,37 +15,43 @@ def _tiny_png() -> bytes:
 TINY_PNG = _tiny_png()
 
 
-# The demographics every signup needs, for tests that don't care about them.
-SIGNUP_DEMOGRAPHICS = {"gender": "male", "birth_date": "1995-06-15"}
-
-
-def username_for(email: str) -> str:
-    """A valid username, different for every email: the start of its local
-    part, plus a short hash of the whole address."""
-    local = re.sub(r"[^A-Za-z0-9_]", "_", email.split("@")[0])[:12]
-    return f"{local}_{hashlib.sha1(email.encode()).hexdigest()[:7]}"
+# What the conftest about_you fixture gives every new account, as if it had
+# answered "Tell us about you".
+DEFAULT_GENDER = "male"
+DEFAULT_BIRTH_DATE = date(1995, 6, 15)
 
 
 def signup_body(email: str, password: str = "password123", **overrides) -> dict:
-    """Public, as the API defaults to; pass is_public=False for a private
-    account."""
-    return {
-        "email": email, "password": password, "username": username_for(email), "is_public": True,
-        **SIGNUP_DEMOGRAPHICS, **overrides,
-    }
+    """The sign-up form: email, password and the 18+ checkbox. Account
+    choices come after, through account()."""
+    return {"email": email, "password": password, "adult_and_agrees": True, **overrides}
 
 
 def auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def fresh_token(client, **overrides) -> str:
-    response = client.post(
-        "/auth/signup",
-        json=signup_body(f"user-{uuid4().hex}@example.com", **overrides),
-    )
-    assert response.status_code == 200
-    return response.json()["access_token"]
+def account(client, token: str, **changes) -> dict:
+    """Change account settings (PATCH /auth/me): username, is_public,
+    email_notifications, as a new user would after signing up."""
+    response = client.patch("/auth/me", json=changes, headers=auth(token))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def signup(client, email: str, password: str = "password123", **changes) -> dict:
+    """Sign up, then make any account changes. Returns the signup response
+    (token and user), with the user as it is after the changes."""
+    response = client.post("/auth/signup", json=signup_body(email, password))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    if changes:
+        body["user"] = account(client, body["access_token"], **changes)
+    return body
+
+
+def fresh_token(client, **changes) -> str:
+    return signup(client, f"user-{uuid4().hex}@example.com", **changes)["access_token"]
 
 
 def upload_photo(client, token: str) -> dict:

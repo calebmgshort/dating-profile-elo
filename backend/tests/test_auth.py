@@ -129,25 +129,39 @@ def test_uploaded_photo_lands_in_the_uploaders_library_only(client):
     assert other_library == []
 
 
-def test_signup_records_gender_and_birth_date(client):
-    body = client.post(
-        "/auth/signup",
-        json=signup_body("demo@example.com", gender="non-binary", birth_date="2000-02-29"),
-    ).json()
-    assert body["user"]["gender"] == "non-binary"
-    assert body["user"]["birth_date"] == "2000-02-29"
+def test_signup_needs_only_email_password_and_the_checkbox(client, no_details):
+    response = client.post(
+        "/auth/signup", json={"email": "new@example.com", "password": "password123", "adult_and_agrees": True}
+    )
+    assert response.status_code == 200, response.text
+    user = response.json()["user"]
+    # Asked later (app.about_you), or a default changed on /account.
+    assert (user["gender"], user["birth_date"]) == (None, None)
+    assert (user["is_public"], user["email_notifications"]) == (True, True)
+    assert user["username"]
 
 
-@pytest.mark.parametrize("missing", ["gender", "birth_date"])
-def test_signup_requires_gender_and_birth_date(client, missing):
-    body = signup_body("missing@example.com")
-    del body[missing]
-    assert client.post("/auth/signup", json=body).status_code == 422
+@pytest.mark.parametrize("checkbox", [False, None])
+def test_signup_refuses_without_the_checkbox(client, checkbox):
+    body = {"email": "kid@example.com", "password": "password123"}
+    if checkbox is not None:
+        body["adult_and_agrees"] = checkbox
+    response = client.post("/auth/signup", json=body)
+    assert response.status_code == 400
+    assert "18 or older" in response.json()["detail"]
+    assert client.post(
+        "/auth/login", json={"email": "kid@example.com", "password": "password123"}
+    ).status_code == 401
 
 
-def test_signup_rejects_unknown_gender(client):
-    response = client.post("/auth/signup", json=signup_body("odd@example.com", gender="other"))
-    assert response.status_code == 422
+def test_signup_ignores_the_fields_it_used_to_ask_for(client, no_details):
+    body = signup_body("old@example.com", username="chosen_name", gender="female", birth_date="1990-01-01",
+                       is_public=False, email_notifications=False)
+    user = client.post("/auth/signup", json=body).json()["user"]
+    assert user["username"] != "chosen_name"
+    assert (user["gender"], user["birth_date"], user["is_public"], user["email_notifications"]) == (
+        None, None, True, True
+    )
 
 
 def _years_ago(years: int) -> date:
@@ -158,28 +172,30 @@ def _years_ago(years: int) -> date:
         return date(today.year - years, 2, 28)
 
 
-def test_signup_rejects_anyone_under_18(client):
+def _new_token(client) -> str:
+    return client.post("/auth/signup", json=signup_body("new@example.com")).json()["access_token"]
+
+
+def _about_you(client, token, **fields):
+    return client.patch("/auth/me", json=fields, headers={"Authorization": f"Bearer {token}"})
+
+
+def test_about_you_records_gender_and_birth_date(client, no_details):
+    response = _about_you(client, _new_token(client), gender="non-binary", birth_date="2000-02-29")
+    assert (response.json()["gender"], response.json()["birth_date"]) == ("non-binary", "2000-02-29")
+
+
+def test_about_you_rejects_unknown_gender(client, no_details):
+    assert _about_you(client, _new_token(client), gender="other").status_code == 422
+
+
+def test_about_you_rejects_anyone_under_18(client, no_details):
     turns_18_tomorrow = (_years_ago(18) + timedelta(days=1)).isoformat()
-    response = client.post(
-        "/auth/signup", json=signup_body("kid@example.com", birth_date=turns_18_tomorrow)
-    )
-    assert response.status_code == 403
-    assert client.post(
-        "/auth/login", json={"email": "kid@example.com", "password": "password123"}
-    ).status_code == 401
+    assert _about_you(client, _new_token(client), birth_date=turns_18_tomorrow).status_code == 403
 
 
-def test_signup_accepts_someone_turning_18_today(client):
-    response = client.post(
-        "/auth/signup", json=signup_body("adult@example.com", birth_date=_years_ago(18).isoformat())
-    )
-    assert response.status_code == 200
-
-
-def test_signup_rejects_a_future_birth_date(client):
-    future = (date.today() + timedelta(days=1)).isoformat()
-    response = client.post("/auth/signup", json=signup_body("future@example.com", birth_date=future))
-    assert response.status_code == 400
+def test_about_you_accepts_someone_turning_18_today(client, no_details):
+    assert _about_you(client, _new_token(client), birth_date=_years_ago(18).isoformat()).status_code == 200
 
 
 def test_age_on_counts_whole_years():

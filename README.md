@@ -80,10 +80,10 @@ and find out which one works best.
   accounts in the top half of all rated profiles (the bottom 50% never
   appear), ranked by rating, with a `~95%` confidence range shown as a bar
   (`rating ± 1.96 × RD`). Accounts are public unless their owner chooses
-  private, at signup or on `/account`; a private account's profiles are still
-  compared and rated, but only their owner sees where they rank. A private
-  owner is asked once, on a profile's page, when it first has a ready result
-  in the top half.
+  private on `/account`; a private account's profiles are still compared and
+  rated, but only their owner sees where they rank. A private owner who has
+  never chosen (accounts from before sign-up stopped asking) is asked once,
+  on a profile's page, when it first has a ready result in the top half.
 - **User pages** (`/u/:username`): a public account's submitted profiles, all
   of them, with ratings only for those in the top half.
 - **Versions**: duplicating a profile records which one it came from, and
@@ -120,7 +120,12 @@ and find out which one works best.
   doing (totals right now, the last 30 days day by day, and the weekly usage
   report's numbers for this or last week), the reports, a searchable list of
   accounts, and the Contact page's messages.
-- **Accounts**: just an email and a password. Auth is a JWT bearer token
+- **Accounts**: just an email and a password, plus a checkbox for being 18
+  or older and agreeing to the Terms. The username is made up
+  (`quiet_otter_42`) and can be changed; gender and birth date are asked in
+  a "Tell us about you" dialog the first time someone votes, gives feedback
+  or makes a profile, and the server holds those back until they're in
+  (`app/about_you.py`, docs/design/lighter-signup.md). Auth is a JWT bearer token
   handed out on signup/login and sent as `Authorization: Bearer <token>` on
   every subsequent request; the frontend stores it in `localStorage`. Images
   are fetched with the token too, since draft photos are private.
@@ -135,7 +140,7 @@ and find out which one works best.
 | `/how-it-works` | anyone     | Explains the rating math (Glicko + the voter-aware extension) and shows the simulator's calibration results |
 | `/u/:username` | anyone      | A public account's page: its submitted profiles, rated ones in the top half with their rating |
 | `/contact`  | anyone         | Send a bug report or suggestion; it's saved and emailed to the site owner |
-| `/account`  | logged in only | Username, public or private, email setting, delete account |
+| `/account`  | logged in only | Username, gender and birth date (asked once), public or private, email setting, delete account |
 | `/admin` | admins only | The Admin tab. Overview: the site right now, the last 30 days day by day, and the weekly usage report's numbers for this or last week |
 | `/admin/reports` | admins only | Open reports, oldest first, and resolved ones, with what to do about each |
 | `/admin/users` | admins only | Every account, newest first, searchable by username or email, with its profiles, votes, wallet, reports and warnings |

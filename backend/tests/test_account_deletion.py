@@ -64,7 +64,11 @@ def test_deletion_requires_login(client):
 
 
 def test_account_keeps_only_gender_and_birth_month(client, session):
-    token, user_id = _signup(client, gender="female", birth_date="1995-06-15")
+    token, user_id = _signup(client)
+    user = session.get(User, user_id)
+    user.gender, user.birth_date = "female", date(1995, 6, 15)
+    session.add(user)
+    session.commit()
     _delete(client, token)
 
     user = session.get(User, user_id)

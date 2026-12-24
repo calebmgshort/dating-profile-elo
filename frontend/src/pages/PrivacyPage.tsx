@@ -22,7 +22,7 @@ export default function PrivacyPage() {
   );
 
   return (
-    <LegalPage title="Privacy policy" updated="December 22, 2026">
+    <LegalPage title="Privacy policy" updated="December 24, 2026">
       <LegalSection title="Who we are">
         <P>
           Profile Lab (profilelaboratory.com) is run by Caleb Short, an individual in Washington State, USA. For any
@@ -35,8 +35,9 @@ export default function PrivacyPage() {
           items={[
             <>
               <strong>Your account:</strong> your email address, your password (stored only as a one-way hash, never
-              readable), your username, gender and birth date, and your choices: whether your account is public, and
-              whether to get emails about feedback.
+              readable), your username (made up for you at sign-up, until you change it), your gender and birth date
+              (asked the first time you vote, give feedback or make a profile), and your choices: whether your account
+              is public, and whether to get emails about feedback.
             </>,
             <>
               <strong>Photos you upload.</strong> They're resized, and their hidden data (such as where and with what

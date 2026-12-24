@@ -16,11 +16,10 @@ class LoginRequest(SQLModel):
 
 
 class SignupRequest(LoginRequest):
-    username: str
-    gender: Gender
-    birth_date: date
-    email_notifications: bool = True
-    is_public: bool = True
+    # The one checkbox on the form: "I'm 18 or older and agree to the Terms
+    # of use and Privacy policy". Everything else is asked later or has a
+    # default (docs/design/lighter-signup.md).
+    adult_and_agrees: bool = False
 
 
 class AccountUpdate(SQLModel):

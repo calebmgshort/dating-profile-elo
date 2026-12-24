@@ -24,7 +24,7 @@ from app.email_verification import (
     send_verification_email_now,
     user_for_token,
 )
-from app.models import MINIMUM_AGE, Comparison, User, age_on
+from app.models import MINIMUM_AGE, Comparison, User
 from app.moderation import is_admin
 from app.password_reset import (
     InvalidResetToken,
@@ -46,7 +46,7 @@ from app.schemas import (
     VerifyEmailRequest,
 )
 from app.storage import delete_photo_file
-from app.usernames import check_username, set_username
+from app.usernames import check_username, made_up_username, set_username
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -77,32 +77,24 @@ def signup(
 ):
     email = _normalize_email(user_in.email)
     check_new_password(user_in.password)
-    if user_in.birth_date > date.today():
-        raise HTTPException(status_code=400, detail="Birth date can't be in the future")
-    if age_on(user_in.birth_date, date.today()) < MINIMUM_AGE:
+    if not user_in.adult_and_agrees:
         raise HTTPException(
-            status_code=403, detail=f"You must be at least {MINIMUM_AGE} to sign up"
+            status_code=400,
+            detail=f"You must be {MINIMUM_AGE} or older and agree to the Terms of use to sign up",
         )
 
     existing = session.exec(select(User).where(User.email == email)).first()
     if existing is not None:
         raise HTTPException(status_code=400, detail="An account with that email already exists")
-    username = check_username(session, user_in.username)
+    # Made up for them, so the first email can greet them by it; they can
+    # change it in "Tell us about you" or on /account. Gender and birth date
+    # are asked the first time they're needed (app.about_you).
+    username = made_up_username(session)
 
-    user = User(
-        email=email,
-        password_hash=hash_password(user_in.password),
-        gender=user_in.gender,
-        birth_date=user_in.birth_date,
-        email_notifications=user_in.email_notifications,
-        is_public=user_in.is_public,
-    )
+    user = User(email=email, password_hash=hash_password(user_in.password))
     auto_verified = auto_verify(user, datetime.now(timezone.utc))
     set_username(session, user, username)
-    # What they chose at signup, for the weekly report.
-    record_event(
-        session, visit, "signup", user.id, is_public=user.is_public, email_notifications=user.email_notifications
-    )
+    record_event(session, visit, "signup", user.id)
     session.commit()
     session.refresh(user)
     if not auto_verified:

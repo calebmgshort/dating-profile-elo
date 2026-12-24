@@ -476,15 +476,13 @@ export function sendContactMessage(details: ContactMessage): Promise<void> {
 
 // ---- auth ----
 
+// The whole sign-up form. A username is made up, gender and birth date are
+// asked when first needed (aboutYou.tsx), and the rest are defaults.
 export interface SignupDetails {
   email: string;
   password: string;
-  username: string;
-  gender: Gender;
-  // ISO date, e.g. "1995-06-15".
-  birth_date: string;
-  email_notifications: boolean;
-  is_public: boolean;
+  // "I'm 18 or older and agree to the Terms of use and Privacy policy".
+  adult_and_agrees: boolean;
 }
 
 export function signup(details: SignupDetails): Promise<AuthResponse> {

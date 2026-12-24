@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from app.models import FeedbackReply, Notification, User
 from app.notifications import EMAIL_INTERVAL, send_due_emails
 from app.user_emails import unsubscribe_token
-from tests.helpers import auth, create_profile, signup_body
+from tests.helpers import auth, create_profile, signup, signup_body
 
 ADMIN_EMAIL = "boss@example.com"
 
@@ -236,7 +236,7 @@ def test_read_notifications_and_edits_arent_emailed(anon_client, engine, pair, s
 
 
 def test_no_emails_when_turned_off(anon_client, sent_emails):
-    owner = _signup(anon_client, "quiet@example.com", email_notifications=False)
+    owner = signup(anon_client, "quiet@example.com", email_notifications=False)["access_token"]
     profile = create_profile(anon_client, token=owner)
     writer = _signup(anon_client, "w@example.com")
     anon_client.post(f"/profiles/{profile['id']}/feedback", json={"text": "Hi"}, headers=auth(writer))

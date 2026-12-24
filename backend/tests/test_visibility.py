@@ -1,7 +1,7 @@
 """Public and private accounts, user pages, the top-half question and
 version history (docs/design/qualitative-feedback.md, section 2)."""
 from app.models import Profile, User
-from tests.helpers import auth, create_draft, create_profile, fresh_token, signup_body
+from tests.helpers import account, auth, create_draft, create_profile, fresh_token, signup
 
 
 def _me(client, token):
@@ -22,13 +22,10 @@ def _beat(client, winner, loser, voter_token):
 # ---- the account setting ----
 
 
-def test_accounts_are_public_unless_signup_says_otherwise(anon_client):
-    body = signup_body("loud@example.com")
-    del body["is_public"]
-    assert anon_client.post("/auth/signup", json=body).json()["user"]["is_public"] is True
-
-    quiet = anon_client.post("/auth/signup", json=signup_body("quiet@example.com", is_public=False))
-    assert quiet.json()["user"]["is_public"] is False
+def test_accounts_start_public_and_can_go_private(anon_client):
+    body = signup(anon_client, "loud@example.com")
+    assert body["user"]["is_public"] is True
+    assert account(anon_client, body["access_token"], is_public=False)["is_public"] is False
 
 
 def test_visibility_can_be_changed_and_records_the_choice(anon_client, session):
@@ -120,8 +117,19 @@ def _make_ready(session, profile_id):
     session.commit()
 
 
+def _private_since_signup(client, session) -> str:
+    """An account from before signup stopped asking: private, and never
+    chosen since. New accounts start public, so only these are asked."""
+    token = fresh_token(client)
+    user = session.get(User, _me(client, token)["id"])
+    user.is_public = False
+    session.add(user)
+    session.commit()
+    return token
+
+
 def test_private_owner_is_asked_once_a_profile_has_a_ready_top_half_result(anon_client, session):
-    owner = fresh_token(anon_client, is_public=False)
+    owner = _private_since_signup(anon_client, session)
     winner = create_profile(anon_client, token=owner)
     loser = create_profile(anon_client, token=fresh_token(anon_client))
     _beat(anon_client, winner, loser, fresh_token(anon_client))
