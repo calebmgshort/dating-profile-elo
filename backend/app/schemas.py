@@ -48,8 +48,9 @@ class UserRead(SQLModel):
     is_public: bool
     # In ADMIN_EMAILS: sees the Admin tab (/admin).
     is_admin: bool = False
-    gender: str
-    birth_date: date
+    # None until they've said (docs/design/lighter-signup.md).
+    gender: str | None = None
+    birth_date: date | None = None
     karma: int
     credits: int
     # Comparisons they've voted on: the Home checklist's last step.

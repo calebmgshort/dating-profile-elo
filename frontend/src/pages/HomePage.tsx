@@ -329,7 +329,7 @@ export default function HomePage() {
     setError(null);
     try {
       // Start from the user's own age; they can change it in the editor.
-      const age = user ? ageOn(user.birth_date, new Date()) : null;
+      const age = user?.birth_date ? ageOn(user.birth_date, new Date()) : null;
       const profile = await createProfile(label.trim(), { age });
       navigate(`/profiles/${profile.id}`);
     } catch (err) {

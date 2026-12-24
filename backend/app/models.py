@@ -118,11 +118,13 @@ class User(SQLModel, table=True):
     # the top-half question; None if never. Private accounts that haven't
     # chosen since signup are asked once, when a profile first does well.
     visibility_chosen_at: datetime | None = None
-    # Both required at signup, which turns away anyone under MINIMUM_AGE.
-    # Kept after deletion, the birth date cut to its month, so the votes
-    # this user cast can still be split by who cast them.
-    gender: str
-    birth_date: date
+    # Who they are, as a voter: gender is one of GENDERS. None until they say
+    # (docs/design/lighter-signup.md); once given they can't be cleared, and
+    # a birth date under MINIMUM_AGE is turned away. Kept after deletion, the
+    # birth date cut to its month, so the votes this user cast can still be
+    # split by who cast them.
+    gender: str | None = None
+    birth_date: date | None = None
     # The wallet. Karma is earned by voting, credits bought; both are spent
     # by allocating them to profiles (app.allocation). Never negative.
     karma: int = Field(default=STARTING_KARMA)

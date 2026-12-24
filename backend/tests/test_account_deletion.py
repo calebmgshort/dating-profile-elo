@@ -75,6 +75,19 @@ def test_account_keeps_only_gender_and_birth_month(client, session):
     assert user.karma == 0
 
 
+def test_an_account_that_never_gave_its_details_can_be_deleted(client, session):
+    token, user_id = _signup(client)
+    user = session.get(User, user_id)
+    user.gender = None
+    user.birth_date = None
+    session.add(user)
+    session.commit()
+
+    assert _delete(client, token).status_code == 204
+    session.refresh(user)
+    assert user.deleted_at is not None and user.birth_date is None and user.gender is None
+
+
 def test_drafts_are_deleted_and_rated_profiles_stripped(client, session):
     token, _ = _signup(client)
     draft = create_draft(client, token)

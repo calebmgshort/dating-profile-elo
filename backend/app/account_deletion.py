@@ -132,7 +132,8 @@ def delete_account(session: Session, user: User) -> list[str]:
     user.is_public = False
     user.email = None
     user.password_hash = None
-    user.birth_date = user.birth_date.replace(day=1)
+    if user.birth_date is not None:
+        user.birth_date = user.birth_date.replace(day=1)
     user.karma = 0
     user.credits = 0
     user.deleted_at = now

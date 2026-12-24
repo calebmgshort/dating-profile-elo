@@ -43,9 +43,10 @@ export interface User {
   is_public: boolean;
   // Listed in the server's ADMIN_EMAILS: sees /admin/reports.
   is_admin: boolean;
-  gender: Gender;
-  // ISO date, e.g. "1995-06-15".
-  birth_date: string;
+  // Who they are, as a voter. Null until they've said.
+  gender: Gender | null;
+  // ISO date, e.g. "1995-06-15". Null until they've said.
+  birth_date: string | null;
   // The wallet: karma is earned by voting, credits bought. Both are spent by
   // allocating them to profiles (allocateVotes).
   karma: number;

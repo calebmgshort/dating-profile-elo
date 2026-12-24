@@ -103,3 +103,40 @@ def test_0006_adds_the_server_error_table(tmp_path):
         migrate(connection)
     with engine.connect() as connection:
         assert "servererror" in inspect(connection).get_table_names()
+
+
+def _user_insert(user_id: str) -> str:
+    return (
+        'INSERT INTO "user" (id, email, password_hash, username, username_key, email_notifications,'
+        " is_public, gender, birth_date, karma, credits, created_at)"
+        f" VALUES ('{user_id}', '{user_id}@example.com', 'x', '{user_id}', '{user_id}', 1,"
+        " 1, 'female', '1995-06-15', 10, 0, '2026-12-01 10:00:00')"
+    )
+
+
+def test_0007_lets_gender_and_birth_date_wait_and_keeps_existing_ones(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    with engine.begin() as connection:
+        command.upgrade(_config(connection), "0006")
+        connection.execute(text(_user_insert("old")))
+    with engine.begin() as connection:
+        migrate(connection)
+    with engine.connect() as connection:
+        assert tuple(connection.execute(text('SELECT gender, birth_date FROM "user"')).one()) == ("female", "1995-06-15")
+        columns = {c["name"]: c for c in inspect(connection).get_columns("user")}
+    assert columns["gender"]["nullable"] and columns["birth_date"]["nullable"]
+
+
+def test_0007_downgrade_refuses_accounts_that_never_said(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    with engine.begin() as connection:
+        migrate(connection)
+        connection.execute(text(_user_insert("new")))
+        connection.execute(text('UPDATE "user" SET gender = NULL, birth_date = NULL'))
+    with engine.begin() as connection:
+        try:
+            command.downgrade(_config(connection), "0006")
+        except RuntimeError as error:
+            assert "1 accounts have no gender or birth date" in str(error)
+        else:
+            raise AssertionError("downgrade should have refused")
