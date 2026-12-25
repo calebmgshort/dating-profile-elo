@@ -223,8 +223,9 @@ class ProfilePhoto(SQLModel, table=True):
 
 class Comparison(SQLModel, table=True):
     id: str = Field(default_factory=_new_id, primary_key=True)
-    # Who cast this vote. Every vote is tied to a logged-in user; anonymous
-    # users can't vote.
+    # Who cast this vote. Every counted vote is tied to a verified account.
+    # Votes cast before that (as a guest, or before confirming the email)
+    # are HeldVotes until then (app.guest_votes).
     voter_id: str = Field(foreign_key="user.id", index=True)
     winner_id: str = Field(foreign_key="profile.id")
     loser_id: str = Field(foreign_key="profile.id")
@@ -249,7 +250,49 @@ class Comparison(SQLModel, table=True):
     # browser, and which profile was shown first (left, or top on a phone).
     response_ms: int | None = None
     shown_first_id: str | None = Field(default=None, foreign_key="profile.id")
+    # When the vote was applied to the ratings. Replays (app.replay) go in
+    # this order, so they reproduce the live ratings exactly.
     created_at: datetime = Field(default_factory=_utcnow)
+    # When a held vote was actually cast, if it was held (app.guest_votes);
+    # None for a vote counted as it was cast.
+    cast_at: datetime | None = None
+
+
+class GuestVoter(SQLModel, table=True):
+    """Someone voting before their votes can count: a visitor with no
+    account, or an account that hasn't confirmed its email or given its
+    gender and birth date yet (docs/design/guest-voting.md). Known only by a
+    random token their browser made up; only its hash is stored."""
+
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    token_hash: str = Field(unique=True, index=True)
+    # Set once the guest signs up or logs in with this browser. Their held
+    # votes are applied to this account once it's ready to vote.
+    user_id: str | None = Field(default=None, foreign_key="user.id", index=True)
+    created_at: datetime = Field(default_factory=_utcnow)
+    # Held votes are deleted once this is GUEST_VOTES_KEPT_FOR old, unless
+    # the guest is under review.
+    last_vote_at: datetime = Field(default_factory=_utcnow, index=True)
+    # Set when its held votes failed the trolling checks: they wait for an
+    # admin to apply or discard them, and why is in review_reasons.
+    review_since: datetime | None = Field(default=None, index=True)
+    review_reasons: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+
+
+class HeldVote(SQLModel, table=True):
+    """A guest's vote, not yet counted: the same facts as a Comparison's,
+    without any ratings. Applied in cast order once the guest's account is
+    ready (app.guest_votes.apply_held_votes), then deleted."""
+
+    id: str = Field(default_factory=_new_id, primary_key=True)
+    guest_id: str = Field(foreign_key="guestvoter.id", index=True)
+    winner_id: str = Field(foreign_key="profile.id")
+    loser_id: str = Field(foreign_key="profile.id")
+    draw: bool = Field(default=False)
+    subject_id: str | None = Field(default=None, foreign_key="profile.id")
+    shown_first_id: str | None = Field(default=None, foreign_key="profile.id")
+    response_ms: int | None = None
+    cast_at: datetime = Field(default_factory=_utcnow)
 
 
 class VoterProfileInformation(SQLModel, table=True):

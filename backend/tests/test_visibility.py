@@ -98,12 +98,11 @@ def test_private_and_unknown_user_pages_are_not_found(anon_client):
     assert anon_client.get("/users/nobody_here").status_code == 404
 
 
-def test_private_accounts_photos_are_hidden_from_logged_out_visitors(anon_client):
+def test_private_accounts_photos_are_shown_to_logged_out_voters(anon_client):
+    # Private only keeps a profile off the leaderboard and user pages;
+    # guests may still be shown it to vote on.
     token = fresh_token(anon_client, is_public=False)
     photo_id = create_profile(anon_client, token=token)["photos"][0]["photo_id"]
-    assert anon_client.get(f"/photos/{photo_id}/image").status_code == 404
-
-    anon_client.patch("/auth/me", json={"is_public": True}, headers=auth(token))
     assert anon_client.get(f"/photos/{photo_id}/image").status_code == 200
 
 

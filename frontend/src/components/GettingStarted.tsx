@@ -57,7 +57,8 @@ export function gettingStartedSteps(props: {
       title: "Confirm your email",
       description: (
         <>
-          Open the link we sent to <strong>{user.email}</strong>. You need it to vote or submit a profile.
+          Open the link we sent to <strong>{user.email}</strong>. You need it to submit a profile, and for your
+          votes to count.
         </>
       ),
       done: user.email_verified,

@@ -2,6 +2,9 @@
 record of what visitors did isn't kept forever. The weekly report and the
 Admin overview only look back a few weeks, so nothing they show changes.
 
+Also deletes held guest votes past app.guest_votes.GUEST_VOTES_KEPT_FOR, as a
+backstop: the site itself cleans them up as guests vote.
+
 Run monthly by profilelab-event-retention.timer (deploy/systemd):
 
     python -m app.event_retention
@@ -36,9 +39,15 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     from app.db import engine
 
+    from app.guest_votes import GUEST_VOTES_KEPT_FOR, delete_expired_guests
+
+    now = datetime.now(timezone.utc)
     with Session(engine) as session:
-        deleted = delete_old_events(session, datetime.now(timezone.utc))
+        deleted = delete_old_events(session, now)
+        guests = delete_expired_guests(session, now)
+        session.commit()
     logger.info("Deleted %d events older than %d days", deleted, KEEP_FOR.days)
+    logger.info("Deleted %d guests whose last held vote is over %d days old", guests, GUEST_VOTES_KEPT_FOR.days)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import { analyticsAllowed, isInternal, touchSession, visitorId } from "./visit";
+import { existingGuestToken, guestToken } from "./guest";
 
 export const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
@@ -53,6 +54,19 @@ export interface User {
   credits: number;
   // Comparisons they've voted on.
   votes_cast: number;
+  // Only on the response that made held votes count (see heldVotes.ts).
+  held_votes?: HeldVoteCounts | null;
+}
+
+// What happened to votes held before the account could vote
+// (docs/design/guest-voting.md).
+export interface HeldVoteCounts {
+  applied: number;
+  // Couldn't count: a profile was deleted, it was their own, or they'd
+  // already compared the pair.
+  dropped: number;
+  // Being checked for trolling before they count.
+  in_review: number;
 }
 
 export interface AuthResponse {
@@ -170,7 +184,23 @@ export interface ComparisonPair {
   // Which of the two the vote is for; sent back with the vote.
   subject_id: string;
   voter_karma: number;
+  // Set while the voter's votes are held until their account can vote:
+  // how many they hold, the most they can, and whether some are being
+  // checked. Null otherwise.
+  held_votes: number | null;
+  max_held_votes: number | null;
+  held_for_review: boolean;
 }
+
+// The answer to a vote that was held rather than counted.
+export interface HeldVote {
+  held: true;
+  held_votes: number;
+}
+
+// The server's answers that the page handles itself (guest voting).
+export const GUEST_VOTE_LIMIT = "guest_vote_limit";
+export const GUEST_TOKEN_TAKEN = "guest_token_taken";
 
 export class ApiError extends Error {
   status: number;
@@ -191,10 +221,14 @@ export function setAboutYouNeededHandler(handler: (() => void) | null) {
   onAboutYouNeeded = handler;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, guest?: string | null): Promise<T> {
   const headers = new Headers(init?.headers);
   if (authToken) {
     headers.set("Authorization", `Bearer ${authToken}`);
+  }
+  // Names this browser's held votes (guest.ts), where they matter.
+  if (guest) {
+    headers.set("X-Guest-Token", guest);
   }
   // So events the server records itself (a signup, a vote) join up with the
   // page views and clicks that led to them, if analytics are allowed.
@@ -430,8 +464,10 @@ export function askForCreditsEmail(pack: string | null): Promise<void> {
 
 // ---- comparisons ----
 
-export function getNextComparison(): Promise<ComparisonPair> {
-  return request<ComparisonPair>("/comparisons/next");
+// asGuest: the voter's votes are held (no account, or one that can't vote
+// yet), so send this browser's guest token, making one if needed.
+export function getNextComparison(asGuest: boolean): Promise<ComparisonPair> {
+  return request<ComparisonPair>("/comparisons/next", undefined, asGuest ? guestToken() : null);
 }
 
 export interface VoteDetails {
@@ -446,8 +482,9 @@ export function submitComparison(
   winnerId: string,
   loserId: string,
   { draw = false, subjectId, responseMs, shownFirstId }: VoteDetails = {},
-): Promise<Comparison> {
-  return request<Comparison>(
+  asGuest = false,
+): Promise<Comparison | HeldVote> {
+  return request<Comparison | HeldVote>(
     "/comparisons",
     jsonBody("POST", {
       winner_id: winnerId,
@@ -457,6 +494,7 @@ export function submitComparison(
       response_ms: responseMs,
       shown_first_id: shownFirstId,
     }),
+    asGuest ? guestToken() : null,
   );
 }
 
@@ -487,8 +525,10 @@ export interface SignupDetails {
   adult_and_agrees: boolean;
 }
 
+// Both send this browser's guest token, if it has one, so votes held
+// before signing up become the account's.
 export function signup(details: SignupDetails): Promise<AuthResponse> {
-  return request<AuthResponse>("/auth/signup", jsonBody("POST", details));
+  return request<AuthResponse>("/auth/signup", jsonBody("POST", details), existingGuestToken());
 }
 
 export function login(email: string, password: string): Promise<AuthResponse> {
@@ -496,7 +536,7 @@ export function login(email: string, password: string): Promise<AuthResponse> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
-  });
+  }, existingGuestToken());
 }
 
 export function getCurrentUser(): Promise<User> {
@@ -890,4 +930,30 @@ export interface AdminMessage {
 
 export function listAdminMessages(): Promise<AdminMessage[]> {
   return request<AdminMessage[]>("/admin/messages");
+}
+
+// Guests whose held votes failed the trolling checks
+// (docs/design/guest-voting.md), waiting for an admin.
+export interface AdminHeldGuest {
+  guest_id: string;
+  user_id: string | null;
+  username: string | null;
+  held_votes: number;
+  review_since: string;
+  reasons: string[];
+  median_response_ms: number | null;
+  // Of votes with a known order, the share picking the profile shown first.
+  shown_first_share: number | null;
+}
+
+export function listHeldVotesForReview(): Promise<AdminHeldGuest[]> {
+  return request<AdminHeldGuest[]>("/admin/held-votes");
+}
+
+// Apply them as they stand now, without the checks, or throw them away.
+export function reviewHeldVotes(
+  guestId: string,
+  action: "apply" | "discard",
+): Promise<{ applied: number; dropped: number }> {
+  return request(`/admin/held-votes/${guestId}`, jsonBody("POST", { action }));
 }

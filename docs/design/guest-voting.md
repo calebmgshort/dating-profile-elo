@@ -1,6 +1,6 @@
 # Design: voting before signing up
 
-Status: proposed, 2026-12-23
+Status: built, 2026-12-24 (see *As built* at the end for where it differs)
 
 ## Why
 
@@ -518,3 +518,38 @@ Docs: README (`/compare` row in the routes table, the Compare paragraph),
   it adds adjustment points rather than rewriting history.
 - **Blocking throwaway email domains at signup.** Cheap and worth doing, but
   separate from guest voting.
+
+## As built (2026-12-24)
+
+Where the build differs from the plan above:
+
+- **Gender and birth date count too.** Since this plan was written, voting
+  also needs gender and birth date (docs/design/lighter-signup.md). So held
+  votes are applied once the account has confirmed its email **and** given
+  them. Saving them (`PATCH /auth/me`) is one more moment that applies held
+  votes, alongside signup, login, verify-email and reset-password. A
+  confirmed account without them is still asked for them before voting
+  (409 `about_you_needed`), as before. Its votes aren't held.
+- **Where expired guests are deleted.** The retention timer runs monthly,
+  not nightly. So expired guests are deleted as guests vote (at most once an
+  hour), with the monthly `profilelab-event-retention` job as a backstop.
+  No new server setup is needed. If no guest votes for a while, a held vote
+  can outlive 30 days until the monthly run.
+- **What a held vote's answer looks like.** `POST /comparisons` answers a
+  held vote with `{held: true, held_votes}` rather than a Comparison.
+- **Feedback drafts aren't kept across signup.** "Sign up to give feedback"
+  goes straight to signup. Keeping a typed draft is left for later.
+- **Where the "now count" message shows.** The responses that can apply
+  held votes carry `user.held_votes` (applied, dropped, in review). The
+  frontend shows "Your 12 votes now count, and you've earned 12 karma" as a
+  snackbar wherever that happens (components/HeldVotesMessage.tsx), not on
+  specific pages.
+- **Guests see private accounts' profiles too.** Private only keeps a
+  profile off the leaderboard and the user's page; it never hid profiles
+  from logged-out people. So a submitted profile's photos are now served to
+  anyone (they were only served to logged-in people, which left guests with
+  blank cards), and the Privacy page says so.
+- **The token is dropped when it's done.** The browser drops its guest
+  token once every held vote is applied or dropped, so a token is only kept
+  while it holds something.
+

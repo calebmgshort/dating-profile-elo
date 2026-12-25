@@ -48,6 +48,12 @@ ServerEventName = Literal[
     "email_notifications_changed",
     # Gender and birth date, the first time both are in (app.about_you).
     "about_you_saved",
+    # Guest voting (docs/design/guest-voting.md): held votes counted once
+    # the account could vote, held votes that failed the trolling checks,
+    # and an admin's decision on them.
+    "held_votes_applied",
+    "held_votes_flagged",
+    "held_votes_reviewed",
 ]
 
 _BROWSER_ID = re.compile(r"[0-9a-f]{32}")

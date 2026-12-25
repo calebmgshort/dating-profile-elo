@@ -13,7 +13,7 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { type FormEvent, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useLocation } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
 import { MINIMUM_AGE } from "../age";
@@ -21,7 +21,9 @@ import { ApiError } from "../api";
 
 export default function LoginPage() {
   const { login, signup } = useAuth();
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  // Links that come to sign up (e.g. from voting as a guest) open on it.
+  const location = useLocation();
+  const [mode, setMode] = useState<"login" | "signup">(location.state?.signup ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // Everything else is asked later or has a default you change on /account

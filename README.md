@@ -26,10 +26,19 @@ and find out which one works best.
   ratings, so its content is stripped and a bare row (gender, age, height)
   stays behind for them to point at, as with account deletion. A draft needs
   a name, an age of 18+ and at least one photo before it can be submitted.
-- **Compare**: logged-in users are shown two submitted profiles at a time,
+- **Compare**: anyone is shown two submitted profiles at a time,
   exactly as cards look on a dating app (tap a photo's left/right half to page
-  through the album), and pick one. You are never shown your own profiles, nor
+  through the album), and picks one. You are never shown your own profiles, nor
   the same pair twice; other voters can still be shown a pair you've compared.
+  Votes only count from an account that has confirmed its email and given its
+  gender and birth date. Until then (no account, or not confirmed yet) they're
+  *held* under a random token the browser makes up, and the page says they
+  don't count yet. Signing up or logging in in that browser makes them the
+  account's; once it can vote they're checked for trolling and applied in the
+  order they were cast, as if cast then, never charged to anyone. Batches
+  that fail the checks wait on /admin/held-votes. Unclaimed held votes are
+  deleted after 30 days. See docs/design/guest-voting.md and
+  [backend/app/guest_votes.py](backend/app/guest_votes.py).
   Variants of the same man *can* be paired — that's the most direct answer to
   "which version of my profile works better". Voters see only the card: no
   rating, label or owner.
@@ -145,7 +154,7 @@ and find out which one works best.
 | `/admin/reports` | admins only | Open reports, oldest first, and resolved ones, with what to do about each |
 | `/admin/users` | admins only | Every account, newest first, searchable by username or email, with its profiles, votes, wallet, reports and warnings |
 | `/admin/messages` | admins only | The latest 100 Contact page messages, with who sent them and how to reply |
-| `/compare`  | logged in only | The head-to-head voting flow                              |
+| `/compare`  | anyone         | The head-to-head voting flow (held until votes can count) |
 | `/give-feedback` | logged in only | The feedback queue: one profile at a time, with Send and Skip |
 | `/feedback` | logged in only | Feedback with its threads: Received (on your profiles) and Given (by you). Not in the nav bar: reached from Home and notifications |
 | `/unsubscribe?token=` | anyone | The link in notification emails: turns them off |

@@ -13,6 +13,7 @@ import {
   setAuthToken,
   signup as apiSignup,
 } from "./api";
+import { announceHeldVotes } from "./heldVotes";
 
 interface AuthContextValue {
   user: User | null;
@@ -50,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loggedIn = (response: AuthResponse) => {
     setAuthToken(response.access_token);
     setUser(response.user);
+    // Votes held before this account could vote may count now.
+    announceHeldVotes(response.user);
   };
 
   const login = async (email: string, password: string) => loggedIn(await apiLogin(email, password));

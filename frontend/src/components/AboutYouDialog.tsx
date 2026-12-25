@@ -16,6 +16,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { MINIMUM_AGE, ageOn } from "../age";
 import { type AboutYouWhere, ApiError, GENDER_LABELS, type Gender, updateAccount } from "../api";
+import { announceHeldVotes } from "../heldVotes";
 
 /** "Tell us about you": gender and birth date, asked the first time they're
  *  needed rather than at signup (docs/design/lighter-signup.md). Also offers
@@ -64,12 +65,14 @@ export default function AboutYouDialog(props: {
     }
     setSaving(true);
     try {
-      await updateAccount({
+      const saved = await updateAccount({
         gender,
         birth_date: birthDate,
         ...(username.trim() !== user.username ? { username: username.trim() } : {}),
         about_you_where: props.where,
       });
+      // Gender and birth date may have been all that held their votes back.
+      announceHeldVotes(saved);
       await refreshUser();
       props.onSaved();
     } catch (err) {

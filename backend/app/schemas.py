@@ -42,6 +42,15 @@ class AccountDelete(SQLModel):
     password: str
 
 
+class HeldVoteCountsRead(SQLModel):
+    """What happened to held votes when the account became able to vote
+    (app.guest_votes.apply_held_votes)."""
+
+    applied: int = 0
+    dropped: int = 0
+    in_review: int = 0
+
+
 class UserRead(SQLModel):
     id: str
     email: str
@@ -59,6 +68,10 @@ class UserRead(SQLModel):
     credits: int
     # Comparisons they've voted on: the Home checklist's last step.
     votes_cast: int = 0
+    # Only on the response that made held votes count (signup, login,
+    # verify-email, reset-password, saving gender and birth date), so the
+    # page can say "Your 12 votes now count". None otherwise.
+    held_votes: HeldVoteCountsRead | None = None
 
 
 class Token(SQLModel):
@@ -370,7 +383,22 @@ class ComparisonPair(SQLModel):
     # Sent back with the vote.
     subject_id: str
     # The voter's own balance, so the page can show it without another request.
+    # 0 for a guest with no account.
     voter_karma: int
+    # For a voter whose votes are held until their account can vote
+    # (docs/design/guest-voting.md): how many they hold, the most they can,
+    # and whether some are being checked for trolling. None/False otherwise.
+    held_votes: int | None = None
+    max_held_votes: int | None = None
+    held_for_review: bool = False
+
+
+class HeldVoteRead(SQLModel):
+    """The answer to a vote that was held rather than counted."""
+
+    held: bool = True
+    # How many votes this voter now holds.
+    held_votes: int
 
 
 class ComparisonCreate(SQLModel):
@@ -740,3 +768,29 @@ class ResetPasswordRequest(SQLModel):
 class PasswordChange(SQLModel):
     current_password: str
     new_password: str
+
+
+class AdminHeldGuest(SQLModel):
+    """A guest whose held votes failed the trolling checks
+    (docs/design/guest-voting.md), for an admin to apply or discard."""
+
+    guest_id: str
+    user_id: str | None
+    username: str | None
+    held_votes: int
+    review_since: datetime
+    reasons: list[str]
+    median_response_ms: int | None
+    # Of non-draw votes with a known order, the share that picked the
+    # profile shown first. None if there are none.
+    shown_first_share: float | None
+
+
+class AdminHeldReview(SQLModel):
+    action: Literal["apply", "discard"]
+
+
+class AdminHeldReviewResult(SQLModel):
+    applied: int
+    dropped: int
+

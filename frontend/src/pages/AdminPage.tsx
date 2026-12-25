@@ -6,6 +6,7 @@ import Typography from "@mui/material/Typography";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
+import AdminHeldVotesPage from "./AdminHeldVotesPage";
 import AdminMessagesPage from "./AdminMessagesPage";
 import AdminOverviewPage from "./AdminOverviewPage";
 import AdminReportsPage from "./AdminReportsPage";
@@ -16,6 +17,7 @@ const SECTIONS = [
   { path: "/admin/reports", label: "Reports" },
   { path: "/admin/users", label: "Users" },
   { path: "/admin/messages", label: "Messages" },
+  { path: "/admin/held-votes", label: "Held votes" },
 ];
 
 /** /admin and its tabs, for the accounts in ADMIN_EMAILS: how the site is
@@ -49,6 +51,7 @@ export default function AdminPage() {
         <Route path="reports" element={<AdminReportsPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="messages" element={<AdminMessagesPage />} />
+        <Route path="held-votes" element={<AdminHeldVotesPage />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
     </Box>

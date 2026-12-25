@@ -22,6 +22,7 @@ from app.models import (
     User,
     VoterProfileInformation,
 )
+from app.guest_votes import delete_guests_of
 from app.usernames import release_username
 
 # What a deleted rated profile keeps: enough to analyse votes by who
@@ -99,6 +100,10 @@ def delete_account(session: Session, user: User) -> list[str]:
         select(VoterProfileInformation).where(VoterProfileInformation.voter_id == user.id)
     ).all():
         session.delete(row)
+
+    # Votes held until the account could vote (app.guest_votes) never
+    # counted, so they simply go.
+    delete_guests_of(session, user.id)
 
     # Contact messages are kept, but no longer say who sent them.
     for contact in session.exec(select(ContactMessage).where(ContactMessage.user_id == user.id)).all():

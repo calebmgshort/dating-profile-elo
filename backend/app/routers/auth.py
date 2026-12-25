@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from sqlmodel import Session, func, select
 
 from app.about_you import check_details, has_details
@@ -24,6 +24,7 @@ from app.email_verification import (
     send_verification_email_now,
     user_for_token,
 )
+from app.guest_votes import HeldVoteCounts, apply_held_votes, link_guest
 from app.models import MINIMUM_AGE, Comparison, User
 from app.moderation import is_admin
 from app.password_reset import (
@@ -37,6 +38,7 @@ from app.schemas import (
     AccountDelete,
     AccountUpdate,
     ForgotPasswordRequest,
+    HeldVoteCountsRead,
     LoginRequest,
     PasswordChange,
     ResetPasswordRequest,
@@ -58,13 +60,21 @@ def _normalize_email(email: str) -> str:
     return email
 
 
-def _user_read(session: Session, user: User) -> UserRead:
+def _user_read(session: Session, user: User, held: HeldVoteCounts | None = None) -> UserRead:
+    """held: what apply_held_votes did in this request, if it did anything,
+    so the page can say how many held votes now count."""
     votes_cast = session.exec(select(func.count()).select_from(Comparison).where(Comparison.voter_id == user.id)).one()
+    held_read = (
+        HeldVoteCountsRead(applied=held.applied, dropped=held.dropped, in_review=held.in_review)
+        if held is not None and (held.applied or held.dropped or held.in_review)
+        else None
+    )
     return UserRead(
         id=user.id, email=user.email, username=user.username, email_notifications=user.email_notifications,
         email_verified=is_verified(user),
         is_public=user.is_public, is_admin=is_admin(user),
         gender=user.gender, birth_date=user.birth_date, karma=user.karma, credits=user.credits, votes_cast=votes_cast,
+        held_votes=held_read,
     )
 
 
@@ -74,6 +84,7 @@ def signup(
     background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
     visit: Visit = Depends(get_visit),
+    x_guest_token: str | None = Header(default=None),
 ):
     email = _normalize_email(user_in.email)
     check_new_password(user_in.password)
@@ -95,13 +106,18 @@ def signup(
     auto_verified = auto_verify(user, datetime.now(timezone.utc))
     set_username(session, user, username)
     record_event(session, visit, "signup", user.id)
+    session.flush()
+    # This browser's guest votes are theirs now (app.guest_votes); they
+    # count once the account can vote.
+    link_guest(session, x_guest_token, user)
+    held = apply_held_votes(session, user, visit)
     session.commit()
     session.refresh(user)
     if not auto_verified:
         background_tasks.add_task(send_verification_email_now, session.get_bind(), user.id)
 
     token = create_access_token(user.id)
-    return Token(access_token=token, user=_user_read(session, user))
+    return Token(access_token=token, user=_user_read(session, user, held))
 
 
 @router.post("/login", response_model=Token)
@@ -109,6 +125,7 @@ def login(
     user_in: LoginRequest,
     session: Session = Depends(get_session),
     visit: Visit = Depends(get_visit),
+    x_guest_token: str | None = Header(default=None),
 ):
     email = _normalize_email(user_in.email)
     user = session.exec(select(User).where(User.email == email)).first()
@@ -125,9 +142,11 @@ def login(
     if auto_verify(user, datetime.now(timezone.utc)):
         session.add(user)
     record_event(session, visit, "login", user.id)
+    link_guest(session, x_guest_token, user)
+    held = apply_held_votes(session, user, visit)
     session.commit()
     token = create_access_token(user.id)
-    return Token(access_token=token, user=_user_read(session, user))
+    return Token(access_token=token, user=_user_read(session, user, held))
 
 
 @router.post("/verify-email", response_model=UserRead)
@@ -146,9 +165,10 @@ def verify_email(
         user.email_verified_at = datetime.now(timezone.utc)
         session.add(user)
         record_event(session, visit, "email_verified", user.id)
-        session.commit()
-        session.refresh(user)
-    return _user_read(session, user)
+    held = apply_held_votes(session, user, visit)
+    session.commit()
+    session.refresh(user)
+    return _user_read(session, user, held)
 
 
 @router.post("/resend-verification", status_code=204)
@@ -211,10 +231,11 @@ def reset_password(
         record_event(session, visit, "email_verified", user.id)
     session.add(user)
     record_event(session, visit, "password_reset", user.id)
+    held = apply_held_votes(session, user, visit)
     session.commit()
     session.refresh(user)
     background_tasks.add_task(send_password_changed_email_now, session.get_bind(), user.id)
-    return Token(access_token=create_access_token(user.id), user=_user_read(session, user))
+    return Token(access_token=create_access_token(user.id), user=_user_read(session, user, held))
 
 
 @router.post("/change-password", response_model=Token)
@@ -275,12 +296,15 @@ def update_current_user(
         current_user.gender = body.gender
     if body.birth_date is not None:
         current_user.birth_date = body.birth_date
+    held = None
     if not had_details and has_details(current_user):
         record_event(session, visit, "about_you_saved", current_user.id, where=body.about_you_where)
+        # Gender and birth date may have been all that held their votes back.
+        held = apply_held_votes(session, current_user, visit)
     session.add(current_user)
     session.commit()
     session.refresh(current_user)
-    return _user_read(session, current_user)
+    return _user_read(session, current_user, held)
 
 
 @router.delete("/me", status_code=204)

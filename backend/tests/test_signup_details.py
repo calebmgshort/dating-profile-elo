@@ -130,9 +130,11 @@ def test_replies_are_held_too(anon_client, session):
     assert (response.status_code, response.json()) == (409, NEEDED)
 
 
-def test_an_unconfirmed_email_is_reported_before_missing_details(anon_client, session, unverified):
+def test_an_unconfirmed_email_is_reported_before_missing_details(anon_client, session, auto_verify):
+    profile = create_profile(anon_client)
+    auto_verify["on"] = False
     token = fresh_token(anon_client)
     _forget_details(session)
-    response = anon_client.get("/comparisons/next", headers=auth(token))
+    response = anon_client.post(f"/profiles/{profile['id']}/feedback", json={"text": "Nice."}, headers=auth(token))
     assert response.status_code == 403
     assert "Confirm your email" in response.json()["detail"]
