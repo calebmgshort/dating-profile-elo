@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlmodel import Session, col, func, or_, select
 
 from app.auth import get_current_user
-from app.db import get_session
+from app.db import begin_write, get_session
 from app.admin_stats import build_overview
 from app.notifications import notify
 from app.models import (
@@ -413,6 +413,7 @@ def review_held_votes(
 ):
     """Apply a flagged guest's held votes, as of now and without the checks,
     or discard them. Either way they're gone from the list."""
+    begin_write(session)
     guest = session.get(GuestVoter, guest_id)
     if guest is None or guest.review_since is None:
         raise HTTPException(status_code=404, detail="No held votes waiting for review there")

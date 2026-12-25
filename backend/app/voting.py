@@ -67,10 +67,11 @@ def record_vote(
     created_at: datetime | None = None,
     cast_at: datetime | None = None,
 ) -> Comparison:
-    """Count a checked vote, without committing: update both ratings and the
-    voter's information about each profile, give the voter their karma,
-    charge the subject's allocation if charge (and the vote is worth paying
-    for), and write the Comparison. A held vote is applied with
+    """Count a checked vote, without committing. The caller has called
+    app.db.begin_write, and checked the voter hasn't compared this pair
+    before. Updates both ratings and the voter's information about each
+    profile, gives the voter their karma, charges the subject's allocation if
+    charge (and the vote is worth paying for), and writes the Comparison. A held vote is applied with
     charge=False, created_at the moment it's applied (replays go in that
     order) and cast_at the moment it was cast."""
     winner_information = _voter_information(session, winner.id, voter.id)

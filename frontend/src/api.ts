@@ -215,6 +215,7 @@ export class ApiError extends Error {
 // in yet (backend app/about_you.py). The app opens the "Tell us about you"
 // dialog on it; see aboutYou.tsx.
 const ABOUT_YOU_NEEDED = "about_you_needed";
+export const ABOUT_YOU_MESSAGE = "Tell us a little about yourself first.";
 let onAboutYouNeeded: (() => void) | null = null;
 
 export function setAboutYouNeededHandler(handler: (() => void) | null) {
@@ -248,7 +249,7 @@ async function request<T>(path: string, init?: RequestInit, guest?: string | nul
         : null) ?? response.statusText;
     if (response.status === 409 && message === ABOUT_YOU_NEEDED) {
       onAboutYouNeeded?.();
-      throw new ApiError(409, "Tell us a little about yourself first.");
+      throw new ApiError(409, ABOUT_YOU_MESSAGE);
     }
     throw new ApiError(response.status, message);
   }

@@ -59,9 +59,10 @@ def recompute_ratings(session: Session, taste_spread: float = VOTER_TASTE_SPREAD
 
 
 if __name__ == "__main__":
-    from app.db import engine, init_db
+    from app.db import begin_write, engine, init_db
 
     init_db()
     with Session(engine) as session:
+        begin_write(session)  # votes cast meanwhile wait, rather than being lost
         replayed = recompute_ratings(session)
     print(f"Replayed {replayed} votes.")

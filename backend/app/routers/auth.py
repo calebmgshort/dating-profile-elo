@@ -14,7 +14,7 @@ from app.auth import (
     hash_password,
     verify_password,
 )
-from app.db import get_session
+from app.db import begin_write, get_session
 from app.email_verification import (
     InvalidToken,
     auto_verify,
@@ -94,6 +94,8 @@ def signup(
             detail=f"You must be {MINIMUM_AGE} or older and agree to the Terms of use to sign up",
         )
 
+    password_hash = hash_password(user_in.password)  # slow, so before the lock
+    begin_write(session)
     existing = session.exec(select(User).where(User.email == email)).first()
     if existing is not None:
         raise HTTPException(status_code=400, detail="An account with that email already exists")
@@ -102,7 +104,7 @@ def signup(
     # are asked the first time they're needed (app.about_you).
     username = made_up_username(session)
 
-    user = User(email=email, password_hash=hash_password(user_in.password))
+    user = User(email=email, password_hash=password_hash)
     auto_verified = auto_verify(user, datetime.now(timezone.utc))
     set_username(session, user, username)
     record_event(session, visit, "signup", user.id)
@@ -139,6 +141,7 @@ def login(
             detail="This account has been suspended. If you think that's a mistake, use the Contact page.",
         )
 
+    begin_write(session)
     if auto_verify(user, datetime.now(timezone.utc)):
         session.add(user)
     record_event(session, visit, "login", user.id)
@@ -157,6 +160,7 @@ def verify_email(
 ):
     """The link in the verification email; works without logging in, and
     again after it has worked."""
+    begin_write(session)
     try:
         user = user_for_token(session, body.token)
     except InvalidToken as error:
@@ -218,6 +222,7 @@ def reset_password(
 ):
     """The link in the reset email: set the new password and log in. Every
     other session is logged out, and the link stops working."""
+    begin_write(session)
     try:
         user = user_for_reset_token(session, body.token)
     except InvalidResetToken as error:
@@ -276,6 +281,7 @@ def update_current_user(
     account is public, or give the gender and birth date asked after signup
     (app.about_you). Choosing public or private here, either way, also
     answers the top-half question for good."""
+    begin_write(session)
     check_details(current_user, body.gender, body.birth_date, date.today())
     if body.username is not None:
         set_username(session, current_user, check_username(session, body.username, current_user))
@@ -316,6 +322,7 @@ def delete_current_user(
     """Delete the account for good (see app.account_deletion)."""
     if not verify_password(body.password, current_user.password_hash):
         raise HTTPException(status_code=403, detail="Incorrect password")
+    begin_write(session)
     filenames = delete_account(session, current_user)
     session.commit()
     for filename in filenames:

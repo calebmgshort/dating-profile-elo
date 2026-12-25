@@ -172,7 +172,7 @@ def test_the_profile_funnel_is_recorded(client, session):
     client.post(f"/profiles/{draft['id']}/duplicate", headers=auth(token))
     winner, loser = create_profile(client), create_profile(client)
     client.post("/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]}, headers=VISIT_HEADERS)
-    client.post("/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"], "draw": True})
+    client.post("/comparisons", json={"winner_id": winner["id"], "loser_id": draft["id"], "draw": True})
 
     owner_id = client.get("/auth/me", headers=auth(token)).json()["id"]
     owner_events = [

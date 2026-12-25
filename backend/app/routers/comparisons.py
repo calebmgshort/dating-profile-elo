@@ -1,14 +1,14 @@
 import random
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlmodel import Session, col, select
 
 from app.analytics import Visit, get_visit, record_event
-from app.auth import get_current_user
-from app.db import get_session
+from app.auth import get_current_user, get_current_user_optional
+from app.db import begin_write, get_session
 from app.guest_votes import GUEST_VOTE_LIMIT, MAX_HELD_VOTES, Voter, get_voter, held_summary, hold_vote
 from app.models import Comparison, User
-from app.pairing import pick_pair, votable_profiles
+from app.pairing import compared_pairs, pick_pair, votable_profiles
 from app.profile_views import to_card
 from app.schemas import ComparisonCreate, ComparisonPair, HeldVoteRead
 from app.voting import check_vote, record_vote
@@ -55,11 +55,17 @@ def create_comparison(
     comparison_in: ComparisonCreate,
     request: Request,
     session: Session = Depends(get_session),
-    voter: Voter = Depends(get_voter),
+    current_user: User | None = Depends(get_current_user_optional),
+    x_guest_token: str | None = Header(default=None),
     visit: Visit = Depends(get_visit),
 ):
     """Count the vote, or hold it if the voter's votes can't count yet
-    (app.guest_votes)."""
+    (app.guest_votes). Either way, a voter gets one vote on each pair."""
+    # Before reading the ratings and balances this vote changes, the pairs
+    # they've already compared and the guest it may be held under. (That's why
+    # get_voter is called here rather than being a dependency.)
+    begin_write(session)
+    voter = get_voter(session, current_user, x_guest_token)
     details = dict(
         draw=comparison_in.draw,
         subject_id=comparison_in.subject_id,
@@ -83,6 +89,8 @@ def create_comparison(
         session, comparison_in.winner_id, comparison_in.loser_id,
         subject_id=comparison_in.subject_id, shown_first_id=comparison_in.shown_first_id, voter_user_id=user.id,
     )
+    if frozenset((winner.id, loser.id)) in compared_pairs(session, user.id):
+        raise HTTPException(status_code=409, detail="You've already compared these two")
     comparison = record_vote(session, user, winner, loser, **details)
     record_event(session, visit, "vote", user.id, draw=comparison_in.draw)
     session.commit()

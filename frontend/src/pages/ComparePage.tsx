@@ -12,6 +12,7 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
 import {
+  ABOUT_YOU_MESSAGE,
   ApiError,
   type ComparisonPair,
   type FeedbackEntry,
@@ -125,6 +126,11 @@ export default function ComparePage() {
     } catch (error) {
       if (error instanceof ApiError && error.status === 403 && error.message === GUEST_VOTE_LIMIT) {
         setState({ status: "limit" });
+      } else if (error instanceof ApiError && error.status === 409 && error.message !== ABOUT_YOU_MESSAGE) {
+        // Already voted on (say, in another tab), a profile has since been
+        // deleted, or the held votes are someone else's, which loading the
+        // next pair sorts out.
+        loadNextPair();
       } else {
         setState({ status: "error", message: "Failed to submit your pick" });
       }

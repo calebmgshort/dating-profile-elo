@@ -345,7 +345,11 @@ def _apply(session: Session, user: User, votes: list[HeldVote], now: datetime) -
 def apply_held_votes(session: Session, user: User, visit: Visit | None = None) -> HeldVoteCounts:
     """Once the account can vote: check each linked guest's held votes for
     trolling, put the ones that fail under review, and apply the rest.
-    Without committing. Nothing happens while the account can't vote yet."""
+    Without committing. Nothing happens while the account can't vote yet.
+
+    Call app.db.begin_write before reading the user: this changes ratings
+    and karma, which other people's votes may be changing at the same
+    moment."""
     visit = visit or Visit(None, None)
     counts = HeldVoteCounts()
     if not can_vote_now(user) or user.suspended_at is not None:
@@ -382,7 +386,8 @@ def apply_held_votes(session: Session, user: User, visit: Visit | None = None) -
 def review_guest(session: Session, guest: GuestVoter, apply: bool) -> HeldVoteCounts:
     """An admin's decision on a guest under review: apply its votes as they
     stand now, skipping the checks, or discard them. Either way the guest
-    and its held votes go. Without committing."""
+    and its held votes go. Without committing; call app.db.begin_write before
+    reading the guest."""
     counts = HeldVoteCounts()
     votes = votes_of(session, guest.id)
     user = session.get(User, guest.user_id) if guest.user_id is not None else None
