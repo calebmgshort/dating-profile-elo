@@ -7,7 +7,7 @@ API sits under `/api` (`/api/auth/me` and so on).
 | Endpoint | Auth | Notes |
 |---|---|---|
 | `POST /auth/signup` | — | `{email, password, username, gender, birth_date, email_notifications?, is_public?}` (public unless `is_public` is false) → token + user; 409 if the username is taken (or held: a released name is kept for its previous owner for 30 days) |
-| `POST /auth/login` | — | `{email, password}` → token + user |
+| `POST /auth/login` | — | `{email, password}` → token + user; 429 after 20 wrong passwords in 15 minutes from one IP, or 100 for one account |
 | `POST /auth/forgot-password` | — | `{email}` → 204 whether or not the address has an account; emails a reset link if it does (at most one a minute). 429 past 10 requests an hour from one IP |
 | `POST /auth/reset-password` | — | `{token, password}` → token + user. The link works once, for an hour; 400 if it's expired, used or bad. Logs out every other session |
 | `POST /auth/change-password` | required | `{current_password, new_password}` → a new token + user; 403 if the current password is wrong. Logs out every other session, including the token used to call it |
