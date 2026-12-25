@@ -74,8 +74,6 @@ class _Week:
     resolved: int = 0
     resolve_times: list[timedelta] = field(default_factory=list)
     outcomes: Counter = field(default_factory=Counter)
-    public_at_signup: int = 0
-    emails_on_at_signup: int = 0
     top_half_yes: int = 0
     top_half_no: int = 0
     emails_turned_off: int = 0
@@ -147,17 +145,14 @@ def _build_week(session: Session, start: datetime, end: datetime, owner_ids: set
         for e in session.exec(
             select(Event).where(
                 *in_week(Event.occurred_at),
-                col(Event.name).in_(["signup", "visibility_chosen", "email_notifications_changed"]),
+                col(Event.name).in_(["visibility_chosen", "email_notifications_changed"]),
             )
         ).all()
         if e.user_id not in owner_ids and not e.internal
     ]
     for event in events:
         props = event.properties or {}
-        if event.name == "signup":
-            w.public_at_signup += bool(props.get("is_public"))
-            w.emails_on_at_signup += bool(props.get("email_notifications"))
-        elif event.name == "visibility_chosen" and props.get("source") == "top_half_question":
+        if event.name == "visibility_chosen" and props.get("source") == "top_half_question":
             if props.get("is_public"):
                 w.top_half_yes += 1
             else:
@@ -292,8 +287,6 @@ def build_sections(
     accounts = Section(
         "Account choices",
         rows=[
-            ("Chose public at signup", this.public_at_signup, last.public_at_signup),
-            ("Left emails on at signup", this.emails_on_at_signup, last.emails_on_at_signup),
             ("Top-half question: went public", this.top_half_yes, last.top_half_yes),
             ("Top-half question: stayed private", this.top_half_no, last.top_half_no),
             ("Turned feedback emails off", this.emails_turned_off, last.emails_turned_off),

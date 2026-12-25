@@ -1,8 +1,9 @@
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from sqlmodel import Session, func, select
 
+from app.about_you import check_details, has_details
 from app.account_deletion import delete_account
 from app.analytics import Visit, get_visit, record_event
 from app.auth import (
@@ -23,8 +24,9 @@ from app.email_verification import (
     send_verification_email_now,
     user_for_token,
 )
+from app.guest_votes import HeldVoteCounts, apply_held_votes, link_guest
 from app.login_limit import attempt_succeeded, start_attempt
-from app.models import MINIMUM_AGE, Comparison, User, age_on
+from app.models import MINIMUM_AGE, Comparison, User
 from app.moderation import is_admin
 from app.password_reset import (
     InvalidResetToken,
@@ -37,6 +39,7 @@ from app.schemas import (
     AccountDelete,
     AccountUpdate,
     ForgotPasswordRequest,
+    HeldVoteCountsRead,
     LoginRequest,
     PasswordChange,
     ResetPasswordRequest,
@@ -46,7 +49,7 @@ from app.schemas import (
     VerifyEmailRequest,
 )
 from app.storage import delete_photo_file
-from app.usernames import check_username, set_username
+from app.usernames import check_username, made_up_username, set_username
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -58,13 +61,21 @@ def _normalize_email(email: str) -> str:
     return email
 
 
-def _user_read(session: Session, user: User) -> UserRead:
+def _user_read(session: Session, user: User, held: HeldVoteCounts | None = None) -> UserRead:
+    """held: what apply_held_votes did in this request, if it did anything,
+    so the page can say how many held votes now count."""
     votes_cast = session.exec(select(func.count()).select_from(Comparison).where(Comparison.voter_id == user.id)).one()
+    held_read = (
+        HeldVoteCountsRead(applied=held.applied, dropped=held.dropped, in_review=held.in_review)
+        if held is not None and (held.applied or held.dropped or held.in_review)
+        else None
+    )
     return UserRead(
         id=user.id, email=user.email, username=user.username, email_notifications=user.email_notifications,
         email_verified=is_verified(user),
         is_public=user.is_public, is_admin=is_admin(user),
         gender=user.gender, birth_date=user.birth_date, karma=user.karma, credits=user.credits, votes_cast=votes_cast,
+        held_votes=held_read,
     )
 
 
@@ -74,42 +85,40 @@ def signup(
     background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
     visit: Visit = Depends(get_visit),
+    x_guest_token: str | None = Header(default=None),
 ):
     email = _normalize_email(user_in.email)
     check_new_password(user_in.password)
-    if user_in.birth_date > date.today():
-        raise HTTPException(status_code=400, detail="Birth date can't be in the future")
-    if age_on(user_in.birth_date, date.today()) < MINIMUM_AGE:
+    if not user_in.adult_and_agrees:
         raise HTTPException(
-            status_code=403, detail=f"You must be at least {MINIMUM_AGE} to sign up"
+            status_code=400,
+            detail=f"You must be {MINIMUM_AGE} or older and agree to the Terms of use to sign up",
         )
 
     existing = session.exec(select(User).where(User.email == email)).first()
     if existing is not None:
         raise HTTPException(status_code=400, detail="An account with that email already exists")
-    username = check_username(session, user_in.username)
+    # Made up for them, so the first email can greet them by it; they can
+    # change it in "Tell us about you" or on /account. Gender and birth date
+    # are asked the first time they're needed (app.about_you).
+    username = made_up_username(session)
 
-    user = User(
-        email=email,
-        password_hash=hash_password(user_in.password),
-        gender=user_in.gender,
-        birth_date=user_in.birth_date,
-        email_notifications=user_in.email_notifications,
-        is_public=user_in.is_public,
-    )
+    user = User(email=email, password_hash=hash_password(user_in.password))
     auto_verified = auto_verify(user, datetime.now(timezone.utc))
     set_username(session, user, username)
-    # What they chose at signup, for the weekly report.
-    record_event(
-        session, visit, "signup", user.id, is_public=user.is_public, email_notifications=user.email_notifications
-    )
+    record_event(session, visit, "signup", user.id)
+    session.flush()
+    # This browser's guest votes are theirs now (app.guest_votes); they
+    # count once the account can vote.
+    link_guest(session, x_guest_token, user)
+    held = apply_held_votes(session, user, visit)
     session.commit()
     session.refresh(user)
     if not auto_verified:
         background_tasks.add_task(send_verification_email_now, session.get_bind(), user.id)
 
     token = create_access_token(user.id)
-    return Token(access_token=token, user=_user_read(session, user))
+    return Token(access_token=token, user=_user_read(session, user, held))
 
 
 @router.post("/login", response_model=Token)
@@ -118,6 +127,7 @@ def login(
     request: Request,
     session: Session = Depends(get_session),
     visit: Visit = Depends(get_visit),
+    x_guest_token: str | None = Header(default=None),
 ):
     email = _normalize_email(user_in.email)
     ip = request.client.host if request.client else ""
@@ -141,9 +151,11 @@ def login(
     if auto_verify(user, datetime.now(timezone.utc)):
         session.add(user)
     record_event(session, visit, "login", user.id)
+    link_guest(session, x_guest_token, user)
+    held = apply_held_votes(session, user, visit)
     session.commit()
     token = create_access_token(user.id)
-    return Token(access_token=token, user=_user_read(session, user))
+    return Token(access_token=token, user=_user_read(session, user, held))
 
 
 @router.post("/verify-email", response_model=UserRead)
@@ -162,9 +174,10 @@ def verify_email(
         user.email_verified_at = datetime.now(timezone.utc)
         session.add(user)
         record_event(session, visit, "email_verified", user.id)
-        session.commit()
-        session.refresh(user)
-    return _user_read(session, user)
+    held = apply_held_votes(session, user, visit)
+    session.commit()
+    session.refresh(user)
+    return _user_read(session, user, held)
 
 
 @router.post("/resend-verification", status_code=204)
@@ -227,10 +240,11 @@ def reset_password(
         record_event(session, visit, "email_verified", user.id)
     session.add(user)
     record_event(session, visit, "password_reset", user.id)
+    held = apply_held_votes(session, user, visit)
     session.commit()
     session.refresh(user)
     background_tasks.add_task(send_password_changed_email_now, session.get_bind(), user.id)
-    return Token(access_token=create_access_token(user.id), user=_user_read(session, user))
+    return Token(access_token=create_access_token(user.id), user=_user_read(session, user, held))
 
 
 @router.post("/change-password", response_model=Token)
@@ -268,8 +282,10 @@ def update_current_user(
     visit: Visit = Depends(get_visit),
 ):
     """Change the username, the email notification setting or whether the
-    account is public. Choosing public or private here, either way, also
+    account is public, or give the gender and birth date asked after signup
+    (app.about_you). Choosing public or private here, either way, also
     answers the top-half question for good."""
+    check_details(current_user, body.gender, body.birth_date, date.today())
     if body.username is not None:
         set_username(session, current_user, check_username(session, body.username, current_user))
     if body.email_notifications is not None:
@@ -284,10 +300,20 @@ def update_current_user(
         )
         current_user.is_public = body.is_public
         current_user.visibility_chosen_at = datetime.now(timezone.utc)
+    had_details = has_details(current_user)
+    if body.gender is not None:
+        current_user.gender = body.gender
+    if body.birth_date is not None:
+        current_user.birth_date = body.birth_date
+    held = None
+    if not had_details and has_details(current_user):
+        record_event(session, visit, "about_you_saved", current_user.id, where=body.about_you_where)
+        # Gender and birth date may have been all that held their votes back.
+        held = apply_held_votes(session, current_user, visit)
     session.add(current_user)
     session.commit()
     session.refresh(current_user)
-    return _user_read(session, current_user)
+    return _user_read(session, current_user, held)
 
 
 @router.delete("/me", status_code=204)

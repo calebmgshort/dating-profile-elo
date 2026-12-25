@@ -8,8 +8,8 @@ import { Link as RouterLink, useSearchParams } from "react-router-dom";
 
 import { ApiError, unsubscribe } from "../api";
 
-/** /unsubscribe?token=…: the link in every notification email. Turns the
- *  emails off without logging in. */
+/** /unsubscribe?token=…: the link at the foot of every email to a user.
+ *  Turns feedback emails off without logging in. */
 export default function UnsubscribePage() {
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";

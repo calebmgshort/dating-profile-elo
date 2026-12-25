@@ -7,10 +7,10 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlmodel import Session, col, func, select
 
+from app.about_you import get_ready_user
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
 from app.db import get_session
-from app.email_verification import get_verified_user
 from app.feedback import DAILY_LIMIT, MAX_LENGTH, next_profile
 from app.models import (
     NOTIFY_FEEDBACK,
@@ -188,7 +188,7 @@ def give_feedback(
     body: FeedbackCreate,
     background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_verified_user),
+    current_user: User = Depends(get_ready_user),
     visit: Visit = Depends(get_visit),
 ):
     """Give feedback on someone else's submitted profile: one entry per
@@ -365,7 +365,7 @@ def reply(
     body: ReplyCreate,
     background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_verified_user),
+    current_user: User = Depends(get_ready_user),
     visit: Visit = Depends(get_visit),
 ):
     """Reply in a feedback entry's thread: only its owner and its writer can.

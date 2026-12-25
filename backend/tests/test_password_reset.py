@@ -9,7 +9,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app import auth as app_auth
-from app import email_verification, password_reset
+from app import email_verification, mailer, password_reset
 from app.auth import ALGORITHM
 from app.models import Event, User
 from tests.helpers import auth, signup_body
@@ -213,10 +213,10 @@ def test_a_failed_send_is_logged_and_can_be_retried(anon_client, sent_emails, mo
     def broken(*args, **kwargs):
         raise RuntimeError("mail server down")
 
-    real_send = password_reset.mailer.send_email
-    monkeypatch.setattr(password_reset.mailer, "send_email", broken)
+    real_send = mailer.send_email
+    monkeypatch.setattr(mailer, "send_email", broken)
     assert _forgot(anon_client).status_code == 204
-    monkeypatch.setattr(password_reset.mailer, "send_email", real_send)
+    monkeypatch.setattr(mailer, "send_email", real_send)
     # The failed one didn't count against the minute.
     assert _forgot(anon_client).status_code == 204
     assert len(_reset_emails(sent_emails)) == 1

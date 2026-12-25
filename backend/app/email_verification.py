@@ -25,10 +25,9 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import Engine
 from sqlmodel import Session
 
-from app import mailer
 from app.auth import ALGORITHM, SECRET_KEY, get_current_user
 from app.models import User
-from app.moderation import site_url
+from app.user_emails import send_to_user, site_url
 
 logger = logging.getLogger(__name__)
 
@@ -105,15 +104,15 @@ def send_verification_email(session: Session, user: User, now: datetime) -> None
     """Email the link and note when; raises if the email can't be sent.
     The caller commits."""
     link = f"{site_url()}/verify-email?token={verification_token(user)}"
-    body = "\n".join([
+    lines = [
         f"Hi {user.username},",
         "",
         "Open this link to confirm your email address:",
         link,
         "",
         f"It works for {TOKEN_TTL.days} days. If you didn't sign up for Profile Lab, ignore this email.",
-    ])
-    mailer.send_email(user.email, SUBJECT, body)
+    ]
+    send_to_user(user, SUBJECT, lines)
     user.verification_email_sent_at = now
     session.add(user)
 

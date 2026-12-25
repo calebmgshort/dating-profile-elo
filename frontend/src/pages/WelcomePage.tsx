@@ -66,9 +66,20 @@ export default function WelcomePage() {
               Go to Home
             </Button>
           ) : (
-            <Button variant="contained" size="large" data-track="welcome_get_started" onClick={() => navigate("/login")}>
-              Get started
-            </Button>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+              {/* No account needed to vote: votes count once they sign up. */}
+              <Button variant="contained" size="large" data-track="welcome_start_voting" onClick={() => navigate("/compare")}>
+                Start voting
+              </Button>
+              <Button
+                variant="outlined"
+                size="large"
+                data-track="welcome_get_started"
+                onClick={() => navigate("/login", { state: { signup: true } })}
+              >
+                Sign up
+              </Button>
+            </Stack>
           )}
           <Link component="button" variant="body2" data-track="welcome_leaderboard" onClick={() => navigate("/leaderboard")}>
             Check out the leaderboard

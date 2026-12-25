@@ -25,11 +25,10 @@ import jwt
 from sqlalchemy import Engine
 from sqlmodel import Session, select
 
-from app import mailer
 from app.analytics import Visit, record_event
 from app.auth import ALGORITHM, SECRET_KEY
 from app.models import User
-from app.moderation import site_url
+from app.user_emails import send_to_user, site_url
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +134,7 @@ def send_reset_email_now(engine: Engine, email: str, visit: Visit) -> None:
         if not _can_send(user, now):
             return
         link = f"{site_url()}/reset-password?token={reset_token(user)}"
-        body = "\n".join([
+        lines = [
             f"Hi {user.username},",
             "",
             "Someone (hopefully you) asked to reset the password for your Profile Lab account.",
@@ -144,9 +143,9 @@ def send_reset_email_now(engine: Engine, email: str, visit: Visit) -> None:
             "",
             f"It works for {_hours(TOKEN_TTL)}, once. If you didn't ask for this, ignore this email:",
             "your password hasn't changed.",
-        ])
+        ]
         try:
-            mailer.send_email(user.email, SUBJECT, body)
+            send_to_user(user, SUBJECT, lines)
         except Exception:
             logger.exception("Couldn't send password reset email to user %s", user.id)
             return
@@ -169,7 +168,7 @@ def send_password_changed_email_now(engine: Engine, user_id: str) -> None:
         user = session.get(User, user_id)
         if user is None or user.email is None:
             return
-        body = "\n".join([
+        lines = [
             f"Hi {user.username},",
             "",
             "The password for your Profile Lab account was just changed, and every other device was logged out.",
@@ -177,8 +176,8 @@ def send_password_changed_email_now(engine: Engine, user_id: str) -> None:
             "If that was you, there's nothing to do. If it wasn't, reset it now at",
             f"{site_url()}/forgot-password",
             f"and then tell us through {site_url()}/contact.",
-        ])
+        ]
         try:
-            mailer.send_email(user.email, CHANGED_SUBJECT, body)
+            send_to_user(user, CHANGED_SUBJECT, lines)
         except Exception:
             logger.exception("Couldn't send password changed email to user %s", user_id)

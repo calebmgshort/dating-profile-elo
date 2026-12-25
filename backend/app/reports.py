@@ -62,6 +62,7 @@ PAYMENTS_TRIGGER_OPT_INS = 2
 # Voting is counted from the comparison table rather than events.
 FUNNEL_STEPS = [
     ("signup", "Signed up"),
+    ("about_you_saved", "Told us about themselves"),
     ("photo_uploaded", "Uploaded a photo"),
     ("profile_created", "Created a profile"),
     ("profile_submitted", "Submitted a profile"),

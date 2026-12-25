@@ -1,18 +1,17 @@
 import random
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlmodel import Session, col, select
 
-from app.allocation import settle_vote
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
 from app.db import get_session
-from app.email_verification import get_verified_user
-from app.elo import VoterAwareSide, update_ratings_voter_aware
-from app.models import SUBMITTED, Comparison, Profile, User, VoterProfileInformation
+from app.guest_votes import GUEST_VOTE_LIMIT, MAX_HELD_VOTES, Voter, get_voter, held_summary, hold_vote
+from app.models import Comparison, User
 from app.pairing import pick_pair, votable_profiles
 from app.profile_views import to_card
-from app.schemas import ComparisonCreate, ComparisonPair
+from app.schemas import ComparisonCreate, ComparisonPair, HeldVoteRead
+from app.voting import check_vote, record_vote
 
 router = APIRouter(prefix="/comparisons", tags=["comparisons"])
 
@@ -20,11 +19,16 @@ router = APIRouter(prefix="/comparisons", tags=["comparisons"])
 @router.get("/next", response_model=ComparisonPair)
 def get_next_comparison(
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_verified_user),
+    voter: Voter = Depends(get_voter),
 ):
-    pair = pick_pair(session, voter_id=current_user.id)
+    user_id = voter.user.id if voter.user is not None else None
+    guest_id = voter.guest.id if voter.guest is not None else None
+    held_votes, held_for_review = held_summary(session, voter) if voter.held else (None, False)
+    if voter.held and held_votes >= MAX_HELD_VOTES:
+        raise HTTPException(status_code=403, detail=GUEST_VOTE_LIMIT)
+    pair = pick_pair(session, voter_id=user_id, guest_id=guest_id, held=voter.held)
     if pair is None:
-        if len(votable_profiles(session, current_user.id)) < 2:
+        if len(votable_profiles(session, user_id)) < 2:
             raise HTTPException(
                 status_code=404,
                 detail="Need at least 2 submitted profiles from other people to compare",
@@ -32,97 +36,55 @@ def get_next_comparison(
         raise HTTPException(
             status_code=404, detail="You've already compared every available profile pair"
         )
+    session.commit()  # get_voter may have linked the guest to the account
     subject, opponent = pair
     profile_a, profile_b = (subject, opponent) if random.random() < 0.5 else (opponent, subject)
     return ComparisonPair(
         profile_a=to_card(profile_a, session),
         profile_b=to_card(profile_b, session),
         subject_id=subject.id,
-        voter_karma=current_user.karma,
+        voter_karma=voter.user.karma if voter.user is not None else 0,
+        held_votes=held_votes,
+        max_held_votes=MAX_HELD_VOTES if voter.held else None,
+        held_for_review=held_for_review,
     )
 
 
-def _voter_information(session: Session, profile_id: str, voter_id: str) -> VoterProfileInformation:
-    row = session.get(VoterProfileInformation, (profile_id, voter_id))
-    if row is None:
-        row = VoterProfileInformation(profile_id=profile_id, voter_id=voter_id)
-    return row
-
-
-@router.post("", response_model=Comparison)
+@router.post("", response_model=Comparison | HeldVoteRead)
 def create_comparison(
     comparison_in: ComparisonCreate,
+    request: Request,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_verified_user),
+    voter: Voter = Depends(get_voter),
     visit: Visit = Depends(get_visit),
 ):
-    if comparison_in.winner_id == comparison_in.loser_id:
-        raise HTTPException(status_code=400, detail="winner_id and loser_id must differ")
-
-    winner = session.get(Profile, comparison_in.winner_id)
-    loser = session.get(Profile, comparison_in.loser_id)
-    if winner is None or loser is None:
-        raise HTTPException(status_code=404, detail="Profile not found")
-
-    if current_user.id in (winner.owner_id, loser.owner_id):
-        raise HTTPException(status_code=403, detail="You can't vote on your own profile")
-    if winner.status != SUBMITTED or loser.status != SUBMITTED:
-        raise HTTPException(status_code=409, detail="Only submitted profiles can be voted on")
-    compared_ids = (winner.id, loser.id)
-    if comparison_in.subject_id is not None and comparison_in.subject_id not in compared_ids:
-        raise HTTPException(status_code=400, detail="subject_id must be one of the two profiles")
-    if comparison_in.shown_first_id is not None and comparison_in.shown_first_id not in compared_ids:
-        raise HTTPException(status_code=400, detail="shown_first_id must be one of the two profiles")
-
-    winner_information = _voter_information(session, winner.id, current_user.id)
-    loser_information = _voter_information(session, loser.id, current_user.id)
-    new_winner, new_loser = update_ratings_voter_aware(
-        VoterAwareSide(winner.elo, winner.rating_deviation, winner_information.information),
-        VoterAwareSide(loser.elo, loser.rating_deviation, loser_information.information),
-        score_a=0.5 if comparison_in.draw else 1.0,
-    )
-
-    comparison = Comparison(
-        voter_id=current_user.id,
-        winner_id=winner.id,
-        loser_id=loser.id,
-        winner_elo_before=winner.elo,
-        loser_elo_before=loser.elo,
-        winner_elo_after=new_winner.rating,
-        loser_elo_after=new_loser.rating,
-        winner_rd_before=winner.rating_deviation,
-        loser_rd_before=loser.rating_deviation,
-        winner_rd_after=new_winner.rating_deviation,
-        loser_rd_after=new_loser.rating_deviation,
+    """Count the vote, or hold it if the voter's votes can't count yet
+    (app.guest_votes)."""
+    details = dict(
         draw=comparison_in.draw,
         subject_id=comparison_in.subject_id,
-        response_ms=comparison_in.response_ms,
         shown_first_id=comparison_in.shown_first_id,
+        response_ms=comparison_in.response_ms,
     )
-    sides = {
-        winner.id: (winner, loser, winner_information.information),
-        loser.id: (loser, winner, loser_information.information),
-    }
-    subject, opponent, subject_information = sides.get(comparison_in.subject_id, (None, None, 0.0))
-    comparison.karma_charged, comparison.credits_charged = settle_vote(
-        session, current_user, subject, opponent, subject_information
+    if voter.held:
+        _, held_votes = hold_vote(
+            session, request, voter,
+            winner_id=comparison_in.winner_id, loser_id=comparison_in.loser_id, **details,
+        )
+        record_event(
+            session, visit, "vote", voter.user.id if voter.user is not None else None,
+            draw=comparison_in.draw, held=True,
+        )
+        session.commit()
+        return HeldVoteRead(held_votes=held_votes)
+
+    user = voter.user
+    winner, loser = check_vote(
+        session, comparison_in.winner_id, comparison_in.loser_id,
+        subject_id=comparison_in.subject_id, shown_first_id=comparison_in.shown_first_id, voter_user_id=user.id,
     )
-
-    winner.elo = new_winner.rating
-    winner.rating_deviation = new_winner.rating_deviation
-    winner.games_played += 1
-    winner_information.information = new_winner.voter_information
-    loser.elo = new_loser.rating
-    loser.rating_deviation = new_loser.rating_deviation
-    loser.games_played += 1
-    loser_information.information = new_loser.voter_information
-
-    session.add(winner_information)
-    session.add(loser_information)
-    session.add(winner)
-    session.add(loser)
-    session.add(comparison)
-    record_event(session, visit, "vote", current_user.id, draw=comparison_in.draw)
+    comparison = record_vote(session, user, winner, loser, **details)
+    record_event(session, visit, "vote", user.id, draw=comparison_in.draw)
     session.commit()
     session.refresh(comparison)
     return comparison

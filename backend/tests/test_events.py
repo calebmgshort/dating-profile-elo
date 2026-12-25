@@ -184,7 +184,7 @@ def test_the_profile_funnel_is_recorded(client, session):
         ("photo_uploaded", {}),
         ("profile_created", {"duplicate": False}),
         ("photo_uploaded", {}),
-        ("profile_submitted", {}),
+        ("profile_submitted", {"karma_allocated": 0}),
         ("profile_created", {"duplicate": True}),
     ]
     votes = [event for event in _server_events(session) if event.name == "vote"]

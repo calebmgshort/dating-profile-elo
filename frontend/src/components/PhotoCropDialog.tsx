@@ -25,11 +25,14 @@ interface Props {
   progress?: string;
   onConfirm: (crop: PhotoCrop) => void;
   onSkip: () => void;
+  /** When more photos are waiting: upload this one as cropped and the rest
+   *  as they are. */
+  onUseRest?: (crop: PhotoCrop) => void;
 }
 
 /** Lets the uploader choose the 3:4 part of a photo that everyone sees.
  *  It starts centered, which is what the site used to show on its own. */
-export default function PhotoCropDialog({ file, progress, onConfirm, onSkip }: Props) {
+export default function PhotoCropDialog({ file, progress, onConfirm, onSkip, onUseRest }: Props) {
   const [url, setUrl] = useState<string | null>(null);
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
@@ -48,14 +51,22 @@ export default function PhotoCropDialog({ file, progress, onConfirm, onSkip }: P
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 
-  const confirm = () => {
-    if (!area) return;
-    onConfirm({
+  const chosen = (): PhotoCrop | null =>
+    area && {
       x: Math.round(area.x),
       y: Math.round(area.y),
       width: Math.round(area.width),
       height: Math.round(area.height),
-    });
+    };
+
+  const confirm = () => {
+    const crop = chosen();
+    if (crop) onConfirm(crop);
+  };
+
+  const useRest = () => {
+    const crop = chosen();
+    if (crop) onUseRest?.(crop);
   };
 
   return (
@@ -100,7 +111,12 @@ export default function PhotoCropDialog({ file, progress, onConfirm, onSkip }: P
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onSkip}>Cancel</Button>
+        <Button onClick={onSkip}>Skip this photo</Button>
+        {onUseRest && (
+          <Button onClick={useRest} disabled={!area} data-track="crop_use_rest">
+            Use the rest as they are
+          </Button>
+        )}
         <Button variant="contained" onClick={confirm} disabled={!area}>
           Upload
         </Button>

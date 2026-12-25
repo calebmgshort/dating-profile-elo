@@ -2,7 +2,7 @@
 (app.notifications)."""
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import or_
 from sqlmodel import Session, col, func, select
 
@@ -10,8 +10,9 @@ from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
 from app.db import get_session
 from app.models import EMAILED_KINDS, NOTIFY_FEEDBACK_EDITED, Notification, User
-from app.notifications import describe, user_for_unsubscribe
+from app.notifications import describe
 from app.schemas import NotificationRead, NotificationsMarkRead, NotificationsRead, UnsubscribeRequest
+from app.user_emails import user_for_unsubscribe
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -84,15 +85,34 @@ def unsubscribe(
     session: Session = Depends(get_session),
     visit: Visit = Depends(get_visit),
 ):
-    """The link in every notification email: turns them off without logging
-    in. They can be turned back on from /account."""
-    user_id = user_for_unsubscribe(body.token)
+    """The link in the footer of every email to a user (app.user_emails):
+    turns feedback emails off without logging in. They can be turned back
+    on from /account."""
+    user = _unsubscribe(session, visit, body.token, "unsubscribe")
+    return {"username": user.username}
+
+
+@router.post("/unsubscribe/one-click", status_code=204)
+def unsubscribe_one_click(
+    token: str,
+    session: Session = Depends(get_session),
+    visit: Visit = Depends(get_visit),
+):
+    """The List-Unsubscribe header on feedback emails (RFC 8058): the mail
+    app posts here itself, with the token in the address and a form body
+    that says nothing more, so the body isn't read."""
+    _unsubscribe(session, visit, token, "list_unsubscribe")
+    return Response(status_code=204)
+
+
+def _unsubscribe(session: Session, visit: Visit, token: str, via: str) -> User:
+    user_id = user_for_unsubscribe(token)
     user = session.get(User, user_id) if user_id else None
     if user is None or user.deleted_at is not None:
         raise HTTPException(status_code=400, detail="That link doesn't work. Turn emails off on your Account page instead.")
     if user.email_notifications:
-        record_event(session, visit, "email_notifications_changed", user.id, on=False, via="unsubscribe")
+        record_event(session, visit, "email_notifications_changed", user.id, on=False, via=via)
     user.email_notifications = False
     session.add(user)
     session.commit()
-    return {"username": user.username}
+    return user

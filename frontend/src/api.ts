@@ -1,4 +1,5 @@
 import { analyticsAllowed, isInternal, touchSession, visitorId } from "./visit";
+import { existingGuestToken, guestToken } from "./guest";
 
 export const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
@@ -43,15 +44,29 @@ export interface User {
   is_public: boolean;
   // Listed in the server's ADMIN_EMAILS: sees /admin/reports.
   is_admin: boolean;
-  gender: Gender;
-  // ISO date, e.g. "1995-06-15".
-  birth_date: string;
+  // Who they are, as a voter. Null until they've said.
+  gender: Gender | null;
+  // ISO date, e.g. "1995-06-15". Null until they've said.
+  birth_date: string | null;
   // The wallet: karma is earned by voting, credits bought. Both are spent by
   // allocating them to profiles (allocateVotes).
   karma: number;
   credits: number;
   // Comparisons they've voted on.
   votes_cast: number;
+  // Only on the response that made held votes count (see heldVotes.ts).
+  held_votes?: HeldVoteCounts | null;
+}
+
+// What happened to votes held before the account could vote
+// (docs/design/guest-voting.md).
+export interface HeldVoteCounts {
+  applied: number;
+  // Couldn't count: a profile was deleted, it was their own, or they'd
+  // already compared the pair.
+  dropped: number;
+  // Being checked for trolling before they count.
+  in_review: number;
 }
 
 export interface AuthResponse {
@@ -169,7 +184,23 @@ export interface ComparisonPair {
   // Which of the two the vote is for; sent back with the vote.
   subject_id: string;
   voter_karma: number;
+  // Set while the voter's votes are held until their account can vote:
+  // how many they hold, the most they can, and whether some are being
+  // checked. Null otherwise.
+  held_votes: number | null;
+  max_held_votes: number | null;
+  held_for_review: boolean;
 }
+
+// The answer to a vote that was held rather than counted.
+export interface HeldVote {
+  held: true;
+  held_votes: number;
+}
+
+// The server's answers that the page handles itself (guest voting).
+export const GUEST_VOTE_LIMIT = "guest_vote_limit";
+export const GUEST_TOKEN_TAKEN = "guest_token_taken";
 
 export class ApiError extends Error {
   status: number;
@@ -180,10 +211,24 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+// The 409 the server answers when gender and birth date are needed and not
+// in yet (backend app/about_you.py). The app opens the "Tell us about you"
+// dialog on it; see aboutYou.tsx.
+const ABOUT_YOU_NEEDED = "about_you_needed";
+let onAboutYouNeeded: (() => void) | null = null;
+
+export function setAboutYouNeededHandler(handler: (() => void) | null) {
+  onAboutYouNeeded = handler;
+}
+
+async function request<T>(path: string, init?: RequestInit, guest?: string | null): Promise<T> {
   const headers = new Headers(init?.headers);
   if (authToken) {
     headers.set("Authorization", `Bearer ${authToken}`);
+  }
+  // Names this browser's held votes (guest.ts), where they matter.
+  if (guest) {
+    headers.set("X-Guest-Token", guest);
   }
   // So events the server records itself (a signup, a vote) join up with the
   // page views and clicks that led to them, if analytics are allowed.
@@ -201,6 +246,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       (body && typeof body === "object" && "detail" in body
         ? String((body as { detail?: unknown }).detail)
         : null) ?? response.statusText;
+    if (response.status === 409 && message === ABOUT_YOU_NEEDED) {
+      onAboutYouNeeded?.();
+      throw new ApiError(409, "Tell us a little about yourself first.");
+    }
     throw new ApiError(response.status, message);
   }
   if (response.status === 204) {
@@ -276,6 +325,7 @@ export function getProfile(profileId: string): Promise<Profile> {
   return request<Profile>(`/profiles/${profileId}`);
 }
 
+/** A blank label lets the server name it "Profile N". */
 export function createProfile(label: string, fields: Partial<CardFields> = {}): Promise<Profile> {
   return request<Profile>("/profiles", jsonBody("POST", { label, ...fields }));
 }
@@ -335,8 +385,9 @@ export function getUserPage(username: string): Promise<UserPage> {
   return request<UserPage>(`/users/${encodeURIComponent(username)}`);
 }
 
-export function submitProfile(profileId: string): Promise<Profile> {
-  return request<Profile>(`/profiles/${profileId}/submit`, { method: "POST" });
+/** With useKarma, all the karma in the wallet goes onto the profile too. */
+export function submitProfile(profileId: string, useKarma = false): Promise<Profile> {
+  return request<Profile>(`/profiles/${profileId}/submit`, jsonBody("POST", { use_karma: useKarma }));
 }
 
 // ---- karma and credits ----
@@ -413,8 +464,10 @@ export function askForCreditsEmail(pack: string | null): Promise<void> {
 
 // ---- comparisons ----
 
-export function getNextComparison(): Promise<ComparisonPair> {
-  return request<ComparisonPair>("/comparisons/next");
+// asGuest: the voter's votes are held (no account, or one that can't vote
+// yet), so send this browser's guest token, making one if needed.
+export function getNextComparison(asGuest: boolean): Promise<ComparisonPair> {
+  return request<ComparisonPair>("/comparisons/next", undefined, asGuest ? guestToken() : null);
 }
 
 export interface VoteDetails {
@@ -429,8 +482,9 @@ export function submitComparison(
   winnerId: string,
   loserId: string,
   { draw = false, subjectId, responseMs, shownFirstId }: VoteDetails = {},
-): Promise<Comparison> {
-  return request<Comparison>(
+  asGuest = false,
+): Promise<Comparison | HeldVote> {
+  return request<Comparison | HeldVote>(
     "/comparisons",
     jsonBody("POST", {
       winner_id: winnerId,
@@ -440,6 +494,7 @@ export function submitComparison(
       response_ms: responseMs,
       shown_first_id: shownFirstId,
     }),
+    asGuest ? guestToken() : null,
   );
 }
 
@@ -461,19 +516,19 @@ export function sendContactMessage(details: ContactMessage): Promise<void> {
 
 // ---- auth ----
 
+// The whole sign-up form. A username is made up, gender and birth date are
+// asked when first needed (aboutYou.tsx), and the rest are defaults.
 export interface SignupDetails {
   email: string;
   password: string;
-  username: string;
-  gender: Gender;
-  // ISO date, e.g. "1995-06-15".
-  birth_date: string;
-  email_notifications: boolean;
-  is_public: boolean;
+  // "I'm 18 or older and agree to the Terms of use and Privacy policy".
+  adult_and_agrees: boolean;
 }
 
+// Both send this browser's guest token, if it has one, so votes held
+// before signing up become the account's.
 export function signup(details: SignupDetails): Promise<AuthResponse> {
-  return request<AuthResponse>("/auth/signup", jsonBody("POST", details));
+  return request<AuthResponse>("/auth/signup", jsonBody("POST", details), existingGuestToken());
 }
 
 export function login(email: string, password: string): Promise<AuthResponse> {
@@ -481,7 +536,7 @@ export function login(email: string, password: string): Promise<AuthResponse> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
-  });
+  }, existingGuestToken());
 }
 
 export function getCurrentUser(): Promise<User> {
@@ -494,7 +549,14 @@ export interface AccountChanges {
   is_public?: boolean;
   // Where is_public was chosen, for the metrics.
   source?: "account" | "top_half_question";
+  // Asked after signup; once given, they can't change.
+  gender?: Gender;
+  birth_date?: string;
+  // What opened the "Tell us about you" dialog, for the metrics.
+  about_you_where?: AboutYouWhere;
 }
+
+export type AboutYouWhere = "compare" | "give_feedback" | "new_profile" | "checklist" | "account" | "api";
 
 export function updateAccount(changes: AccountChanges): Promise<User> {
   return request<User>("/auth/me", jsonBody("PATCH", changes));
@@ -868,4 +930,30 @@ export interface AdminMessage {
 
 export function listAdminMessages(): Promise<AdminMessage[]> {
   return request<AdminMessage[]>("/admin/messages");
+}
+
+// Guests whose held votes failed the trolling checks
+// (docs/design/guest-voting.md), waiting for an admin.
+export interface AdminHeldGuest {
+  guest_id: string;
+  user_id: string | null;
+  username: string | null;
+  held_votes: number;
+  review_since: string;
+  reasons: string[];
+  median_response_ms: number | null;
+  // Of votes with a known order, the share picking the profile shown first.
+  shown_first_share: number | null;
+}
+
+export function listHeldVotesForReview(): Promise<AdminHeldGuest[]> {
+  return request<AdminHeldGuest[]>("/admin/held-votes");
+}
+
+// Apply them as they stand now, without the checks, or throw them away.
+export function reviewHeldVotes(
+  guestId: string,
+  action: "apply" | "discard",
+): Promise<{ applied: number; dropped: number }> {
+  return request(`/admin/held-votes/${guestId}`, jsonBody("POST", { action }));
 }

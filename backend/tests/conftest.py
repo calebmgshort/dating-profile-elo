@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import bcrypt
 import pytest
@@ -11,7 +11,7 @@ from app import email_verification, login_limit, mailer
 from app.db import get_session
 from app.main import app
 from app.models import User
-from tests.helpers import signup_body
+from tests.helpers import DEFAULT_BIRTH_DATE, DEFAULT_GENDER, signup_body
 
 
 @pytest.fixture(name="verification_emails", autouse=True)
@@ -33,8 +33,8 @@ def sent_emails_fixture(monkeypatch, verification_emails):
     # want it set it themselves.
     monkeypatch.delenv("AUTO_VERIFY_EMAILS", raising=False)
 
-    def fake_send(to, subject, body, reply_to=None):
-        email = {"to": to, "subject": subject, "body": body, "reply_to": reply_to}
+    def fake_send(to, subject, body, reply_to=None, headers=None):
+        email = {"to": to, "subject": subject, "body": body, "reply_to": reply_to, "headers": headers}
         (verification_emails if subject == email_verification.SUBJECT else sent).append(email)
 
     monkeypatch.setattr(mailer, "send_email", fake_send)
@@ -61,6 +61,31 @@ def auto_verify_fixture():
 def fresh_login_limit():
     """Every test's requests come from the same address."""
     login_limit._windows.clear()
+
+
+@pytest.fixture(name="about_you", autouse=True)
+def about_you_fixture():
+    """New accounts start with a gender and birth date in tests, as if they'd
+    answered "Tell us about you" (app.about_you), so the tests of
+    everything else needn't. Tests of asking for them use the no_details
+    fixture to turn this off."""
+    state = {"on": True}
+
+    def fill_in(mapper, connection, user):
+        if state["on"]:
+            user.gender = user.gender or DEFAULT_GENDER
+            user.birth_date = user.birth_date or DEFAULT_BIRTH_DATE
+
+    event.listen(User, "before_insert", fill_in)
+    yield state
+    event.remove(User, "before_insert", fill_in)
+
+
+@pytest.fixture(name="no_details")
+def no_details_fixture(about_you):
+    """Accounts created from here on start without gender or birth date, as
+    they really do."""
+    about_you["on"] = False
 
 
 @pytest.fixture(name="unverified")

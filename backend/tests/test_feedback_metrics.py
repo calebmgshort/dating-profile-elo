@@ -6,7 +6,7 @@ import pytest
 
 from app.feedback_metrics import build_sections
 from app.models import Feedback, Profile
-from app.notifications import unsubscribe_token
+from app.user_emails import unsubscribe_token
 from app.reports import build_report, local_today, week_containing
 from tests.helpers import auth, create_profile, fresh_token, signup_body
 
@@ -127,10 +127,7 @@ def test_moderation(anon_client, session):
 
 
 def test_account_choices(anon_client, session):
-    anon_client.post("/auth/signup", json=signup_body("pub@example.com"))
-    private = anon_client.post(
-        "/auth/signup", json=signup_body("priv@example.com", is_public=False, email_notifications=False)
-    ).json()["access_token"]
+    private = fresh_token(anon_client, is_public=False)
     anon_client.patch(
         "/auth/me", json={"is_public": True, "source": "top_half_question"}, headers=auth(private)
     )
@@ -141,8 +138,6 @@ def test_account_choices(anon_client, session):
     anon_client.post("/notifications/unsubscribe", json={"token": unsubscribe_token(_me(anon_client, other)["id"])})
 
     accounts = _sections(session)["Account choices"]
-    assert _this(accounts, "Chose public at signup") == 3  # pub, quiet, other
-    assert _this(accounts, "Left emails on at signup") == 3
     assert _this(accounts, "Top-half question: went public") == 1
     assert _this(accounts, "Top-half question: stayed private") == 0
     assert _this(accounts, "Turned feedback emails off") == 2

@@ -1,6 +1,7 @@
 """/admin: the admins' (ADMIN_EMAILS) dashboard - how the site is doing,
 reports and what they can do about them (docs/design/qualitative-feedback.md,
 "Moderation"), accounts, and Contact page messages."""
+import statistics
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -24,6 +25,7 @@ from app.models import (
     ContactMessage,
     Feedback,
     FeedbackReply,
+    GuestVoter,
     Profile,
     Report,
     User,
@@ -31,7 +33,19 @@ from app.models import (
 from app.moderation import email_reporters, email_suspended, email_warned, is_admin
 from app.profile_views import to_card
 from app.reports import _parse_week
-from app.schemas import AdminMessage, AdminOverview, AdminUserRow, AdminUsersPage, ReportRead, ReportResolve
+from app.analytics import Visit, get_visit, record_event
+from app.guest_votes import review_guest, votes_of
+from app.schemas import (
+    AdminHeldGuest,
+    AdminHeldReview,
+    AdminHeldReviewResult,
+    AdminMessage,
+    AdminOverview,
+    AdminUserRow,
+    AdminUsersPage,
+    ReportRead,
+    ReportResolve,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -355,3 +369,59 @@ def list_messages(session: Session = Depends(get_session), admin: User = Depends
         )
         for message in messages
     ]
+
+
+# ---- held votes (docs/design/guest-voting.md) ----
+
+
+@router.get("/held-votes", response_model=list[AdminHeldGuest])
+def list_held_votes(session: Session = Depends(get_session), admin: User = Depends(get_admin)):
+    """Guests whose held votes failed the trolling checks, oldest first."""
+    guests = session.exec(
+        select(GuestVoter).where(col(GuestVoter.review_since).is_not(None)).order_by(col(GuestVoter.review_since))
+    ).all()
+    rows = []
+    for guest in guests:
+        votes = votes_of(session, guest.id)
+        times = [vote.response_ms for vote in votes if vote.response_ms is not None]
+        sided = [vote for vote in votes if not vote.draw and vote.shown_first_id is not None]
+        user = session.get(User, guest.user_id) if guest.user_id else None
+        rows.append(
+            AdminHeldGuest(
+                guest_id=guest.id,
+                user_id=guest.user_id,
+                username=user.username if user else None,
+                held_votes=len(votes),
+                review_since=guest.review_since,
+                reasons=guest.review_reasons,
+                median_response_ms=int(statistics.median(times)) if times else None,
+                shown_first_share=(
+                    sum(vote.winner_id == vote.shown_first_id for vote in sided) / len(sided) if sided else None
+                ),
+            )
+        )
+    return rows
+
+
+@router.post("/held-votes/{guest_id}", response_model=AdminHeldReviewResult)
+def review_held_votes(
+    guest_id: str,
+    body: AdminHeldReview,
+    session: Session = Depends(get_session),
+    admin: User = Depends(get_admin),
+    visit: Visit = Depends(get_visit),
+):
+    """Apply a flagged guest's held votes, as of now and without the checks,
+    or discard them. Either way they're gone from the list."""
+    guest = session.get(GuestVoter, guest_id)
+    if guest is None or guest.review_since is None:
+        raise HTTPException(status_code=404, detail="No held votes waiting for review there")
+    user_id = guest.user_id
+    counts = review_guest(session, guest, apply=body.action == "apply")
+    record_event(
+        session, visit, "held_votes_reviewed", admin.id,
+        action=body.action, voter=user_id or "", applied=counts.applied, dropped=counts.dropped,
+    )
+    session.commit()
+    return AdminHeldReviewResult(applied=counts.applied, dropped=counts.dropped)
+

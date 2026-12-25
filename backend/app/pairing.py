@@ -11,7 +11,7 @@ from sqlmodel import Session, col, select
 from app.allocation import can_pay_for_a_vote
 from app.matchmaking import MAX_TURNS_BEHIND, Candidate, target_rating_deviation
 from app.matchmaking import pick_pair as choose_pair
-from app.models import SUBMITTED, Comparison, Profile, VoterProfileInformation
+from app.models import SUBMITTED, Comparison, HeldVote, Profile, VoterProfileInformation
 from app.moderation import suspended_user_ids
 
 # Someone counts as an active voter if they've voted within this window.
@@ -22,11 +22,12 @@ ACTIVE_VOTER_WINDOW = timedelta(days=30)
 _rng = random.Random()
 
 
-def votable_profiles(session: Session, voter_id: str) -> list[Profile]:
-    """Submitted profiles that aren't the voter's own, nor a suspended
-    account's. Variants of the same person are deliberately allowed to
-    meet: that pair answers "which version of them works better" directly."""
-    left_out = {voter_id} | suspended_user_ids(session)
+def votable_profiles(session: Session, voter_id: str | None) -> list[Profile]:
+    """Submitted profiles that aren't the voter's own (voter_id None: a
+    guest without an account), nor a suspended account's. Variants of the
+    same person are deliberately allowed to meet: that pair answers "which
+    version of them works better" directly."""
+    left_out = ({voter_id} if voter_id is not None else set()) | suspended_user_ids(session)
     return [
         profile
         for profile in session.exec(
@@ -84,30 +85,58 @@ def votes_since_paid(session: Session, profiles: list[Profile]) -> dict[str, int
     return counts
 
 
-def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None:
+def compared_pairs(session: Session, voter_id: str | None, guest_id: str | None = None) -> set[frozenset[str]]:
+    """Every pair this voter has compared: counted votes of the account, and
+    held votes of the guest (app.guest_votes)."""
+    compared: set[frozenset[str]] = set()
+    if voter_id is not None:
+        compared |= {
+            frozenset(pair)
+            for pair in session.exec(
+                select(Comparison.winner_id, Comparison.loser_id).where(Comparison.voter_id == voter_id)
+            ).all()
+        }
+    if guest_id is not None:
+        compared |= {
+            frozenset(pair)
+            for pair in session.exec(
+                select(HeldVote.winner_id, HeldVote.loser_id).where(HeldVote.guest_id == guest_id)
+            ).all()
+        }
+    return compared
+
+
+def pick_pair(
+    session: Session, voter_id: str | None, guest_id: str | None = None, held: bool = False
+) -> tuple[Profile, Profile] | None:
     """(subject, opponent) for this voter via app.matchmaking, never a pair
     they've already compared, or None if there's nothing left to show them.
     Only this voter's own past votes rule a pair out: one person's view of a
-    pair says little about the crowd's, so others should still weigh in."""
+    pair says little about the crowd's, so others should still weigh in.
+
+    voter_id is the account, if any. A guest (held: their votes don't count
+    yet, docs/design/guest-voting.md; guest_id once they've held one) is
+    shown every profile as unfunded: their votes are never charged, so they shouldn't take turns
+    meant for funded profiles."""
+    is_guest = held or guest_id is not None
     profiles = votable_profiles(session, voter_id)
     if len(profiles) < 2:
         return None
     by_id = {profile.id: profile for profile in profiles}
 
-    compared = {
-        frozenset(pair)
-        for pair in session.exec(
-            select(Comparison.winner_id, Comparison.loser_id).where(Comparison.voter_id == voter_id)
-        ).all()
-    }
-    information = {
-        row.profile_id: row.information
-        for row in session.exec(
-            select(VoterProfileInformation).where(VoterProfileInformation.voter_id == voter_id)
-        ).all()
-    }
-    since_paid = votes_since_paid(session, profiles)
-    active_voters = active_voter_ids(session) | {voter_id}
+    compared = compared_pairs(session, voter_id, guest_id)
+    information = (
+        {
+            row.profile_id: row.information
+            for row in session.exec(
+                select(VoterProfileInformation).where(VoterProfileInformation.voter_id == voter_id)
+            ).all()
+        }
+        if voter_id is not None
+        else {}
+    )
+    since_paid = {} if is_guest else votes_since_paid(session, profiles)
+    active_voters = active_voter_ids(session) | ({voter_id} if voter_id is not None else set())
 
     candidates = [
         Candidate(
@@ -115,7 +144,7 @@ def pick_pair(session: Session, voter_id: str) -> tuple[Profile, Profile] | None
             rating=profile.elo,
             rating_deviation=profile.rating_deviation,
             voter_information=information.get(profile.id, 0.0),
-            funding=profile.funding if can_pay_for_a_vote(profile) else None,
+            funding=profile.funding if not is_guest and can_pay_for_a_vote(profile) else None,
             votes_since_paid=since_paid.get(profile.id, 0),
             target_rating_deviation=ready_target(profile, active_voters),
         )
