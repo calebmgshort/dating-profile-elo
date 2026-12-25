@@ -425,6 +425,7 @@ function usePageViews() {
     const timer = setTimeout(() => track("page_view", from ? { from } : {}), PAGE_VIEW_DELAY_MS);
     return () => clearTimeout(timer);
     // Only a new page counts as a new view; from is read along with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 }
 

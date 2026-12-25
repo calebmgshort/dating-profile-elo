@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
-from app import email_verification, mailer
+from app import email_verification, login_limit, mailer
 from app.db import get_session
 from app.main import app
 from app.models import User
@@ -55,6 +55,12 @@ def auto_verify_fixture():
     event.listen(User, "before_insert", mark_verified)
     yield state
     event.remove(User, "before_insert", mark_verified)
+
+
+@pytest.fixture(autouse=True)
+def fresh_login_limit():
+    """Every test's requests come from the same address."""
+    login_limit._windows.clear()
 
 
 @pytest.fixture(name="about_you", autouse=True)

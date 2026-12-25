@@ -99,6 +99,8 @@ export default function ComparePage() {
           }
         });
     },
+    // Not `user`: setKarma changes it, so every pair would load another.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [asGuest, user?.id, setKarma],
   );
 

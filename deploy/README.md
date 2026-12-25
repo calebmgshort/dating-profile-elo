@@ -204,6 +204,10 @@ ships; a server set up from scratch with step 6 already has them all.
 
 Add a row here whenever a change needs one.
 
+**Before deploying**, check that the latest commit on `main` has a green tick on
+GitHub: every push runs the tests, lint and build
+([checks.yml](../.github/workflows/checks.yml)). `deploy.sh` doesn't check.
+
 **Schema changes** ship as migration files in `backend/alembic/versions/`.
 If a migration fails, the deploy stops with the old server still running.
 Fix the migration, or restore the backup it just took.

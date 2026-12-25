@@ -25,6 +25,7 @@ from app.email_verification import (
     user_for_token,
 )
 from app.guest_votes import HeldVoteCounts, apply_held_votes, link_guest
+from app.login_limit import attempt_succeeded, start_attempt
 from app.models import MINIMUM_AGE, Comparison, User
 from app.moderation import is_admin
 from app.password_reset import (
@@ -125,16 +126,24 @@ def signup(
 @router.post("/login", response_model=Token)
 def login(
     user_in: LoginRequest,
+    request: Request,
     session: Session = Depends(get_session),
     visit: Visit = Depends(get_visit),
     x_guest_token: str | None = Header(default=None),
 ):
     email = _normalize_email(user_in.email)
+    ip = request.client.host if request.client else ""
+    if not start_attempt(ip, email):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many wrong passwords. Wait 15 minutes and try again, or reset your password.",
+        )
     user = session.exec(select(User).where(User.email == email)).first()
     if user is None or not verify_password(user_in.password, user.password_hash):
         record_event(session, visit, "login_failed", None)
         session.commit()
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    attempt_succeeded(ip, email)
     if user.suspended_at is not None:
         raise HTTPException(
             status_code=403,
