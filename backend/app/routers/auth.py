@@ -13,7 +13,7 @@ from app.auth import (
     hash_password,
     verify_password,
 )
-from app.db import get_session
+from app.db import begin_write, get_session
 from app.email_verification import (
     InvalidToken,
     auto_verify,
@@ -290,6 +290,7 @@ def delete_current_user(
     """Delete the account for good (see app.account_deletion)."""
     if not verify_password(body.password, current_user.password_hash):
         raise HTTPException(status_code=403, detail="Incorrect password")
+    begin_write(session)
     filenames = delete_account(session, current_user)
     session.commit()
     for filename in filenames:

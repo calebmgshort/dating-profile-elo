@@ -7,7 +7,7 @@ from app.account_deletion import strip_rated_profile
 from app.allocation import KarmaTestLimitHit, allocate, karma_tests, take_back
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
-from app.db import get_session
+from app.db import begin_write, get_session
 from app.email_verification import get_verified_user
 from app.models import DELETED, DRAFT, SUBMITTED, Photo, Profile, ProfilePhoto, User
 from app.moderation import is_admin, profile_shown
@@ -222,6 +222,7 @@ def delete_profile(
     and those votes are part of other profiles' ratings, so its content is
     stripped but its row kept (strip_rated_profile). Either way, nobody can
     see it again. Can't be undone."""
+    begin_write(session)
     profile = _get_owned_profile(profile_id, current_user, session)
     if profile.status == DRAFT:
         for link in ordered_photo_links(profile.id, session):
@@ -349,6 +350,7 @@ def allocate_votes(
 ):
     """Allocate votes' worth of karma or credits from the wallet to this
     profile (see app.allocation)."""
+    begin_write(session)
     profile = _get_owned_profile(profile_id, current_user, session)
     try:
         allocate(session, current_user, profile, allocation.currency, allocation.votes)
@@ -372,6 +374,7 @@ def take_back_votes(
     current_user: User = Depends(get_current_user),
 ):
     """Return the profile's unspent allocation to the wallet."""
+    begin_write(session)
     profile = _get_owned_profile(profile_id, current_user, session)
     take_back(session, current_user, profile)
     session.commit()

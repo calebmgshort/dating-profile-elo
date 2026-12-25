@@ -1,12 +1,12 @@
 import random
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, col, select
+from sqlmodel import Session, and_, col, or_, select
 
 from app.allocation import settle_vote
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user
-from app.db import get_session
+from app.db import begin_write, get_session
 from app.email_verification import get_verified_user
 from app.elo import VoterAwareSide, update_ratings_voter_aware
 from app.models import SUBMITTED, Comparison, Profile, User, VoterProfileInformation
@@ -49,6 +49,19 @@ def _voter_information(session: Session, profile_id: str, voter_id: str) -> Vote
     return row
 
 
+def _already_compared(session: Session, voter_id: str, profile_id: str, other_id: str) -> bool:
+    """Whether this voter has voted on this pair, whichever of them won."""
+    return session.exec(
+        select(Comparison.id).where(
+            Comparison.voter_id == voter_id,
+            or_(
+                and_(Comparison.winner_id == profile_id, Comparison.loser_id == other_id),
+                and_(Comparison.winner_id == other_id, Comparison.loser_id == profile_id),
+            ),
+        )
+    ).first() is not None
+
+
 @router.post("", response_model=Comparison)
 def create_comparison(
     comparison_in: ComparisonCreate,
@@ -59,6 +72,9 @@ def create_comparison(
     if comparison_in.winner_id == comparison_in.loser_id:
         raise HTTPException(status_code=400, detail="winner_id and loser_id must differ")
 
+    # Before reading the ratings and balances this vote changes, and before
+    # checking it isn't a repeat.
+    begin_write(session)
     winner = session.get(Profile, comparison_in.winner_id)
     loser = session.get(Profile, comparison_in.loser_id)
     if winner is None or loser is None:
@@ -73,6 +89,8 @@ def create_comparison(
         raise HTTPException(status_code=400, detail="subject_id must be one of the two profiles")
     if comparison_in.shown_first_id is not None and comparison_in.shown_first_id not in compared_ids:
         raise HTTPException(status_code=400, detail="shown_first_id must be one of the two profiles")
+    if _already_compared(session, current_user.id, winner.id, loser.id):
+        raise HTTPException(status_code=409, detail="You've already voted on this pair")
 
     winner_information = _voter_information(session, winner.id, current_user.id)
     loser_information = _voter_information(session, loser.id, current_user.id)

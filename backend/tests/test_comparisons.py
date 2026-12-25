@@ -308,3 +308,26 @@ def test_votes_from_many_voters_shrink_rd_more_than_one_voter_repeating(client):
     many_voters_after = _get(client, many_voters_profile)
     assert many_voters_after["rating_deviation"] < one_voter_after["rating_deviation"]
     assert many_voters_after["elo"] > one_voter_after["elo"]
+
+
+def test_cannot_vote_on_the_same_pair_twice(client):
+    owner = fresh_token(client)
+    first = create_profile(client, token=owner)
+    second = create_profile(client, token=owner)
+    vote = {"winner_id": first["id"], "loser_id": second["id"]}
+    assert client.post("/comparisons", json=vote).status_code == 200
+    karma = client.get("/auth/me").json()["karma"]
+    rated = _get(client, first, owner)
+
+    # The same again, the other way round, or as a tie.
+    swapped = {"winner_id": second["id"], "loser_id": first["id"]}
+    for repeat in (vote, swapped, {**vote, "draw": True}, {**swapped, "draw": True}):
+        assert client.post("/comparisons", json=repeat).status_code == 409
+
+    # Nothing earned, and no rating moved.
+    assert client.get("/auth/me").json()["karma"] == karma
+    after = _get(client, first, owner)
+    assert (after["elo"], after["games_played"]) == (rated["elo"], 1)
+
+    # Someone else can still vote on the pair.
+    assert client.post("/comparisons", json=vote, headers=auth(fresh_token(client))).status_code == 200

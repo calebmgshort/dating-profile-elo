@@ -33,6 +33,19 @@ def init_db() -> None:
         migrate(connection)
 
 
+def begin_write(session: Session) -> None:
+    """Take SQLite's write lock now, and hold it until the session commits or
+    rolls back. Call it before reading anything that the new value is worked
+    out from (a rating, a balance): otherwise two requests can read the same
+    old value, and the second to save wipes out the first one's change.
+    Anyone else writing waits for their turn; reading isn't held up.
+
+    Discards uncommitted changes, so call it first. Objects the session has
+    already loaded are read again when next used, as they are under the lock."""
+    session.rollback()
+    session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+
+
 def get_session():
     with Session(engine) as session:
         yield session

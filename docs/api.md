@@ -57,4 +57,4 @@ API sits under `/api` (`/api/auth/me` and so on).
 | `POST /store/intent` | required | `{pack, from?}`: records a click on "Continue to payment" (the price and the user's karma tests looked up server-side); charges nothing; 409 while checkout is closed |
 | `POST /store/notify` | required | `{pack?}`: records a request to be emailed when credits go on sale |
 | `GET /comparisons/next` | required | next pair this voter hasn't compared yet, chosen by matchmaking (card content only), plus `subject_id` and the voter's karma |
-| `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted |
+| `POST /comparisons` | required | `{winner_id, loser_id, draw?, subject_id?, response_ms?, shown_first_id?}` — records a vote, updates ratings and settles karma; 403 if either profile is your own, 409 unless both are submitted, or if you've already voted on this pair |

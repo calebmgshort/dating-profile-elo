@@ -80,8 +80,14 @@ export default function ComparePage() {
         shownFirstId: pair.profile_a.id,
       });
       loadNextPair();
-    } catch {
-      setState({ status: "error", message: "Failed to submit your pick" });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        // Already voted on (say, in another tab), or a profile has since
+        // been deleted: either way, on to the next pair.
+        loadNextPair();
+      } else {
+        setState({ status: "error", message: "Failed to submit your pick" });
+      }
     } finally {
       setSubmitting(false);
     }
