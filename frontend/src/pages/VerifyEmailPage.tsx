@@ -37,6 +37,7 @@ export default function VerifyEmailPage() {
       })
       .catch((err) => setState(err instanceof ApiError ? err.message : "Something went wrong"));
     // Only once per link; the user loading in doesn't make it a new one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   if (state === "working") {

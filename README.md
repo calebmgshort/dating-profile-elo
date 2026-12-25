@@ -230,6 +230,18 @@ matchmaking or `sim/`, or before deploying:
 .venv/bin/pytest -m ""       # everything
 ```
 
+The frontend has its own checks, from `frontend/`:
+
+```bash
+npm run lint
+npm test
+npm run build    # type-checks too
+```
+
+GitHub runs all of these, slow tests included, on every push
+([.github/workflows/checks.yml](.github/workflows/checks.yml)), and emails
+you if one fails.
+
 ## Changing the database schema
 
 Tables are created and changed only by [Alembic](https://alembic.sqlalchemy.org/)
