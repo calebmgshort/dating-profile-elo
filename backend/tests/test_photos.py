@@ -1,7 +1,9 @@
 import io
 
+import pytest
 from PIL import Image
 
+from app import storage
 from tests.helpers import auth, create_draft, create_profile, fresh_token, upload_photo
 
 
@@ -104,6 +106,47 @@ def test_upload_rejects_unsupported_type_and_unreadable_bytes(client):
         headers=auth(token),
     )
     assert not_an_image.status_code == 400
+
+
+@pytest.mark.parametrize("format", ["TIFF", "BMP", "GIF"])
+def test_upload_rejects_other_formats_labelled_as_png(client, format):
+    buffer = io.BytesIO()
+    Image.new("RGB", (10, 10), "red").save(buffer, format=format)
+    response = client.post("/photos", files={"file": ("photo.png", buffer.getvalue(), "image/png")})
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize("format", ["JPEG", "PNG", "WEBP", "MPO"])
+def test_upload_accepts_every_allowed_format(client, format):
+    """MPO is what some phones save as .jpg: a JPEG with extra pictures."""
+    image = Image.new("RGB", (10, 10), "red")
+    extra = {"save_all": True, "append_images": [image]} if format == "MPO" else {}
+    buffer = io.BytesIO()
+    image.save(buffer, format=format, **extra)
+    content_type = "image/jpeg" if format == "MPO" else f"image/{format.lower()}"
+    response = client.post("/photos", files={"file": ("photo", buffer.getvalue(), content_type)})
+    assert response.status_code == 201
+
+
+def test_upload_rejects_too_many_pixels_without_decoding_them(client, monkeypatch):
+    monkeypatch.setattr(storage, "MAX_PIXELS", 100)
+    assert _upload(client, fresh_token(client), Image.new("RGB", (10, 10))).status_code == 201
+
+    def decoded(self):
+        raise AssertionError("decoded the pixels")
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (11, 10)).save(buffer, format="PNG")
+    monkeypatch.setattr("PIL.PngImagePlugin.PngImageFile.load", decoded)
+    with pytest.raises(ValueError, match="megapixels"):
+        storage.process_and_save("x", buffer.getvalue())
+
+
+def test_upload_rejects_a_file_over_the_size_limit(client, monkeypatch):
+    monkeypatch.setattr("app.routers.photos.MAX_UPLOAD_BYTES", 10)
+    response = _upload(client, fresh_token(client), Image.new("RGB", (10, 10)))
+    assert response.status_code == 400
+    assert "10 MB" in response.json()["detail"]
 
 
 def test_deleting_an_unused_photo_removes_it(client):

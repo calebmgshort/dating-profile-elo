@@ -14,7 +14,7 @@ API sits under `/api` (`/api/auth/me` and so on).
 | `GET /auth/me` | required | current user, including their username, email setting and wallet (`karma`, `credits`) |
 | `PATCH /auth/me` | required | `{username?, email_notifications?, is_public?}` → the updated user |
 | `GET /users/{username}` | optional | a public account's page: username, month joined, feedback written and marked helpful, submitted profiles (cards; `leaderboard` only for top-half ones); 404 for private or unknown |
-| `POST /photos` | required | multipart upload into your library |
+| `POST /photos` | required | multipart upload into your library: JPEG, PNG or WebP, up to 10 MB and 64 megapixels |
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
 | `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (public account: anyone, private: logged-in voters), never once an admin suspended its owner; admins see any photo on a submitted profile |

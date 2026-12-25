@@ -48,7 +48,7 @@ def _get_owned_photo(photo_id: str, user: User, session: Session) -> Photo:
 
 
 @router.post("", response_model=LibraryPhotoRead, status_code=201)
-async def upload_photo(
+def upload_photo(
     file: UploadFile = File(...),
     # The crop the uploader chose, in pixels of the upright image. All four
     # or none: with none the whole photo is kept.
@@ -62,7 +62,7 @@ async def upload_photo(
 ):
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=400, detail="Unsupported image type")
-    data = await file.read()
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=400, detail="Image is too large (10 MB max)")
 
@@ -75,6 +75,9 @@ async def upload_photo(
         crop = crop_fields
 
     photo = Photo(owner_id=current_user.id, filename="", content_type="")
+    # Give the database connection back while the image is processed, which
+    # can take a second or more and may wait behind other uploads.
+    session.rollback()
     try:
         photo.filename, photo.content_type = process_and_save(photo.id, data, crop)
     except ValueError as exc:
