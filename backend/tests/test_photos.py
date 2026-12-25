@@ -225,7 +225,7 @@ def test_submitted_profile_photos_are_visible_to_its_audience(anon_client):
     public_photo = public["photos"][0]["photo_id"]
     private_photo = private["photos"][0]["photo_id"]
     assert anon_client.get(f"/photos/{public_photo}/image").status_code == 200
-    # A private profile is still shown to logged-in voters, just not to the
-    # anonymous public.
+    # A private account's profile is still shown to voters, logged in or not
+    # (private only keeps it off the leaderboard and user pages).
     assert anon_client.get(f"/photos/{private_photo}/image", headers=auth(voter)).status_code == 200
-    assert anon_client.get(f"/photos/{private_photo}/image").status_code == 404
+    assert anon_client.get(f"/photos/{private_photo}/image").status_code == 200

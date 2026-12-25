@@ -142,14 +142,15 @@ def test_funnel_and_coming_back(session):
     _event(session, "page_view", 1, visit="a2", user=alice, path="/profiles")
     # Carol signed up this week, and has got as far as voting by now, out of order.
     _event(session, "signup", 5, visit="c1", user=carol)
+    _event(session, "about_you_saved", 5.5, visit="c1", user=carol)
     _event(session, "profile_created", 6, visit="c1", user=carol)
     _event(session, "profile_created", 190, visit="c2", user=carol)
     _vote(session, carol, 7)
 
     stats = build_week(session, WEEK, Exclusions())
-    assert stats.funnel == [1, 0, 1, 0, 1]
+    assert stats.funnel == [1, 1, 0, 1, 0, 1]
     assert (stats.returning, stats.previous_signups) == (1, 2)
-    assert build_week(session, last_week, Exclusions()).funnel == [2, 1, 0, 0, 0]
+    assert build_week(session, last_week, Exclusions()).funnel == [2, 0, 1, 0, 0, 0]
 
 
 def test_signing_up_does_not_count_as_coming_back(session):

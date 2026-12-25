@@ -2,13 +2,17 @@
 changes to ratings and balances (app.db.begin_write). These need a database
 file, as on the server: the other tests' in-memory database is one shared
 connection."""
+import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from uuid import uuid4
 
 import pytest
 from sqlmodel import SQLModel, create_engine, func, select
 
-from app.models import KARMA_PER_VOTE_CAST, STARTING_KARMA, VOTE_COST, Comparison, Profile, User
-from tests.helpers import auth, create_profile, fresh_token
+from app import guest_votes
+from app.models import KARMA_PER_VOTE_CAST, STARTING_KARMA, VOTE_COST, Comparison, HeldVote, Profile, User
+from tests.helpers import auth, create_profile, fresh_token, signup_body
 
 
 @pytest.fixture(name="engine")
@@ -69,3 +73,69 @@ def test_simultaneous_allocations_cannot_overspend_the_wallet(anon_client, sessi
     assert session.get(Profile, profile["id"]).allocation_remaining == affordable * VOTE_COST["karma"]
     owner = session.exec(select(User).join(Profile).where(Profile.id == profile["id"])).one()
     assert owner.karma == STARTING_KARMA - affordable * VOTE_COST["karma"]
+
+
+
+# Held votes (app.guest_votes) are counted all together, once the account can
+# vote, by whichever request makes that so.
+
+
+@pytest.fixture(name="held")
+def held_fixture(anon_client, auto_verify, verification_emails):
+    """An account that isn't confirmed yet, holding votes for one profile
+    against five others."""
+    guest_votes.reset_limits()
+    winner, *losers = [create_profile(anon_client) for _ in range(6)]
+    auto_verify["on"] = False
+    guest = {"X-Guest-Token": uuid4().hex}
+    for loser in losers:
+        vote = {"winner_id": winner["id"], "loser_id": loser["id"]}
+        assert anon_client.post("/comparisons", json=vote, headers=guest).status_code == 200
+    token = anon_client.post("/auth/signup", json=signup_body("late@example.com"), headers=guest).json()["access_token"]
+    link = re.search(r"token=(\S+)", verification_emails[-1]["body"]).group(1)
+    return {"winner": winner, "token": token, "link": link}
+
+
+def _assert_counted_once(client, session, held):
+    assert session.exec(select(func.count()).select_from(Comparison)).one() == 5
+    assert session.exec(select(func.count()).select_from(HeldVote)).one() == 0
+    assert session.get(Profile, held["winner"]["id"]).games_played == 5
+    karma = client.get("/auth/me", headers=auth(held["token"])).json()["karma"]
+    assert karma == STARTING_KARMA + 5 * KARMA_PER_VOTE_CAST
+
+
+def test_opening_the_confirmation_link_twice_at_once_counts_held_votes_once(anon_client, session, held):
+    statuses = _at_once([lambda: anon_client.post("/auth/verify-email", json={"token": held["link"]})] * 6)
+    assert statuses == [200] * 6
+    _assert_counted_once(anon_client, session, held)
+
+
+def test_logging_in_twice_at_once_counts_held_votes_once(anon_client, session, held):
+    user = session.exec(select(User).where(User.email == "late@example.com")).one()
+    user.email_verified_at = datetime.now(timezone.utc)
+    session.add(user)
+    session.commit()
+    login = {"email": "late@example.com", "password": "password123"}
+    assert _at_once([lambda: anon_client.post("/auth/login", json=login)] * 6) == [200] * 6
+    _assert_counted_once(anon_client, session, held)
+
+
+def test_held_votes_and_live_votes_at_once_all_count(anon_client, session, held, auto_verify):
+    auto_verify["on"] = True
+    opponent = create_profile(anon_client)
+    vote = {"winner_id": held["winner"]["id"], "loser_id": opponent["id"]}
+    voters = [fresh_token(anon_client) for _ in range(8)]
+    calls = [lambda token=token: anon_client.post("/comparisons", json=vote, headers=auth(token)) for token in voters]
+    calls.insert(4, lambda: anon_client.post("/auth/verify-email", json={"token": held["link"]}))
+    assert _at_once(calls) == [200] * 9
+    assert session.get(Profile, held["winner"]["id"]).games_played == 5 + 8
+
+
+def test_the_same_guest_vote_sent_many_times_at_once_is_held_once(anon_client, session):
+    guest_votes.reset_limits()
+    first, second = create_profile(anon_client), create_profile(anon_client)
+    vote = {"winner_id": first["id"], "loser_id": second["id"]}
+    guest = {"X-Guest-Token": uuid4().hex}
+    statuses = _at_once([lambda: anon_client.post("/comparisons", json=vote, headers=guest)] * 8)
+    assert sorted(statuses) == [200] + [409] * 7
+    assert session.exec(select(func.count()).select_from(HeldVote)).one() == 1

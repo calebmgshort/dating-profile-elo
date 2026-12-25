@@ -22,7 +22,7 @@ export default function PrivacyPage() {
   );
 
   return (
-    <LegalPage title="Privacy policy" updated="December 22, 2026">
+    <LegalPage title="Privacy policy" updated="December 24, 2026">
       <LegalSection title="Who we are">
         <P>
           Profile Lab (profilelaboratory.com) is run by Caleb Short, an individual in Washington State, USA. For any
@@ -35,8 +35,9 @@ export default function PrivacyPage() {
           items={[
             <>
               <strong>Your account:</strong> your email address, your password (stored only as a one-way hash, never
-              readable), your username, gender and birth date, and your choices: whether your account is public, and
-              whether to get emails about feedback.
+              readable), your username (made up for you at sign-up, until you change it), your gender and birth date
+              (asked the first time you vote, give feedback or make a profile), and your choices: whether your account
+              is public, and whether to get emails about feedback.
             </>,
             <>
               <strong>Photos you upload.</strong> They're resized, and their hidden data (such as where and with what
@@ -48,6 +49,13 @@ export default function PrivacyPage() {
             <>
               <strong>Your votes:</strong> which profile you picked, how long you took, and when. They rate the
               profiles. Other people can't see how you voted.
+            </>,
+            <>
+              <strong>Votes before you can vote for real.</strong> You can vote without an account, or before you've
+              confirmed your email. Those votes are kept under a random ID your browser makes up, and don't count
+              yet. When you sign up or log in in that browser, they become your account's, and they count once your
+              email is confirmed. Votes that never count are deleted 30 days after the last one. Before they count,
+              they're checked for signs of careless or automated voting, and the admin may look at them.
             </>,
             <>
               <strong>Feedback and replies you write.</strong> Only you and the profile's owner can see them, plus
@@ -85,8 +93,8 @@ export default function PrivacyPage() {
               with your submitted profiles, and your best profiles on the leaderboard.
             </>,
             <>
-              With a <strong>private</strong> account, your submitted profiles are shown only to logged-in people,
-              such as while they vote, and without your username.
+              With a <strong>private</strong> account, your submitted profiles are kept off the leaderboard and
+              your page, but are still shown to people while they vote (logged in or not), without your username.
             </>,
             <>Drafts, and photos not on a submitted profile, are only for you.</>,
             <>Your email address and birth date are never shown to other people. Profiles show your age.</>,
@@ -131,7 +139,8 @@ export default function PrivacyPage() {
         <P>
           We don't use cookies. The site keeps a few things in your browser's local storage: your login, your
           analytics choice, some display preferences (such as feet or centimeters), and, if analytics are allowed,
-          the random visitor and visit IDs.
+          the random visitor and visit IDs. If you vote before your votes can count, it also keeps the random ID
+          they're kept under. That one is needed for voting itself, so it's kept whatever your analytics choice.
         </P>
       </LegalSection>
 
@@ -171,6 +180,7 @@ export default function PrivacyPage() {
             </>,
             <>The text of feedback and replies you wrote is erased.</>,
             <>Your votes are kept, no longer linked to anyone, so other people's ratings don't change.</>,
+            <>Votes you cast that hadn't counted yet are deleted.</>,
             <>Your gender and birth month are kept, without anything that identifies you, for anonymous counts.</>,
             <>
               Contact messages you sent keep their text, but not your email, browser type or IP address. Reports you

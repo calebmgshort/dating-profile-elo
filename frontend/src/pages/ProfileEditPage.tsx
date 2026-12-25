@@ -1,12 +1,17 @@
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FullscreenIcon from "@mui/icons-material/Fullscreen";
 import LockIcon from "@mui/icons-material/Lock";
 import SendIcon from "@mui/icons-material/Send";
+import Accordion from "@mui/material/Accordion";
+import AccordionDetails from "@mui/material/AccordionDetails";
+import AccordionSummary from "@mui/material/AccordionSummary";
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Dialog from "@mui/material/Dialog";
@@ -16,6 +21,7 @@ import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import Fab from "@mui/material/Fab";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
@@ -151,6 +157,15 @@ function missingForSubmission(p: Profile): string[] {
   else if (p.age < 18) missing.push("an age of at least 18");
   if (p.photos.length === 0) missing.push("at least one photo");
   return missing;
+}
+
+// Whether any of the fields under "More details" is filled in.
+function hasDetails(p: Profile): boolean {
+  return (
+    [p.city, p.relationship_intent, p.drinking, p.smoking, p.kids, p.religion, p.politics].some(Boolean) ||
+    p.height_cm != null ||
+    p.languages.length > 0
+  );
 }
 
 export default function ProfileEditPage() {
@@ -294,12 +309,18 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  const { user, refreshUser } = useAuth();
+  const rules = useKarmaRules();
+  const [useKarma, setUseKarma] = useState(true);
+  // Optional fields start tucked away, unless this draft already has some.
+  const [detailsOpen, setDetailsOpen] = useState(() => hasDetails(profile));
 
   const dirty = useMemo(() => JSON.stringify(toForm(profile)) !== JSON.stringify(form), [profile, form]);
 
   // Preview reflects unsaved text edits plus the always-current photos.
   const preview: Profile = useMemo(() => ({ ...profile, ...toFields(form) }), [profile, form]);
-  const missing = missingForSubmission(profile);
+  // From the form, not the saved profile: Submit saves first.
+  const missing = missingForSubmission(preview);
 
   const set = (key: keyof FormState) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
   const heightUnit = useHeightUnit();
@@ -318,10 +339,12 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
       return { ...next, height_cm: cm };
     });
 
-  const save = async () => {
+  // The saved profile, or null if saving failed (the error is shown).
+  const save = async (): Promise<Profile | null> => {
     if (!form.label.trim()) {
+      setDetailsOpen(true);
       setError("Label cannot be empty");
-      return;
+      return null;
     }
     setSaving(true);
     setError(null);
@@ -330,18 +353,34 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
       onChange(updated);
       setForm(toForm(updated));
       setSaved(true);
+      return updated;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save");
+      return null;
     } finally {
       setSaving(false);
     }
   };
 
+  // Submitting saves any changes first, rather than asking for a save.
+  const startSubmit = async () => {
+    if (dirty) {
+      const updated = await save();
+      if (!updated || missingForSubmission(updated).length > 0) return;
+    }
+    setConfirmSubmit(true);
+  };
+
+  const karmaCost = rules?.karma_per_vote_received ?? 2;
+  const karmaVotes = Math.floor((user?.karma ?? 0) / karmaCost);
+
   const submit = async () => {
     setSubmitting(true);
     setError(null);
     try {
-      onChange(await submitProfile(profile.id));
+      onChange(await submitProfile(profile.id, useKarma && karmaVotes > 0));
+      // The wallet changed if karma went onto it.
+      refreshUser().catch(() => {});
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not submit");
       setConfirmSubmit(false);
@@ -389,16 +428,14 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
   return (
     <ProfileLayout profile={profile} preview={preview} previewTitle="Live preview">
       <Paper sx={{ p: 3 }}>
+        <ProfilePhotoPicker profileId={profile.id} photos={profile.photos} onChange={onChange} />
+      </Paper>
+
+      <Paper sx={{ p: 3 }}>
         <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-          Basics
+          About you
         </Typography>
         <Stack spacing={2}>
-          <TextField
-            label="Label (private)"
-            value={form.label}
-            onChange={(e) => set("label")(e.target.value)}
-            helperText="Only you see this — used to tell variants apart"
-          />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField
               label="Name"
@@ -427,112 +464,123 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
               onChange={(e) => set("age")(e.target.value)}
             />
           </Stack>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField label="City" fullWidth value={form.city} onChange={(e) => set("city")(e.target.value)} />
-          </Stack>
-          <Stack direction="row" spacing={2} alignItems="center">
-            {heightUnit === "cm" ? (
-              <TextField
-                label="Height (cm)"
-                type="number"
-                sx={{ width: 140 }}
-                value={form.height_cm}
-                onChange={(e) => setCm(e.target.value)}
-              />
-            ) : (
-              <>
-                <TextField
-                  label="Height (ft)"
-                  type="number"
-                  sx={{ width: 110 }}
-                  value={form.height_ft}
-                  onChange={(e) => setFeetInches("height_ft")(e.target.value)}
-                />
-                <TextField
-                  label="(in)"
-                  type="number"
-                  sx={{ width: 90 }}
-                  value={form.height_in}
-                  onChange={(e) => setFeetInches("height_in")(e.target.value)}
-                />
-              </>
-            )}
-            <ToggleButtonGroup
-              size="small"
-              exclusive
-              value={heightUnit}
-              onChange={(_, next) => next && setHeightUnit(next)}
-              aria-label="Height unit"
-            >
-              <ToggleButton value="cm">cm</ToggleButton>
-              <ToggleButton value="ftin">ft/in</ToggleButton>
-            </ToggleButtonGroup>
-          </Stack>
-          {selectField("relationship_intent", "Looking for", INTENT)}
-        </Stack>
-      </Paper>
-
-      <Paper sx={{ p: 3 }}>
-        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-          Lifestyle (all optional)
-        </Typography>
-        <Stack spacing={2}>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            {selectField("drinking", "Drinking", FREQUENCY)}
-            {selectField("smoking", "Smoking", FREQUENCY)}
-          </Stack>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            {selectField("kids", "Kids", KIDS)}
-            {selectField("politics", "Politics", POLITICS)}
-          </Stack>
-          <TextField label="Religion" value={form.religion} onChange={(e) => set("religion")(e.target.value)} />
-          <Autocomplete
-            multiple
-            freeSolo
-            autoSelect
-            filterSelectedOptions
-            options={LANGUAGES}
-            value={form.languages}
-            onChange={(_, next) => {
-              // Typed-in names are tidied and deduplicated like the backend does.
-              const seen = new Set<string>();
-              const languages = next
-                .map((l) => l.trim().replace(/\s+/g, " "))
-                .filter((l) => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase()))
-                .slice(0, MAX_LANGUAGES);
-              setForm((f) => ({ ...f, languages }));
-            }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label="Languages"
-                placeholder={form.languages.length < MAX_LANGUAGES ? "Pick or type a language" : undefined}
-                helperText={`Up to ${MAX_LANGUAGES}`}
-              />
-            )}
+          <TextField
+            label="Bio (optional)"
+            multiline
+            minRows={3}
+            fullWidth
+            placeholder="A few honest sentences about you."
+            value={form.bio}
+            onChange={(e) => set("bio")(e.target.value)}
+            inputProps={{ maxLength: 500 }}
+            helperText={`${form.bio.length}/500`}
           />
         </Stack>
       </Paper>
 
-      <Paper sx={{ p: 3 }}>
-        <Typography variant="subtitle1" fontWeight={600} gutterBottom>
-          Bio
-        </Typography>
-        <TextField
-          multiline
-          minRows={4}
-          fullWidth
-          placeholder="A few honest sentences about you."
-          value={form.bio}
-          onChange={(e) => set("bio")(e.target.value)}
-          inputProps={{ maxLength: 500 }}
-          helperText={`${form.bio.length}/500`}
-        />
-      </Paper>
-
-      <Paper sx={{ p: 3 }}>
-        <ProfilePhotoPicker profileId={profile.id} photos={profile.photos} onChange={onChange} />
-      </Paper>
+      <Accordion
+        expanded={detailsOpen}
+        onChange={(_, open) => setDetailsOpen(open)}
+        disableGutters
+        sx={{ "&:before": { display: "none" } }}
+      >
+        <AccordionSummary expandIcon={<ExpandMoreIcon />} data-track="profile_edit_details">
+          <Box>
+            <Typography variant="subtitle1" fontWeight={600}>
+              More details (optional)
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              City, height, what you're looking for, lifestyle, languages, and a private label
+            </Typography>
+          </Box>
+        </AccordionSummary>
+        <AccordionDetails sx={{ px: 3, pb: 3 }}>
+          <Stack spacing={2}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              <TextField label="City" fullWidth value={form.city} onChange={(e) => set("city")(e.target.value)} />
+            </Stack>
+            <Stack direction="row" spacing={2} alignItems="center">
+              {heightUnit === "cm" ? (
+                <TextField
+                  label="Height (cm)"
+                  type="number"
+                  sx={{ width: 140 }}
+                  value={form.height_cm}
+                  onChange={(e) => setCm(e.target.value)}
+                />
+              ) : (
+                <>
+                  <TextField
+                    label="Height (ft)"
+                    type="number"
+                    sx={{ width: 110 }}
+                    value={form.height_ft}
+                    onChange={(e) => setFeetInches("height_ft")(e.target.value)}
+                  />
+                  <TextField
+                    label="(in)"
+                    type="number"
+                    sx={{ width: 90 }}
+                    value={form.height_in}
+                    onChange={(e) => setFeetInches("height_in")(e.target.value)}
+                  />
+                </>
+              )}
+              <ToggleButtonGroup
+                size="small"
+                exclusive
+                value={heightUnit}
+                onChange={(_, next) => next && setHeightUnit(next)}
+                aria-label="Height unit"
+              >
+                <ToggleButton value="cm">cm</ToggleButton>
+                <ToggleButton value="ftin">ft/in</ToggleButton>
+              </ToggleButtonGroup>
+            </Stack>
+            {selectField("relationship_intent", "Looking for", INTENT)}
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              {selectField("drinking", "Drinking", FREQUENCY)}
+              {selectField("smoking", "Smoking", FREQUENCY)}
+            </Stack>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              {selectField("kids", "Kids", KIDS)}
+              {selectField("politics", "Politics", POLITICS)}
+            </Stack>
+            <TextField label="Religion" value={form.religion} onChange={(e) => set("religion")(e.target.value)} />
+            <Autocomplete
+              multiple
+              freeSolo
+              autoSelect
+              filterSelectedOptions
+              options={LANGUAGES}
+              value={form.languages}
+              onChange={(_, next) => {
+                // Typed-in names are tidied and deduplicated like the backend does.
+                const seen = new Set<string>();
+                const languages = next
+                  .map((l) => l.trim().replace(/\s+/g, " "))
+                  .filter((l) => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase()))
+                  .slice(0, MAX_LANGUAGES);
+                setForm((f) => ({ ...f, languages }));
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Languages"
+                  placeholder={form.languages.length < MAX_LANGUAGES ? "Pick or type a language" : undefined}
+                  helperText={`Up to ${MAX_LANGUAGES}`}
+                />
+              )}
+            />
+            <TextField
+              label="Label (private)"
+              value={form.label}
+              onChange={(e) => set("label")(e.target.value)}
+              helperText="Only you see this — used to tell variants apart"
+            />
+          </Stack>
+        </AccordionDetails>
+      </Accordion>
 
       {error && <Alert severity="error">{error}</Alert>}
 
@@ -573,25 +621,19 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
           (including your other variants), and starts its rating. People can also write feedback
           on it. It locks the profile for good, so everyone judges exactly the same thing.
         </Typography>
-        {dirty ? (
+        {missing.length > 0 && (
           <Alert severity="info" sx={{ mb: 2 }}>
-            Save your changes before submitting.
+            Before submitting, add {missing.join(", ")}.
           </Alert>
-        ) : (
-          missing.length > 0 && (
-            <Alert severity="info" sx={{ mb: 2 }}>
-              Before submitting, add {missing.join(", ")}.
-            </Alert>
-          )
         )}
         <Button
           variant="contained"
           startIcon={<SendIcon />}
-          disabled={dirty || missing.length > 0}
+          disabled={missing.length > 0 || saving}
           data-track="profile_edit_submit"
-          onClick={() => setConfirmSubmit(true)}
+          onClick={startSubmit}
         >
-          Submit for rating and feedback
+          {saving ? "Saving…" : "Submit for rating and feedback"}
         </Button>
       </Paper>
 
@@ -606,6 +648,16 @@ function DraftEditor({ profile, onChange }: { profile: Profile; onChange: (p: Pr
             To try changes later, duplicate it into a new draft. The copy is a separate profile
             and starts its own rating from scratch.
           </DialogContentText>
+          {karmaVotes > 0 && (
+            <FormControlLabel
+              sx={{ mt: 2 }}
+              control={<Checkbox checked={useKarma} onChange={(e) => setUseKarma(e.target.checked)} />}
+              label={
+                `Put ${karmaVotes * karmaCost === user?.karma ? "your" : `${karmaVotes * karmaCost} of your`} ` +
+                `${user?.karma} karma on it, so it gets ${karmaVotes} ${karmaVotes === 1 ? "vote" : "votes"} sooner`
+              }
+            />
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirmSubmit(false)} disabled={submitting}>

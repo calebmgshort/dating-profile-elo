@@ -117,6 +117,50 @@ def test_karma_can_fund_any_number_of_profiles_while_there_is_no_limit(client):
     assert _allocate(client, token, second, "karma", 1).status_code == 200
 
 
+def _submit(client, token: str, draft: dict, **body):
+    response = client.post(f"/profiles/{draft['id']}/submit", json=body or None, headers=auth(token))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_submitting_with_use_karma_puts_the_whole_wallet_on_the_profile(client, engine):
+    token = fresh_token(client)
+    _set_wallet(engine, _me(client, token)["id"], karma=11)
+    profile = _submit(client, token, create_draft(client, token), use_karma=True)
+    assert (profile["funding"], profile["votes_remaining"]) == ("karma", 11 // KARMA_COST)
+    assert _me(client, token)["karma"] == 11 % KARMA_COST
+
+
+def test_submitting_without_use_karma_leaves_the_wallet_alone(client):
+    token = fresh_token(client)
+    profile = _submit(client, token, create_draft(client, token))
+    assert profile["funding"] is None
+    assert _me(client, token)["karma"] == STARTING_KARMA
+    profile = _submit(client, token, create_draft(client, token), use_karma=False)
+    assert profile["funding"] is None
+    assert _me(client, token)["karma"] == STARTING_KARMA
+
+
+def test_submitting_with_use_karma_and_too_little_karma_still_submits(client, engine):
+    token = fresh_token(client)
+    _set_wallet(engine, _me(client, token)["id"], karma=KARMA_COST - 1)
+    profile = _submit(client, token, create_draft(client, token), use_karma=True)
+    assert (profile["status"], profile["funding"]) == ("submitted", None)
+    assert _me(client, token)["karma"] == KARMA_COST - 1
+
+
+def test_submitting_with_use_karma_past_the_limit_still_submits(client, engine, monkeypatch):
+    monkeypatch.setattr("app.allocation.KARMA_TEST_LIMIT", 1)
+    token = fresh_token(client)
+    first = _submit(client, token, create_draft(client, token), use_karma=True)
+    assert first["funding"] == "karma"
+    # The first took the whole wallet; refill it so the second has karma to try.
+    _set_wallet(engine, _me(client, token)["id"], karma=STARTING_KARMA)
+    second = _submit(client, token, create_draft(client, token), use_karma=True)
+    assert (second["status"], second["funding"]) == ("submitted", None)
+    assert _me(client, token)["karma"] == STARTING_KARMA
+
+
 def test_karma_can_fund_only_one_profile_at_a_time_with_a_limit_of_1(client, engine, monkeypatch):
     monkeypatch.setattr("app.allocation.KARMA_TEST_LIMIT", 1)
     token, first, user_id = _owned_profile(client)

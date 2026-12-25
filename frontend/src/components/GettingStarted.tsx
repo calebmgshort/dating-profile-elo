@@ -45,6 +45,8 @@ export function gettingStartedSteps(props: {
   // Has written feedback on someone's profile.
   givenFeedback: boolean;
   onNewProfile: () => void;
+  // Opens "Tell us about you" (aboutYou.tsx).
+  onAboutYou: () => void;
 }): Step[] | null {
   const { user, profiles } = props;
   const drafts = profiles.filter((p) => p.status === "draft");
@@ -55,14 +57,25 @@ export function gettingStartedSteps(props: {
       title: "Confirm your email",
       description: (
         <>
-          Open the link we sent to <strong>{user.email}</strong>. You need it to vote or submit a profile.
+          Open the link we sent to <strong>{user.email}</strong>. You need it to submit a profile, and for your
+          votes to count.
         </>
       ),
       done: user.email_verified,
     },
     {
+      title: "Tell us about you",
+      description: "Your gender and birth date, so we can show how different people vote. Nobody sees your birth date.",
+      done: user.gender !== null && user.birth_date !== null,
+      action: (
+        <Button size="small" variant="outlined" data-track="checklist_about_you" onClick={props.onAboutYou}>
+          Tell us about you
+        </Button>
+      ),
+    },
+    {
       title: "Build a profile",
-      description: "Upload your photos, pick and order them, then add a name, age and bio, just like on a dating app.",
+      description: "Add your photos, a name and an age. A bio and the rest are optional.",
       done: profiles.length > 0,
       action: (
         <Button size="small" variant="outlined" data-track="checklist_new_profile" onClick={props.onNewProfile}>
@@ -91,8 +104,8 @@ export function gettingStartedSteps(props: {
     {
       title: "Vote or give feedback",
       description:
-        "Each vote earns you karma to put on your own profile so it gets votes. Giving helpful feedback " +
-        "gets your own profiles feedback sooner.",
+        "Each vote earns you karma, which you can add to your profile from its page to get it more votes. " +
+        "Giving helpful feedback gets your own profiles feedback sooner.",
       done: user.votes_cast > 0 || props.givenFeedback,
       action: (
         <Stack direction="row" spacing={1}>
@@ -120,6 +133,7 @@ export default function GettingStarted(props: {
   profiles: Profile[];
   givenFeedback: boolean;
   onNewProfile: () => void;
+  onAboutYou: () => void;
   onHide: () => void;
 }) {
   const steps = gettingStartedSteps(props);

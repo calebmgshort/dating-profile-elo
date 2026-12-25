@@ -104,19 +104,31 @@ def test_resending_is_rate_limited(anon_client, unverified, verification_emails,
     assert response.status_code == 400
 
 
-def test_unconfirmed_accounts_cant_vote(anon_client, auto_verify, verification_emails):
+def test_unconfirmed_accounts_votes_are_held_until_confirmed(anon_client, auto_verify, verification_emails):
     winner = create_profile(anon_client)
     loser = create_profile(anon_client)
     auto_verify["on"] = False
-    voter = _signup(anon_client, "voter@example.com")["access_token"]
+    guest = {"X-Guest-Token": "a" * 32}
+    voter = anon_client.post("/auth/signup", json=signup_body("voter@example.com"), headers=guest).json()
+    headers = {**auth(voter["access_token"]), **guest}
 
-    assert anon_client.get("/comparisons/next", headers=auth(voter)).status_code == 403
+    # Without a guest token there's nowhere to hold the vote.
+    assert anon_client.get("/comparisons/next", headers=auth(voter["access_token"])).status_code == 400
+    assert anon_client.get("/comparisons/next", headers=headers).json()["held_votes"] == 0
     vote = {"winner_id": winner["id"], "loser_id": loser["id"]}
-    assert anon_client.post("/comparisons", json=vote, headers=auth(voter)).status_code == 403
+    response = anon_client.post("/comparisons", json=vote, headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {"held": True, "held_votes": 1}
+    assert anon_client.get(f"/profiles/{winner['id']}").json()["games_played"] == 0
 
-    _verify(anon_client, _link_token(verification_emails[-1]))
-    assert anon_client.get("/comparisons/next", headers=auth(voter)).status_code == 200
-    assert anon_client.post("/comparisons", json=vote, headers=auth(voter)).status_code == 200
+    confirmed = _verify(anon_client, _link_token(verification_emails[-1])).json()
+    assert confirmed["held_votes"] == {"applied": 1, "dropped": 0, "in_review": 0}
+    assert confirmed["votes_cast"] == 1
+    assert anon_client.get(f"/profiles/{winner['id']}").json()["games_played"] == 1
+    # The applied vote counts as compared: there's no pair left.
+    response = anon_client.get("/comparisons/next", headers=headers)
+    assert response.status_code == 404
+    assert "already compared" in response.json()["detail"]
 
 
 def test_unconfirmed_accounts_can_prepare_but_not_submit_a_profile(anon_client, unverified, verification_emails):

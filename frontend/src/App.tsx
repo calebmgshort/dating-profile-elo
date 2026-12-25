@@ -37,10 +37,12 @@ import { Navigate, Route, Link as RouterLink, Routes, useLocation, useNavigate }
 
 import { track } from "./analytics";
 import { AuthProvider, useAuth } from "./AuthContext";
+import { AboutYouGate, AboutYouProvider } from "./aboutYou";
 import { NotificationsProvider } from "./notifications";
 import AnalyticsConsentBanner from "./components/AnalyticsConsentBanner";
 import Logo from "./components/Logo";
 import NotificationsMenu from "./components/NotificationsMenu";
+import HeldVotesMessage from "./components/HeldVotesMessage";
 import VerifyEmailBanner from "./components/VerifyEmailBanner";
 import WalletMenu from "./components/WalletMenu";
 import AccountPage from "./pages/AccountPage";
@@ -76,13 +78,16 @@ const HOME_TAB = { path: "/", label: "Home", icon: <HomeOutlinedIcon /> };
 const LEADERBOARD_TAB = { path: "/leaderboard", label: "Leaderboard", icon: <EmojiEventsOutlinedIcon /> };
 const CONTACT_TAB = { path: "/contact", label: "Contact", icon: <MailOutlineIcon /> };
 
+const VOTE_TAB = { path: "/compare", label: "Vote", icon: <HowToVoteOutlinedIcon /> };
+
 const MAIN_TABS: NavTab[] = [
-  { path: "/compare", label: "Vote", icon: <HowToVoteOutlinedIcon /> },
+  VOTE_TAB,
   { path: "/give-feedback", label: "Give feedback", icon: <RateReviewOutlinedIcon /> },
   LEADERBOARD_TAB,
 ];
 
-const PUBLIC_MAIN_TABS: NavTab[] = [LEADERBOARD_TAB];
+// Anyone can vote; votes count once they sign up (docs/design/guest-voting.md).
+const PUBLIC_MAIN_TABS: NavTab[] = [VOTE_TAB, LEADERBOARD_TAB];
 
 const PUBLIC_TABS: NavTab[] = [
   { path: "/how-it-works", label: "How it works", icon: <HelpOutlineIcon /> },
@@ -434,6 +439,7 @@ function AppShell() {
       <Container maxWidth="lg">
         <Box sx={{ py: 4 }}>
           {location.pathname !== "/verify-email" && <VerifyEmailBanner />}
+          <HeldVotesMessage />
           <Routes>
             <Route path="/" element={<DefaultRoute />} />
             <Route path="/welcome" element={<WelcomePage />} />
@@ -465,16 +471,24 @@ function AppShell() {
               path="/give-feedback"
               element={
                 <RequireAuth>
-                  <GiveFeedbackPage />
+                  <AboutYouGate where="give_feedback" doing="give feedback">
+                    <GiveFeedbackPage />
+                  </AboutYouGate>
                 </RequireAuth>
               }
             />
             <Route
               path="/compare"
               element={
-                <RequireAuth>
+                // Open to everyone: without an account, votes are held until
+                // they sign up (docs/design/guest-voting.md).
+                loading ? null : user ? (
+                  <AboutYouGate where="compare" doing="vote">
+                    <ComparePage />
+                  </AboutYouGate>
+                ) : (
                   <ComparePage />
-                </RequireAuth>
+                )
               }
             />
             <Route path="/profiles" element={<Navigate to="/" replace />} />
@@ -532,9 +546,11 @@ function AppShell() {
 export default function App() {
   return (
     <AuthProvider>
-      <NotificationsProvider>
-        <AppShell />
-      </NotificationsProvider>
+      <AboutYouProvider>
+        <NotificationsProvider>
+          <AppShell />
+        </NotificationsProvider>
+      </AboutYouProvider>
     </AuthProvider>
   );
 }

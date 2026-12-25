@@ -8,6 +8,7 @@ import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-d
 
 import { ApiError, getAuthToken, verifyEmail } from "../api";
 import { useAuth } from "../AuthContext";
+import { announceHeldVotes } from "../heldVotes";
 
 /** /verify-email?token=…: the link in the verification email. Works
  *  without logging in, and in a different browser from the one they signed
@@ -21,7 +22,8 @@ export default function VerifyEmailPage() {
 
   useEffect(() => {
     verifyEmail(token)
-      .then(async () => {
+      .then(async (verified) => {
+        announceHeldVotes(verified);
         // Logged in here (the user may not have loaded yet): re-read it so the
         // banner and checklist step clear, then go Home, which says it worked.
         if (getAuthToken()) {

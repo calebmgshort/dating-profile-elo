@@ -248,9 +248,7 @@ def test_the_queue_names_the_owner_and_says_if_public(anon_client):
     assert "rating" not in item["card"] and "elo" not in item["card"]
 
     other_giver = fresh_token(anon_client)
-    private = anon_client.post("/auth/signup", json=signup_body("priv@example.com", is_public=False)).json()[
-        "access_token"
-    ]
+    private = fresh_token(anon_client, is_public=False)
     private_profile = create_profile(anon_client, token=private)
     anon_client.post("/feedback/skip", json={"profile_id": _next(anon_client, other_giver).json()["card"]["id"]}, headers=auth(other_giver))
     item = _next(anon_client, other_giver).json()

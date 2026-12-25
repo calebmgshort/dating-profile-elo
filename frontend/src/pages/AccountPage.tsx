@@ -13,15 +13,26 @@ import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { type FormEvent, useState } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { type FormEvent, useEffect, useState } from "react";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
+import { hasDetails, useAboutYou } from "../aboutYou";
 import { useAuth } from "../AuthContext";
 import { ApiError, GENDER_LABELS, updateAccount } from "../api";
 
+// Gender and birth date are asked after signup, so they may not be in yet.
+const NOT_GIVEN = "Not given yet";
+
 export default function AccountPage() {
   const { user } = useAuth();
+  const { askAboutYou } = useAboutYou();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const { hash } = useLocation();
+
+  // "Manage your emails" at the foot of every email links here as #emails.
+  useEffect(() => {
+    if (user && hash === "#emails") document.getElementById("emails")?.scrollIntoView({ behavior: "smooth" });
+  }, [user, hash]);
 
   if (!user) return null;
 
@@ -34,11 +45,18 @@ export default function AccountPage() {
         <Paper sx={{ p: 3 }}>
           <Stack spacing={1}>
             <Detail label="Email" value={user.email} />
-            <Detail label="Gender" value={GENDER_LABELS[user.gender]} />
+            <Detail label="Gender" value={user.gender ? GENDER_LABELS[user.gender] : NOT_GIVEN} />
             <Detail
               label="Birth date"
-              value={new Date(`${user.birth_date}T00:00`).toLocaleDateString()}
+              value={user.birth_date ? new Date(`${user.birth_date}T00:00`).toLocaleDateString() : NOT_GIVEN}
             />
+            {!hasDetails(user) && (
+              <Box sx={{ pt: 1 }}>
+                <Button size="small" variant="outlined" data-track="account_about_you" onClick={() => askAboutYou("account")}>
+                  Tell us about you
+                </Button>
+              </Box>
+            )}
           </Stack>
         </Paper>
 
@@ -238,7 +256,7 @@ function EmailNotificationsSetting() {
   };
 
   return (
-    <Stack spacing={1}>
+    <Stack id="emails" spacing={1} sx={{ scrollMarginTop: 16 }}>
       {error && <Alert severity="error">{error}</Alert>}
       <FormControlLabel
         control={
@@ -251,6 +269,10 @@ function EmailNotificationsSetting() {
         }
         label="Email me when I get feedback or replies"
       />
+      <Typography variant="body2" color="text.secondary">
+        Emails about your account itself, like confirming your address, a password change or a message from the
+        moderators, are always sent.
+      </Typography>
     </Stack>
   );
 }

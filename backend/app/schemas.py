@@ -16,11 +16,10 @@ class LoginRequest(SQLModel):
 
 
 class SignupRequest(LoginRequest):
-    username: str
-    gender: Gender
-    birth_date: date
-    email_notifications: bool = True
-    is_public: bool = True
+    # The one checkbox on the form: "I'm 18 or older and agree to the Terms
+    # of use and Privacy policy". Everything else is asked later or has a
+    # default (docs/design/lighter-signup.md).
+    adult_and_agrees: bool = False
 
 
 class AccountUpdate(SQLModel):
@@ -31,11 +30,25 @@ class AccountUpdate(SQLModel):
     # Where is_public was chosen, for the metrics: the Account page, or the
     # one-time question when a private profile first reaches the top half.
     source: Literal["account", "top_half_question"] = "account"
+    # Asked after signup (app.about_you). Once set, they can't change.
+    gender: Gender | None = None
+    birth_date: date | None = None
+    # What opened the "Tell us about you" dialog, for the metrics.
+    about_you_where: Literal["compare", "give_feedback", "new_profile", "checklist", "account", "api"] = "account"
 
 
 class AccountDelete(SQLModel):
     # Asked for again, so a stolen or left-open session can't delete the account.
     password: str
+
+
+class HeldVoteCountsRead(SQLModel):
+    """What happened to held votes when the account became able to vote
+    (app.guest_votes.apply_held_votes)."""
+
+    applied: int = 0
+    dropped: int = 0
+    in_review: int = 0
 
 
 class UserRead(SQLModel):
@@ -48,12 +61,17 @@ class UserRead(SQLModel):
     is_public: bool
     # In ADMIN_EMAILS: sees the Admin tab (/admin).
     is_admin: bool = False
-    gender: str
-    birth_date: date
+    # None until they've said (docs/design/lighter-signup.md).
+    gender: str | None = None
+    birth_date: date | None = None
     karma: int
     credits: int
     # Comparisons they've voted on: the Home checklist's last step.
     votes_cast: int = 0
+    # Only on the response that made held votes count (signup, login,
+    # verify-email, reset-password, saving gender and birth date), so the
+    # page can say "Your 12 votes now count". None otherwise.
+    held_votes: HeldVoteCountsRead | None = None
 
 
 class Token(SQLModel):
@@ -146,7 +164,8 @@ def clean_languages(languages: list[str]) -> list[str]:
 
 
 class ProfileCreate(SQLModel):
-    label: str
+    # Omitted or blank: "Profile N" (routers/profiles.py, _default_label).
+    label: str = ""
     display_name: str = ""
     # Omitted: the owner's own gender.
     gender: Gender | None = None
@@ -300,6 +319,12 @@ class AllocationCreate(SQLModel):
     votes: int
 
 
+class ProfileSubmit(SQLModel):
+    # Put every vote's worth of karma in the wallet onto the profile as it's
+    # submitted.
+    use_karma: bool = False
+
+
 class KarmaRules(SQLModel):
     """The numbers the karma and credit rules are built from (app.models),
     so the frontend never hard-codes them."""
@@ -358,7 +383,22 @@ class ComparisonPair(SQLModel):
     # Sent back with the vote.
     subject_id: str
     # The voter's own balance, so the page can show it without another request.
+    # 0 for a guest with no account.
     voter_karma: int
+    # For a voter whose votes are held until their account can vote
+    # (docs/design/guest-voting.md): how many they hold, the most they can,
+    # and whether some are being checked for trolling. None/False otherwise.
+    held_votes: int | None = None
+    max_held_votes: int | None = None
+    held_for_review: bool = False
+
+
+class HeldVoteRead(SQLModel):
+    """The answer to a vote that was held rather than counted."""
+
+    held: bool = True
+    # How many votes this voter now holds.
+    held_votes: int
 
 
 class ComparisonCreate(SQLModel):
@@ -728,3 +768,29 @@ class ResetPasswordRequest(SQLModel):
 class PasswordChange(SQLModel):
     current_password: str
     new_password: str
+
+
+class AdminHeldGuest(SQLModel):
+    """A guest whose held votes failed the trolling checks
+    (docs/design/guest-voting.md), for an admin to apply or discard."""
+
+    guest_id: str
+    user_id: str | None
+    username: str | None
+    held_votes: int
+    review_since: datetime
+    reasons: list[str]
+    median_response_ms: int | None
+    # Of non-draw votes with a known order, the share that picked the
+    # profile shown first. None if there are none.
+    shown_first_share: float | None
+
+
+class AdminHeldReview(SQLModel):
+    action: Literal["apply", "discard"]
+
+
+class AdminHeldReviewResult(SQLModel):
+    applied: int
+    dropped: int
+

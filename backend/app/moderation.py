@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from app import mailer
 from app.models import Feedback, FeedbackReply, Profile, Report, User
+from app.user_emails import send_to_user, site_url
 
 logger = logging.getLogger(__name__)
 
@@ -21,11 +22,6 @@ def admin_emails() -> list[str]:
 
 def is_admin(user: User | None) -> bool:
     return user is not None and user.email is not None and user.email in admin_emails()
-
-
-def site_url() -> str:
-    """The frontend's address, for links in emails."""
-    return os.environ.get("SITE_URL", "http://localhost:5173").rstrip("/")
 
 
 def suspended_user_ids(session: Session) -> set[str]:
@@ -131,6 +127,14 @@ def _send(to: str, subject: str, body: str) -> bool:
     return True
 
 
+def _send_to_user(user: User, subject: str, lines: list[str]) -> None:
+    """To a user rather than the admins: with the footer (app.user_emails)."""
+    try:
+        send_to_user(user, subject, lines)
+    except Exception:
+        logger.exception("Couldn't email user %s: %s", user.id, subject)
+
+
 def _moderator_message(message: str) -> list[str]:
     return ["", "From the moderators:", "", message] if message else []
 
@@ -144,19 +148,17 @@ def email_suspended(engine: Engine, user_id: str, report_id: str, message: str) 
         if user is None or not user.email:
             return
         what = _what_was_reported(session, report, owner_view=True)
-        body = "\n".join(
-            [
-                f"Hi {_username(user)},",
-                "",
-                f"Your Profile Lab account has been suspended after a report about {what}.",
-                "While it's suspended you can't log in, and nothing you submitted is shown to anyone.",
-                *_moderator_message(message),
-                "",
-                "If you think that's a mistake, tell us on the Contact page (no login needed):",
-                f"{site_url()}/contact",
-            ]
-        )
-        _send(user.email, "[Profile Lab] Your account has been suspended", body)
+        lines = [
+            f"Hi {_username(user)},",
+            "",
+            f"Your Profile Lab account has been suspended after a report about {what}.",
+            "While it's suspended you can't log in, and nothing you submitted is shown to anyone.",
+            *_moderator_message(message),
+            "",
+            "If you think that's a mistake, tell us on the Contact page (no login needed):",
+            f"{site_url()}/contact",
+        ]
+        _send_to_user(user, "[Profile Lab] Your account has been suspended", lines)
 
 
 def _what_was_reported(session: Session, report: Report, owner_view: bool) -> str:
@@ -183,19 +185,17 @@ def email_warned(engine: Engine, user_id: str, report_id: str, message: str) -> 
         report = session.get(Report, report_id)
         if user is None or not user.email:
             return
-        body = "\n".join(
-            [
-                f"Hi {_username(user)},",
-                "",
-                f"We've had a report about {_what_was_reported(session, report, owner_view=True)}"
-                " and are giving your account a warning.",
-                *_moderator_message(message),
-                "",
-                "Nothing has changed on your account. If it happens again, it may be suspended.",
-                f"If you think this is a mistake, tell us on the Contact page: {site_url()}/contact",
-            ]
-        )
-        _send(user.email, "[Profile Lab] A warning about your account", body)
+        lines = [
+            f"Hi {_username(user)},",
+            "",
+            f"We've had a report about {_what_was_reported(session, report, owner_view=True)}"
+            " and are giving your account a warning.",
+            *_moderator_message(message),
+            "",
+            "Nothing has changed on your account. If it happens again, it may be suspended.",
+            f"If you think this is a mistake, tell us on the Contact page: {site_url()}/contact",
+        ]
+        _send_to_user(user, "[Profile Lab] A warning about your account", lines)
 
 
 # What each outcome tells the reporter.
@@ -216,18 +216,16 @@ def email_reporters(engine: Engine, report_ids: list[str], action: str, message:
             if reporter is None or not reporter.email:
                 continue
             what = _what_was_reported(session, report, owner_view=False)
-            body = "\n".join(
-                [
-                    f"Hi {_username(reporter)},",
-                    "",
-                    f"Thanks for your report about {what}. {_OUTCOMES[action]}",
-                    *_moderator_message(message),
-                    "",
-                    "You wrote:",
-                    "",
-                    *[f"> {line}" for line in report.text.splitlines()],
-                    "",
-                    f"If you've more to add, use the Contact page: {site_url()}/contact",
-                ]
-            )
-            _send(reporter.email, "[Profile Lab] About your report", body)
+            lines = [
+                f"Hi {_username(reporter)},",
+                "",
+                f"Thanks for your report about {what}. {_OUTCOMES[action]}",
+                *_moderator_message(message),
+                "",
+                "You wrote:",
+                "",
+                *[f"> {line}" for line in report.text.splitlines()],
+                "",
+                f"If you've more to add, use the Contact page: {site_url()}/contact",
+            ]
+            _send_to_user(reporter, "[Profile Lab] About your report", lines)

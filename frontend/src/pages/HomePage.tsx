@@ -8,15 +8,10 @@ import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
 import Grid from "@mui/material/Grid";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
-import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
@@ -24,7 +19,7 @@ import Typography from "@mui/material/Typography";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
-import { ageOn } from "../age";
+import { useAboutYou } from "../aboutYou";
 import {
   ApiError,
   FEEDBACK_RULE,
@@ -289,6 +284,7 @@ export default function HomePage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, refreshUser } = useAuth();
+  const { askAboutYou } = useAboutYou();
   // Arrived from the link in the verification email, or from setting a new
   // password with the one in the reset email.
   const [emailConfirmed, setEmailConfirmed] = useState(false);
@@ -306,9 +302,7 @@ export default function HomePage() {
   const [threads, setThreads] = useState<Record<Which, FeedbackThread[] | null>>({ received: null, given: null });
   const [feedbackError, setFeedbackError] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
-  const [label, setLabel] = useState("");
   const [creating, setCreating] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [checklistHiddenNow, setChecklistHiddenNow] = useState(() => (user ? checklistHidden(user.id) : false));
@@ -324,13 +318,16 @@ export default function HomePage() {
     refreshUser().catch(() => {});
   }, [refreshUser]);
 
+  // No naming first: the draft gets "Profile N" as its label, renamable in
+  // the editor, and the editor opens on adding photos.
   const create = async () => {
+    if (creating) return;
     setCreating(true);
     setError(null);
     try {
-      // Start from the user's own age; they can change it in the editor.
-      const age = user ? ageOn(user.birth_date, new Date()) : null;
-      const profile = await createProfile(label.trim(), { age });
+      // The server starts it from the owner's own gender and age, read
+      // there rather than here: "Tell us about you" may have just set them.
+      const profile = await createProfile("");
       navigate(`/profiles/${profile.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not create profile");
@@ -350,9 +347,10 @@ export default function HomePage() {
     }
   };
 
-  const openNew = () => {
-    setLabel("");
-    setDialogOpen(true);
+  const openNew = async () => {
+    // A profile starts from its owner's gender and age.
+    if (!(await askAboutYou("new_profile"))) return;
+    create();
   };
 
   if (!profiles && !error) {
@@ -373,7 +371,7 @@ export default function HomePage() {
     !checklistHiddenNow &&
     user !== null &&
     profiles !== null &&
-    gettingStartedSteps({ user, profiles, givenFeedback, onNewProfile: () => {} }) !== null;
+    gettingStartedSteps({ user, profiles, givenFeedback, onNewProfile: () => {}, onAboutYou: () => {} }) !== null;
 
   const photosButton = (
     <Button startIcon={<PhotoLibraryIcon />} data-track="home_photos" onClick={() => setPhotosOpen(true)}>
@@ -417,6 +415,7 @@ export default function HomePage() {
           profiles={profiles}
           givenFeedback={givenFeedback}
           onNewProfile={openNew}
+          onAboutYou={() => askAboutYou("checklist")}
           onHide={() => setChecklistHiddenNow(true)}
         />
       )}
@@ -430,7 +429,13 @@ export default function HomePage() {
                   Your profiles
                 </Typography>
                 {photosButton}
-                <Button variant="contained" startIcon={<AddIcon />} data-track="home_new" onClick={openNew}>
+                <Button
+                  variant="contained"
+                  startIcon={<AddIcon />}
+                  disabled={creating}
+                  data-track="home_new"
+                  onClick={openNew}
+                >
                   New profile
                 </Button>
               </Stack>
@@ -468,37 +473,6 @@ export default function HomePage() {
       )}
 
       <PhotoLibraryDialog open={photosOpen} onClose={() => setPhotosOpen(false)} />
-
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>New profile</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Give it a private label so you can tell your variants apart. Only you see this.
-          </Typography>
-          <TextField
-            autoFocus
-            fullWidth
-            label="Label"
-            placeholder="e.g. outdoorsy photos first"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && label.trim()) create();
-            }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={!label.trim() || creating}
-            data-track="home_new_create"
-            onClick={create}
-          >
-            Create
-          </Button>
-        </DialogActions>
-      </Dialog>
     </>
   );
 }
