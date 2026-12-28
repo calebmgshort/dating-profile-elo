@@ -1,13 +1,20 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
 import CircularProgress from "@mui/material/CircularProgress";
+import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import CheckIcon from "@mui/icons-material/Check";
+import FavoriteIcon from "@mui/icons-material/Favorite";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
@@ -22,11 +29,13 @@ import {
   getNextComparison,
   submitComparison,
 } from "../api";
+import { track } from "../analytics";
 import { dropGuestToken } from "../guest";
+import AuthImage from "../components/AuthImage";
 import FeedbackDialog from "../components/FeedbackDialog";
 import ProfileCard from "../components/ProfileCard";
-import { useKarmaRules } from "../karmaRules";
-import { storeLink } from "../store";
+import SwipeCard, { type SwipeCardHandle } from "../components/SwipeCard";
+import { pairNames, pickLabel, seeOtherFirst, swipeHint, tabLabel } from "../flip";
 
 type LoadState =
   | { status: "loading" }
@@ -48,13 +57,16 @@ function nudgeDismissed(): boolean {
   }
 }
 
+/** The heart's color, and the look of the round buttons under a card. */
+const HEART = "#ff4f81";
+const ROUND = { border: 1, borderColor: "divider", bgcolor: "background.paper", boxShadow: 2 } as const;
+
 /** Signing up from the voting page comes back to it. */
 const SIGNUP_STATE = { from: "/compare", signup: true };
 const LOGIN_STATE = { from: "/compare" };
 
 export default function ComparePage() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  const rules = useKarmaRules();
   const [submitting, setSubmitting] = useState(false);
   const { user, setKarma } = useAuth();
   const navigate = useNavigate();
@@ -70,6 +82,21 @@ export default function ComparePage() {
   // The profile the feedback dialog is open for. Time spent writing counts
   // toward the vote's response time: it's time spent looking at the pair.
   const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
+  // On a phone two cards don't fit side by side, so they're a deck of two:
+  // swipe left (or the swap button) brings the other forward, swipe right
+  // (or the heart) picks the one showing, once both have been seen. Both
+  // stay mounted, so each keeps its place in its album. From `sm` (600px, a
+  // small tablet) up, the two fit side by side.
+  const oneAtATime = useMediaQuery(useTheme().breakpoints.down("sm"), { noSsr: true });
+  const [shown, setShown] = useState<0 | 1>(0);
+  const [flipped, setFlipped] = useState(false);
+  // While a card is dragged or flying off, the one behind shows.
+  const [peeking, setPeeking] = useState(false);
+  // Set when they try to pick too early; cleared once they switch.
+  const [tooEarly, setTooEarly] = useState(false);
+  const header = useRef<HTMLDivElement | null>(null);
+  const swipers = useRef<(SwipeCardHandle | null)[]>([]);
+  const canVote = !oneAtATime || flipped;
 
   const loadNextPair = useCallback(
     (retried = false) => {
@@ -79,6 +106,9 @@ export default function ComparePage() {
           if (user) setKarma(pair.voter_karma);
           shownAt.current = performance.now();
           setMyFeedback({});
+          setShown(0);
+          setFlipped(false);
+          setTooEarly(false);
           setState({ status: "ready", pair });
           if (!user) return;
           getMyFeedback([pair.profile_a.id, pair.profile_b.id])
@@ -107,6 +137,17 @@ export default function ComparePage() {
   useEffect(() => {
     loadNextPair();
   }, [loadNextPair]);
+
+  const show = (index: 0 | 1) => {
+    if (index === shown) return;
+    setShown(index);
+    setFlipped(true);
+    setTooEarly(false);
+    // Switched from below the card: start the other one from its top,
+    // header included.
+    const top = header.current?.getBoundingClientRect().top;
+    if (top !== undefined && top < 0) header.current?.scrollIntoView({ block: "start" });
+  };
 
   const signUp = () => navigate("/login", { state: SIGNUP_STATE });
 
@@ -181,24 +222,45 @@ export default function ComparePage() {
   const { profile_a, profile_b } = pair;
   const held = pair.held_votes;
   const showNudge = !user && !nudgeHidden && held !== null && held >= NUDGE_AFTER;
+  const names = pairNames(profile_a, profile_b);
+  const pick = (index: 0 | 1) =>
+    index === 0 ? handlePick(pair, profile_a.id, profile_b.id) : handlePick(pair, profile_b.id, profile_a.id);
+  const tie = () => handlePick(pair, profile_a.id, profile_b.id, true);
+
+  const nudge = showNudge && (
+    <Paper variant="outlined" sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
+      <Typography sx={{ mb: 1 }}>
+        Your {held} votes and {held} karma are waiting. Sign up to make them count and get your own profile
+        rated. Votes are kept for 30 days.
+      </Typography>
+      <Stack direction="row" spacing={1}>
+        <Button variant="contained" size="small" data-track="guest_nudge_signup" onClick={signUp}>
+          Sign up
+        </Button>
+        <Button
+          size="small"
+          color="inherit"
+          data-track="guest_nudge_dismiss"
+          onClick={() => {
+            try {
+              localStorage.setItem(NUDGE_DISMISSED_KEY, "1");
+            } catch {
+              // Comes back next visit.
+            }
+            setNudgeHidden(true);
+          }}
+        >
+          Not now
+        </Button>
+      </Stack>
+    </Paper>
+  );
 
   return (
     <Stack spacing={3}>
       <Box textAlign="center">
-        <Typography variant="h4">Which profile do you prefer?</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Tap the left or right side of a photo to move through the album. Each vote earns you
-          karma, which you can allocate to your own profiles to get them votes.
-          {rules?.checkout_open && user && (
-            <>
-              {" "}
-              You can also{" "}
-              <Link component={RouterLink} to={storeLink("compare")} data-track="compare_store_link">
-                get credits
-              </Link>
-              .
-            </>
-          )}
+        <Typography variant="h4" sx={{ typography: { xs: "h5", md: "h4" } }}>
+          Which do you prefer?
         </Typography>
         {held !== null && (
           <Typography variant="body2" sx={{ mt: 1, fontWeight: 500 }} data-testid="held-votes-line">
@@ -231,87 +293,219 @@ export default function ComparePage() {
           </Typography>
         )}
       </Box>
-      {showNudge && (
-        <Paper variant="outlined" sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
-          <Typography sx={{ mb: 1 }}>
-            Your {held} votes and {held} karma are waiting. Sign up to make them count and get your own profile
-            rated. Votes are kept for 30 days.
-          </Typography>
-          <Stack direction="row" spacing={1}>
-            <Button variant="contained" size="small" data-track="guest_nudge_signup" onClick={signUp}>
-              Sign up
-            </Button>
-            <Button
-              size="small"
-              color="inherit"
-              data-track="guest_nudge_dismiss"
-              onClick={() => {
-                try {
-                  localStorage.setItem(NUDGE_DISMISSED_KEY, "1");
-                } catch {
-                  // Comes back next visit.
-                }
-                setNudgeHidden(true);
-              }}
-            >
-              Not now
-            </Button>
-          </Stack>
-        </Paper>
+      {!oneAtATime && nudge}
+      {oneAtATime && (
+        // Who's in the pair, and which has been seen. Tapping one shows it.
+        <Stack
+          ref={header}
+          direction="row"
+          spacing={1.5}
+          alignItems="center"
+          justifyContent="center"
+          role="tablist"
+          aria-label="Profile showing"
+          sx={{ alignSelf: "center", maxWidth: "100%" }}
+        >
+          {([0, 1] as const).map((index) => {
+            const profile = index === 0 ? profile_a : profile_b;
+            const cover = profile.photos[0];
+            const active = index === shown;
+            return (
+              <Fragment key={index}>
+                {index === 1 && (
+                  <Typography variant="body2" color="text.secondary">
+                    vs
+                  </Typography>
+                )}
+                <ButtonBase
+                  role="tab"
+                  aria-selected={active}
+                  data-track="compare_flip"
+                  data-track-via="header"
+                  onClick={() => show(index)}
+                  sx={{
+                    minWidth: 0,
+                    gap: 0.75,
+                    py: 0.375,
+                    pl: 0.375,
+                    pr: 1.25,
+                    borderRadius: 999,
+                    border: 1,
+                    borderColor: active ? "text.primary" : "divider",
+                    bgcolor: active ? "action.selected" : "transparent",
+                    color: active ? "text.primary" : "text.secondary",
+                    typography: "body2",
+                  }}
+                >
+                  <Box sx={{ width: 28, height: 28, borderRadius: "50%", overflow: "hidden", flexShrink: 0, bgcolor: "grey.300" }}>
+                    {cover && <AuthImage photoId={cover.photo_id} sx={{ width: "100%", height: "100%" }} />}
+                  </Box>
+                  <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {tabLabel(names, index)}
+                  </Box>
+                  {(index === 0 || flipped) && <CheckIcon sx={{ fontSize: 16 }} aria-label="seen" />}
+                </ButtonBase>
+              </Fragment>
+            );
+          })}
+        </Stack>
       )}
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={4}
-        justifyContent="center"
-        alignItems={{ xs: "center", md: "flex-start" }}
+      {/* One at a time, both cards share a grid cell, the one behind hidden
+          unless the front is being dragged. The cell is as tall as the longer
+          card, so switching never runs out of page to scroll. */}
+      <Box
+        sx={
+          oneAtATime
+            ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", justifyItems: "center", alignItems: "start" }
+            : { display: "flex", gap: 4, justifyContent: "center", alignItems: "flex-start" }
+        }
       >
-        {[profile_a, profile_b].map((profile, index) => {
-          const other = index === 0 ? profile_b : profile_a;
+        {([profile_a, profile_b] as const).map((profile, i) => {
+          const index = i as 0 | 1;
+          const other = index === 0 ? 1 : 0;
+          const side = index === 0 ? "first" : "second";
+          const front = index === shown;
+          const feedbackLink = (
+            <Link
+              component="button"
+              type="button"
+              variant="body2"
+              underline="hover"
+              color="text.secondary"
+              disabled={submitting}
+              data-track="compare_feedback_open"
+              data-track-side={side}
+              onClick={() => (user ? setFeedbackFor(profile.id) : signUp())}
+            >
+              {!user ? "Sign up to give feedback" : myFeedback[profile.id] ? "Edit your feedback" : "Give feedback"}
+            </Link>
+          );
           return (
             <Stack
               key={profile.id}
               spacing={2}
               alignItems="center"
-              sx={{ width: "100%", maxWidth: 380, opacity: submitting ? 0.6 : 1 }}
+              sx={{
+                width: "100%",
+                maxWidth: 380,
+                opacity: submitting ? 0.6 : 1,
+                ...(oneAtATime && {
+                  gridArea: "1 / 1",
+                  zIndex: front ? 1 : 0,
+                  visibility: front || peeking ? "visible" : "hidden",
+                }),
+              }}
             >
-              <ProfileCard profile={profile} reportable={!!user} onReported={() => loadNextPair()} />
-              <Button
-                variant="contained"
-                size="large"
-                fullWidth
-                disabled={submitting}
-                data-track="vote_pick"
-                data-track-side={index === 0 ? "first" : "second"}
-                onClick={() => handlePick(pair, profile.id, other.id)}
-              >
-                Pick this profile
-              </Button>
-              <Link
-                component="button"
-                type="button"
-                variant="body2"
-                underline="hover"
-                color="text.secondary"
-                disabled={submitting}
-                data-track="compare_feedback_open"
-                data-track-side={index === 0 ? "first" : "second"}
-                onClick={() => (user ? setFeedbackFor(profile.id) : signUp())}
-              >
-                {!user ? "Sign up to give feedback" : myFeedback[profile.id] ? "Edit your feedback" : "Give feedback"}
-              </Link>
+              {oneAtATime ? (
+                <>
+                  <Box
+                    sx={{
+                      width: "100%",
+                      display: "flex",
+                      justifyContent: "center",
+                      transform: front ? undefined : "scale(0.95)",
+                      transformOrigin: "top center",
+                    }}
+                  >
+                    <SwipeCard
+                      ref={(handle) => {
+                        swipers.current[index] = handle;
+                      }}
+                      front={front}
+                      canRight={flipped}
+                      disabled={submitting || !front}
+                      onDragging={setPeeking}
+                      onLeft={(byGesture) => {
+                        if (byGesture) track("click", { target: "compare_flip", side, via: "swipe" });
+                        show(other);
+                      }}
+                      onRight={(byGesture) => {
+                        if (byGesture) track("click", { target: "vote_pick", side, via: "swipe" });
+                        pick(index);
+                      }}
+                      onRightRefused={() => setTooEarly(true)}
+                    >
+                      <ProfileCard profile={profile} reportable={!!user} onReported={() => loadNextPair()} />
+                    </SwipeCard>
+                  </Box>
+                  {/* Only the front card's buttons, even while the one behind shows. */}
+                  <Stack spacing={1.5} alignItems="center" sx={{ visibility: front ? "visible" : "hidden" }}>
+                    <Stack direction="row" spacing={4} alignItems="center">
+                      <IconButton
+                        aria-label={`See ${tabLabel(names, other)}`}
+                        disabled={submitting}
+                        data-track="compare_flip"
+                        data-track-side={side}
+                        onClick={() => swipers.current[index]?.swipe("left")}
+                        sx={{ ...ROUND, width: 56, height: 56 }}
+                      >
+                        <SwapHorizIcon sx={{ fontSize: 28 }} />
+                      </IconButton>
+                      {/* The button version of a swipe right. */}
+                      <IconButton
+                        aria-label={pickLabel(names, index)}
+                        disabled={submitting}
+                        data-track={canVote ? "vote_pick" : "vote_pick_early"}
+                        data-track-side={side}
+                        onClick={() => swipers.current[index]?.swipe("right")}
+                        sx={{ ...ROUND, width: 72, height: 72, color: HEART, opacity: canVote ? 1 : 0.55 }}
+                      >
+                        <FavoriteIcon sx={{ fontSize: 36 }} />
+                      </IconButton>
+                    </Stack>
+                    <Typography variant="body2" color={tooEarly ? "text.primary" : "text.secondary"} aria-live="polite">
+                      {tooEarly ? seeOtherFirst(names, index) : swipeHint(names, index, flipped)}
+                    </Typography>
+                    <Stack direction="row" spacing={3} justifyContent="center">
+                      <Link
+                        component="button"
+                        type="button"
+                        variant="body2"
+                        underline="hover"
+                        color="text.secondary"
+                        disabled={submitting || !canVote}
+                        data-track="vote_tie"
+                        onClick={tie}
+                        sx={{ "&:disabled": { opacity: 0.5, cursor: "default", textDecoration: "none" } }}
+                      >
+                        Can't decide
+                      </Link>
+                      {feedbackLink}
+                    </Stack>
+                  </Stack>
+                </>
+              ) : (
+                <>
+                  <ProfileCard profile={profile} reportable={!!user} onReported={() => loadNextPair()} />
+                  {/* No swipe to go with it here, so it says what it does. */}
+                  <Button
+                    variant="contained"
+                    size="large"
+                    fullWidth
+                    disabled={submitting}
+                    startIcon={<FavoriteIcon />}
+                    data-track="vote_pick"
+                    data-track-side={side}
+                    onClick={() => pick(index)}
+                    sx={{ textTransform: "none" }}
+                  >
+                    {pickLabel(names, index)}
+                  </Button>
+                  {feedbackLink}
+                </>
+              )}
             </Stack>
           );
         })}
-      </Stack>
-      <Box display="flex" justifyContent="center">
-        <Button
-          disabled={submitting}
-          data-track="vote_tie"
-          onClick={() => handlePick(pair, profile_a.id, profile_b.id, true)}
-        >
-          Tie / can't decide
-        </Button>
       </Box>
+      {!oneAtATime && (
+        <Box display="flex" justifyContent="center">
+          <Button disabled={submitting} data-track="vote_tie" onClick={tie}>
+            Tie / can't decide
+          </Button>
+        </Box>
+      )}
+      {oneAtATime && nudge}
       <FeedbackDialog
         profileId={feedbackFor}
         existing={feedbackFor ? (myFeedback[feedbackFor] ?? null) : null}
