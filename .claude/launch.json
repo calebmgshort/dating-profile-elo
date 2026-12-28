@@ -3,36 +3,28 @@
   "configurations": [
     {
       "name": "frontend",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "bash",
       "runtimeArgs": [
-        "--prefix",
-        "frontend",
-        "run",
-        "dev"
+        "-c",
+        "[ -s \"$HOME/.nvm/nvm.sh\" ] && . \"$HOME/.nvm/nvm.sh\" && nvm use 20 >/dev/null; exec npm --prefix frontend run dev"
       ],
       "port": 5173
     },
     {
       "name": "frontend-alt",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "bash",
       "runtimeArgs": [
-        "--prefix",
-        "frontend",
-        "run",
-        "dev",
-        "--",
-        "--port",
-        "5180",
-        "--strictPort"
+        "-c",
+        "[ -s \"$HOME/.nvm/nvm.sh\" ] && . \"$HOME/.nvm/nvm.sh\" && nvm use 20 >/dev/null; exec npm --prefix frontend run dev -- --port 5180 --strictPort"
       ],
       "port": 5180
     },
     {
       "name": "frontend-auto",
-      "runtimeExecutable": "sh",
+      "runtimeExecutable": "bash",
       "runtimeArgs": [
         "-c",
-        "npm --prefix frontend run dev -- --port $PORT --strictPort"
+        "[ -s \"$HOME/.nvm/nvm.sh\" ] && . \"$HOME/.nvm/nvm.sh\" && nvm use 20 >/dev/null; exec npm --prefix frontend run dev -- --port $PORT --strictPort"
       ],
       "port": 5181,
       "autoPort": true
