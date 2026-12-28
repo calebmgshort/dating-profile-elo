@@ -7,7 +7,9 @@ import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
@@ -24,7 +26,9 @@ import {
 } from "../api";
 import { dropGuestToken } from "../guest";
 import FeedbackDialog from "../components/FeedbackDialog";
+import FlipBar from "../components/FlipBar";
 import ProfileCard from "../components/ProfileCard";
+import { type Place, placeToKeep } from "../flip";
 import { useKarmaRules } from "../karmaRules";
 import { storeLink } from "../store";
 
@@ -52,6 +56,14 @@ function nudgeDismissed(): boolean {
 const SIGNUP_STATE = { from: "/compare", signup: true };
 const LOGIN_STATE = { from: "/compare" };
 
+/** The parts of a card and where each sits on screen, in page order. */
+function cardSections(card: HTMLElement): Place[] {
+  return [...card.querySelectorAll<HTMLElement>("[data-card-section]")].map((el) => ({
+    section: el.dataset.cardSection!,
+    top: el.getBoundingClientRect().top,
+  }));
+}
+
 export default function ComparePage() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const rules = useKarmaRules();
@@ -70,6 +82,15 @@ export default function ComparePage() {
   // The profile the feedback dialog is open for. Time spent writing counts
   // toward the vote's response time: it's time spent looking at the pair.
   const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
+  // On a phone two cards don't fit side by side, so one shows at a time and
+  // the voter flips between them. Both stay mounted, so each keeps its place
+  // in its album.
+  const oneAtATime = useMediaQuery(useTheme().breakpoints.down("md"), { noSsr: true });
+  const [shown, setShown] = useState<0 | 1>(0);
+  const [flipped, setFlipped] = useState(false);
+  const cards = useRef<(HTMLElement | null)[]>([]);
+  const keepPlace = useRef<Place | null>(null);
+  const canVote = !oneAtATime || flipped;
 
   const loadNextPair = useCallback(
     (retried = false) => {
@@ -79,6 +100,8 @@ export default function ComparePage() {
           if (user) setKarma(pair.voter_karma);
           shownAt.current = performance.now();
           setMyFeedback({});
+          setShown(0);
+          setFlipped(false);
           setState({ status: "ready", pair });
           if (!user) return;
           getMyFeedback([pair.profile_a.id, pair.profile_b.id])
@@ -107,6 +130,25 @@ export default function ComparePage() {
   useEffect(() => {
     loadNextPair();
   }, [loadNextPair]);
+
+  const flip = () => {
+    const card = cards.current[shown];
+    // From the top of the page, a flip stays there.
+    keepPlace.current = card && window.scrollY > 0 ? placeToKeep(cardSections(card)) : null;
+    setShown(shown === 0 ? 1 : 0);
+    setFlipped(true);
+  };
+
+  // The cards differ in length, so after a flip put the part being read back
+  // where it was on screen.
+  useLayoutEffect(() => {
+    const place = keepPlace.current;
+    const card = cards.current[shown];
+    keepPlace.current = null;
+    if (!place || !card) return;
+    const now = cardSections(card).find((s) => s.section === place.section);
+    if (now) window.scrollBy({ top: now.top - place.top, behavior: "instant" });
+  }, [shown]);
 
   const signUp = () => navigate("/login", { state: SIGNUP_STATE });
 
@@ -185,7 +227,9 @@ export default function ComparePage() {
   return (
     <Stack spacing={3}>
       <Box textAlign="center">
-        <Typography variant="h4">Which profile do you prefer?</Typography>
+        <Typography variant="h4" sx={{ typography: { xs: "h5", md: "h4" } }}>
+          Which profile do you prefer?
+        </Typography>
         <Typography variant="body2" color="text.secondary">
           Tap the left or right side of a photo to move through the album. Each vote earns you
           karma, which you can allocate to your own profiles to get them votes.
@@ -259,33 +303,47 @@ export default function ComparePage() {
           </Stack>
         </Paper>
       )}
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={4}
-        justifyContent="center"
-        alignItems={{ xs: "center", md: "flex-start" }}
+      {/* One at a time, both cards share a grid cell and one is hidden. The
+          cell is as tall as the longer card, so a flip never runs out of page
+          to scroll. */}
+      <Box
+        sx={
+          oneAtATime
+            ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", justifyItems: "center", alignItems: "start" }
+            : { display: "flex", gap: 4, justifyContent: "center", alignItems: "flex-start" }
+        }
       >
         {[profile_a, profile_b].map((profile, index) => {
           const other = index === 0 ? profile_b : profile_a;
           return (
             <Stack
               key={profile.id}
+              ref={(el: HTMLElement | null) => {
+                cards.current[index] = el;
+              }}
               spacing={2}
               alignItems="center"
-              sx={{ width: "100%", maxWidth: 380, opacity: submitting ? 0.6 : 1 }}
+              sx={{
+                width: "100%",
+                maxWidth: 380,
+                opacity: submitting ? 0.6 : 1,
+                ...(oneAtATime && { gridArea: "1 / 1", visibility: index === shown ? "visible" : "hidden" }),
+              }}
             >
               <ProfileCard profile={profile} reportable={!!user} onReported={() => loadNextPair()} />
-              <Button
-                variant="contained"
-                size="large"
-                fullWidth
-                disabled={submitting}
-                data-track="vote_pick"
-                data-track-side={index === 0 ? "first" : "second"}
-                onClick={() => handlePick(pair, profile.id, other.id)}
-              >
-                Pick this profile
-              </Button>
+              {!oneAtATime && (
+                <Button
+                  variant="contained"
+                  size="large"
+                  fullWidth
+                  disabled={submitting}
+                  data-track="vote_pick"
+                  data-track-side={index === 0 ? "first" : "second"}
+                  onClick={() => handlePick(pair, profile.id, other.id)}
+                >
+                  Pick this profile
+                </Button>
+              )}
               <Link
                 component="button"
                 type="button"
@@ -302,16 +360,31 @@ export default function ComparePage() {
             </Stack>
           );
         })}
-      </Stack>
+      </Box>
       <Box display="flex" justifyContent="center">
         <Button
-          disabled={submitting}
+          disabled={submitting || !canVote}
           data-track="vote_tie"
           onClick={() => handlePick(pair, profile_a.id, profile_b.id, true)}
         >
           Tie / can't decide
         </Button>
       </Box>
+      {oneAtATime && (
+        <FlipBar
+          shown={shown === 0 ? profile_a : profile_b}
+          other={shown === 0 ? profile_b : profile_a}
+          side={shown === 0 ? "first" : "second"}
+          seenBoth={flipped}
+          submitting={submitting}
+          onFlip={flip}
+          onPick={() =>
+            shown === 0
+              ? handlePick(pair, profile_a.id, profile_b.id)
+              : handlePick(pair, profile_b.id, profile_a.id)
+          }
+        />
+      )}
       <FeedbackDialog
         profileId={feedbackFor}
         existing={feedbackFor ? (myFeedback[feedbackFor] ?? null) : null}

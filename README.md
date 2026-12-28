@@ -28,7 +28,9 @@ and find out which one works best.
   a name, an age of 18+ and at least one photo before it can be submitted.
 - **Compare**: anyone is shown two submitted profiles at a time,
   exactly as cards look on a dating app (tap a photo's left/right half to page
-  through the album), and picks one. You are never shown your own profiles, nor
+  through the album), and picks one. On a phone only one card shows at a time:
+  a bar at the bottom flips to the other, and voting waits until both have
+  been seen. You are never shown your own profiles, nor
   the same pair twice; other voters can still be shown a pair you've compared.
   Votes only count from an account that has confirmed its email and given its
   gender and birth date. Until then (no account, or not confirmed yet) they're
