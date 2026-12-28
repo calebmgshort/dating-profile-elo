@@ -36,8 +36,6 @@ import FeedbackDialog from "../components/FeedbackDialog";
 import ProfileCard from "../components/ProfileCard";
 import SwipeCard, { type SwipeCardHandle } from "../components/SwipeCard";
 import { pairNames, pickLabel, seeOtherFirst, swipeHint, tabLabel } from "../flip";
-import { useKarmaRules } from "../karmaRules";
-import { storeLink } from "../store";
 
 type LoadState =
   | { status: "loading" }
@@ -69,7 +67,6 @@ const LOGIN_STATE = { from: "/compare" };
 
 export default function ComparePage() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  const rules = useKarmaRules();
   const [submitting, setSubmitting] = useState(false);
   const { user, setKarma } = useAuth();
   const navigate = useNavigate();
@@ -263,21 +260,7 @@ export default function ComparePage() {
     <Stack spacing={3}>
       <Box textAlign="center">
         <Typography variant="h4" sx={{ typography: { xs: "h5", md: "h4" } }}>
-          Which profile do you prefer?
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Tap the left or right side of a photo to move through the album. Each vote earns you
-          karma, which you can allocate to your own profiles to get them votes.
-          {rules?.checkout_open && user && (
-            <>
-              {" "}
-              You can also{" "}
-              <Link component={RouterLink} to={storeLink("compare")} data-track="compare_store_link">
-                get credits
-              </Link>
-              .
-            </>
-          )}
+          Which do you prefer?
         </Typography>
         {held !== null && (
           <Typography variant="body2" sx={{ mt: 1, fontWeight: 500 }} data-testid="held-votes-line">

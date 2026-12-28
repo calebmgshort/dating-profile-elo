@@ -12,6 +12,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 
+import { finishAlbumHint, useAlbumHint } from "../albumHint";
 import { GENDER_LABELS, type ProfileCardData } from "../api";
 import { type HeightUnit, formatHeight, useHeightUnit } from "../height";
 import AuthImage, { preloadPhotos } from "./AuthImage";
@@ -61,9 +62,12 @@ export default function ProfileCard({
     preloadPhotos(photos.map((p) => p.photo_id));
   }, [photos]);
 
+  const showAlbumHint = useAlbumHint() && photos.length > 1;
+
   const go = (delta: number) => {
     if (photos.length === 0) return;
     setIndex((i) => (i + delta + photos.length) % photos.length);
+    finishAlbumHint();
   };
 
   const chips = infoChips(profile, heightUnit);
@@ -133,6 +137,28 @@ export default function ProfileCard({
                 />
               ))}
             </Stack>
+            {/* Until they've paged through an album once. */}
+            <Box
+              aria-hidden
+              sx={{
+                position: "absolute",
+                top: 20,
+                left: "50%",
+                transform: "translateX(-50%)",
+                px: 1.5,
+                py: 0.5,
+                borderRadius: 999,
+                bgcolor: "rgba(0,0,0,0.55)",
+                color: "common.white",
+                typography: "caption",
+                whiteSpace: "nowrap",
+                pointerEvents: "none",
+                opacity: showAlbumHint ? 1 : 0,
+                transition: "opacity 300ms",
+              }}
+            >
+              Tap for more photos
+            </Box>
           </>
         )}
 
