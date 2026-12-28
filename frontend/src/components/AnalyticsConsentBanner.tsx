@@ -21,7 +21,7 @@ export default function AnalyticsConsentBanner() {
       elevation={6}
       role="region"
       aria-label="Analytics choice"
-      sx={{ position: "fixed", bottom: "calc(16px + var(--bottom-bar-height, 0px))", left: 16, right: 16, maxWidth: 640, mx: "auto", p: 2, zIndex: 1300 }}
+      sx={{ position: "fixed", bottom: 16, left: 16, right: 16, maxWidth: 640, mx: "auto", p: 2, zIndex: 1300 }}
     >
       <Stack spacing={1.5}>
         <Typography variant="body2">

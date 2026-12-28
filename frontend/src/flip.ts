@@ -1,25 +1,27 @@
 import type { ProfileCardData } from "./api";
 
-/** What the flip button calls the other profile: its name, unless that
- *  wouldn't say which one it is (versions of one profile share a name). */
-export function flipLabel(
-  shown: Pick<ProfileCardData, "display_name">,
-  other: Pick<ProfileCardData, "display_name">,
-): string {
-  const name = other.display_name.trim();
-  if (!name || name.toLowerCase() === shown.display_name.trim().toLowerCase()) return "Flip to other";
-  return `Flip to ${name}`;
+/** On a phone the voting page shows one of the pair at a time, with a
+ *  toggle above to switch. These name the two in that toggle and on the
+ *  pick button. */
+
+type Named = Pick<ProfileCardData, "display_name">;
+
+/** The pair's names, or null when they wouldn't tell the two apart
+ *  (versions of one profile share a name). */
+export function pairNames(a: Named, b: Named): [string, string] | null {
+  const names: [string, string] = [a.display_name.trim(), b.display_name.trim()];
+  if (!names[0] || !names[1] || names[0].toLowerCase() === names[1].toLowerCase()) return null;
+  return names;
 }
 
-/** Where a part of the card sits on screen, to put the other card's there. */
-export interface Place {
-  section: string;
-  top: number;
+/** The toggle's label for the profile at `index`. */
+export function tabLabel(names: [string, string] | null, index: 0 | 1): string {
+  return names ? names[index] : index === 0 ? "First" : "Second";
 }
 
-/** The part of the card to hold still in a flip: the first whose top is on
- *  screen, or else the last, which must be the one being read. Sections are
- *  in page order. */
-export function placeToKeep(sections: Place[]): Place | null {
-  return sections.find((s) => s.top >= 0) ?? sections[sections.length - 1] ?? null;
+/** The button under the card at `index`: picks it once both have been seen,
+ *  and until then switches to the other one. */
+export function pickLabel(names: [string, string] | null, index: 0 | 1, seenBoth: boolean): string {
+  if (seenBoth) return names ? `Pick ${names[index]}` : "Pick this one";
+  return names ? `See ${names[index === 0 ? 1 : 0]} to vote` : "See the other one to vote";
 }

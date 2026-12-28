@@ -40,8 +40,7 @@ function infoChips(profile: ProfileCardData, heightUnit: HeightUnit) {
   return chips;
 }
 
-/** The card exactly as a voter sees it. Its data-card-section parts are what
- *  the voting page lines up when flipping between cards. `reportable` adds a flag button over
+/** The card exactly as a voter sees it. `reportable` adds a flag button over
  *  the photo to report the profile; `onReported` is called once a report
  *  is sent. */
 export default function ProfileCard({
@@ -82,7 +81,7 @@ export default function ProfileCard({
         boxShadow: "0 12px 40px rgba(0,0,0,0.18)",
       }}
     >
-      <Box data-card-section="photo" sx={{ position: "relative", aspectRatio: "3 / 4", bgcolor: "grey.900" }}>
+      <Box sx={{ position: "relative", aspectRatio: "3 / 4", bgcolor: "grey.900" }}>
         {current ? (
           <AuthImage
             key={current.photo_id}
@@ -169,18 +168,18 @@ export default function ProfileCard({
 
       <Box sx={{ p: 2 }}>
         {chips.length > 0 && (
-          <Stack data-card-section="chips" direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
+          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
             {chips.map((chip, i) => (
               <Chip key={i} size="small" icon={chip.icon} label={chip.label} />
             ))}
           </Stack>
         )}
         {profile.bio ? (
-          <Typography data-card-section="bio" variant="body1" sx={{ whiteSpace: "pre-wrap" }}>
+          <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>
             {profile.bio}
           </Typography>
         ) : (
-          <Typography data-card-section="bio" variant="body2" color="text.secondary">
+          <Typography variant="body2" color="text.secondary">
             No bio yet.
           </Typography>
         )}

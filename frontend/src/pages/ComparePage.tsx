@@ -5,11 +5,14 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import CheckIcon from "@mui/icons-material/Check";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../AuthContext";
@@ -26,9 +29,8 @@ import {
 } from "../api";
 import { dropGuestToken } from "../guest";
 import FeedbackDialog from "../components/FeedbackDialog";
-import FlipBar from "../components/FlipBar";
 import ProfileCard from "../components/ProfileCard";
-import { type Place, placeToKeep } from "../flip";
+import { pairNames, pickLabel, tabLabel } from "../flip";
 import { useKarmaRules } from "../karmaRules";
 import { storeLink } from "../store";
 
@@ -56,14 +58,6 @@ function nudgeDismissed(): boolean {
 const SIGNUP_STATE = { from: "/compare", signup: true };
 const LOGIN_STATE = { from: "/compare" };
 
-/** The parts of a card and where each sits on screen, in page order. */
-function cardSections(card: HTMLElement): Place[] {
-  return [...card.querySelectorAll<HTMLElement>("[data-card-section]")].map((el) => ({
-    section: el.dataset.cardSection!,
-    top: el.getBoundingClientRect().top,
-  }));
-}
-
 export default function ComparePage() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const rules = useKarmaRules();
@@ -83,13 +77,13 @@ export default function ComparePage() {
   // toward the vote's response time: it's time spent looking at the pair.
   const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
   // On a phone two cards don't fit side by side, so one shows at a time and
-  // the voter flips between them. Both stay mounted, so each keeps its place
-  // in its album.
-  const oneAtATime = useMediaQuery(useTheme().breakpoints.down("md"), { noSsr: true });
+  // a toggle above switches between them. Both stay mounted, so each keeps
+  // its place in its album. Voting waits until both have been seen. From
+  // `sm` (600px, a small tablet) up, the two fit side by side.
+  const oneAtATime = useMediaQuery(useTheme().breakpoints.down("sm"), { noSsr: true });
   const [shown, setShown] = useState<0 | 1>(0);
   const [flipped, setFlipped] = useState(false);
-  const cards = useRef<(HTMLElement | null)[]>([]);
-  const keepPlace = useRef<Place | null>(null);
+  const toggle = useRef<HTMLDivElement | null>(null);
   const canVote = !oneAtATime || flipped;
 
   const loadNextPair = useCallback(
@@ -131,24 +125,15 @@ export default function ComparePage() {
     loadNextPair();
   }, [loadNextPair]);
 
-  const flip = () => {
-    const card = cards.current[shown];
-    // From the top of the page, a flip stays there.
-    keepPlace.current = card && window.scrollY > 0 ? placeToKeep(cardSections(card)) : null;
-    setShown(shown === 0 ? 1 : 0);
+  const show = (index: 0 | 1) => {
+    if (index === shown) return;
+    setShown(index);
     setFlipped(true);
+    // Switched from the button under the card: start the other one from its
+    // top, toggle included.
+    const top = toggle.current?.getBoundingClientRect().top;
+    if (top !== undefined && top < 0) toggle.current?.scrollIntoView({ block: "start" });
   };
-
-  // The cards differ in length, so after a flip put the part being read back
-  // where it was on screen.
-  useLayoutEffect(() => {
-    const place = keepPlace.current;
-    const card = cards.current[shown];
-    keepPlace.current = null;
-    if (!place || !card) return;
-    const now = cardSections(card).find((s) => s.section === place.section);
-    if (now) window.scrollBy({ top: now.top - place.top, behavior: "instant" });
-  }, [shown]);
 
   const signUp = () => navigate("/login", { state: SIGNUP_STATE });
 
@@ -223,6 +208,39 @@ export default function ComparePage() {
   const { profile_a, profile_b } = pair;
   const held = pair.held_votes;
   const showNudge = !user && !nudgeHidden && held !== null && held >= NUDGE_AFTER;
+  const names = pairNames(profile_a, profile_b);
+  const pick = (index: 0 | 1) =>
+    index === 0 ? handlePick(pair, profile_a.id, profile_b.id) : handlePick(pair, profile_b.id, profile_a.id);
+  const tie = () => handlePick(pair, profile_a.id, profile_b.id, true);
+
+  const nudge = showNudge && (
+    <Paper variant="outlined" sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
+      <Typography sx={{ mb: 1 }}>
+        Your {held} votes and {held} karma are waiting. Sign up to make them count and get your own profile
+        rated. Votes are kept for 30 days.
+      </Typography>
+      <Stack direction="row" spacing={1}>
+        <Button variant="contained" size="small" data-track="guest_nudge_signup" onClick={signUp}>
+          Sign up
+        </Button>
+        <Button
+          size="small"
+          color="inherit"
+          data-track="guest_nudge_dismiss"
+          onClick={() => {
+            try {
+              localStorage.setItem(NUDGE_DISMISSED_KEY, "1");
+            } catch {
+              // Comes back next visit.
+            }
+            setNudgeHidden(true);
+          }}
+        >
+          Not now
+        </Button>
+      </Stack>
+    </Paper>
+  );
 
   return (
     <Stack spacing={3}>
@@ -275,37 +293,38 @@ export default function ComparePage() {
           </Typography>
         )}
       </Box>
-      {showNudge && (
-        <Paper variant="outlined" sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
-          <Typography sx={{ mb: 1 }}>
-            Your {held} votes and {held} karma are waiting. Sign up to make them count and get your own profile
-            rated. Votes are kept for 30 days.
-          </Typography>
-          <Stack direction="row" spacing={1}>
-            <Button variant="contained" size="small" data-track="guest_nudge_signup" onClick={signUp}>
-              Sign up
-            </Button>
-            <Button
-              size="small"
-              color="inherit"
-              data-track="guest_nudge_dismiss"
-              onClick={() => {
-                try {
-                  localStorage.setItem(NUDGE_DISMISSED_KEY, "1");
-                } catch {
-                  // Comes back next visit.
-                }
-                setNudgeHidden(true);
-              }}
+      {!oneAtATime && nudge}
+      {oneAtATime && (
+        <ToggleButtonGroup
+          ref={toggle}
+          exclusive
+          fullWidth
+          size="small"
+          color="primary"
+          aria-label="Profile showing"
+          value={shown}
+          onChange={(_, index: 0 | 1 | null) => index !== null && show(index)}
+          // Not mx: "auto": the page's Stack resets its children's margins.
+          sx={{ maxWidth: 380, width: "100%", alignSelf: "center" }}
+        >
+          {([0, 1] as const).map((index) => (
+            <ToggleButton
+              key={index}
+              value={index}
+              data-track="compare_flip"
+              sx={{ minWidth: 0, gap: 0.5, textTransform: "none" }}
             >
-              Not now
-            </Button>
-          </Stack>
-        </Paper>
+              <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {tabLabel(names, index)}
+              </Box>
+              {(index === 0 || flipped) && <CheckIcon fontSize="small" aria-label="seen" />}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
       )}
       {/* One at a time, both cards share a grid cell and one is hidden. The
-          cell is as tall as the longer card, so a flip never runs out of page
-          to scroll. */}
+          cell is as tall as the longer card, so switching never runs out of
+          page to scroll. */}
       <Box
         sx={
           oneAtATime
@@ -313,14 +332,27 @@ export default function ComparePage() {
             : { display: "flex", gap: 4, justifyContent: "center", alignItems: "flex-start" }
         }
       >
-        {[profile_a, profile_b].map((profile, index) => {
-          const other = index === 0 ? profile_b : profile_a;
+        {([profile_a, profile_b] as const).map((profile, i) => {
+          const index = i as 0 | 1;
+          const side = index === 0 ? "first" : "second";
+          const feedbackLink = (
+            <Link
+              component="button"
+              type="button"
+              variant="body2"
+              underline="hover"
+              color="text.secondary"
+              disabled={submitting}
+              data-track="compare_feedback_open"
+              data-track-side={side}
+              onClick={() => (user ? setFeedbackFor(profile.id) : signUp())}
+            >
+              {!user ? "Sign up to give feedback" : myFeedback[profile.id] ? "Edit your feedback" : "Give feedback"}
+            </Link>
+          );
           return (
             <Stack
               key={profile.id}
-              ref={(el: HTMLElement | null) => {
-                cards.current[index] = el;
-              }}
               spacing={2}
               alignItems="center"
               sx={{
@@ -331,60 +363,66 @@ export default function ComparePage() {
               }}
             >
               <ProfileCard profile={profile} reportable={!!user} onReported={() => loadNextPair()} />
-              {!oneAtATime && (
-                <Button
-                  variant="contained"
-                  size="large"
-                  fullWidth
-                  disabled={submitting}
-                  data-track="vote_pick"
-                  data-track-side={index === 0 ? "first" : "second"}
-                  onClick={() => handlePick(pair, profile.id, other.id)}
-                >
-                  Pick this profile
-                </Button>
+              {oneAtATime ? (
+                <>
+                  {/* Until both are seen, this button takes you to the other. */}
+                  <Button
+                    variant={flipped ? "contained" : "outlined"}
+                    size="large"
+                    fullWidth
+                    disabled={submitting}
+                    data-track={flipped ? "vote_pick" : "compare_flip"}
+                    data-track-side={side}
+                    onClick={() => (flipped ? pick(index) : show(index === 0 ? 1 : 0))}
+                    sx={{ textTransform: "none" }}
+                  >
+                    {pickLabel(names, index, flipped)}
+                  </Button>
+                  <Stack direction="row" spacing={3} justifyContent="center">
+                    <Link
+                      component="button"
+                      type="button"
+                      variant="body2"
+                      underline="hover"
+                      color="text.secondary"
+                      disabled={submitting || !canVote}
+                      data-track="vote_tie"
+                      onClick={tie}
+                      sx={{ "&:disabled": { opacity: 0.5, cursor: "default", textDecoration: "none" } }}
+                    >
+                      Tie / can't decide
+                    </Link>
+                    {feedbackLink}
+                  </Stack>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="contained"
+                    size="large"
+                    fullWidth
+                    disabled={submitting}
+                    data-track="vote_pick"
+                    data-track-side={side}
+                    onClick={() => pick(index)}
+                  >
+                    Pick this profile
+                  </Button>
+                  {feedbackLink}
+                </>
               )}
-              <Link
-                component="button"
-                type="button"
-                variant="body2"
-                underline="hover"
-                color="text.secondary"
-                disabled={submitting}
-                data-track="compare_feedback_open"
-                data-track-side={index === 0 ? "first" : "second"}
-                onClick={() => (user ? setFeedbackFor(profile.id) : signUp())}
-              >
-                {!user ? "Sign up to give feedback" : myFeedback[profile.id] ? "Edit your feedback" : "Give feedback"}
-              </Link>
             </Stack>
           );
         })}
       </Box>
-      <Box display="flex" justifyContent="center">
-        <Button
-          disabled={submitting || !canVote}
-          data-track="vote_tie"
-          onClick={() => handlePick(pair, profile_a.id, profile_b.id, true)}
-        >
-          Tie / can't decide
-        </Button>
-      </Box>
-      {oneAtATime && (
-        <FlipBar
-          shown={shown === 0 ? profile_a : profile_b}
-          other={shown === 0 ? profile_b : profile_a}
-          side={shown === 0 ? "first" : "second"}
-          seenBoth={flipped}
-          submitting={submitting}
-          onFlip={flip}
-          onPick={() =>
-            shown === 0
-              ? handlePick(pair, profile_a.id, profile_b.id)
-              : handlePick(pair, profile_b.id, profile_a.id)
-          }
-        />
+      {!oneAtATime && (
+        <Box display="flex" justifyContent="center">
+          <Button disabled={submitting} data-track="vote_tie" onClick={tie}>
+            Tie / can't decide
+          </Button>
+        </Box>
       )}
+      {oneAtATime && nudge}
       <FeedbackDialog
         profileId={feedbackFor}
         existing={feedbackFor ? (myFeedback[feedbackFor] ?? null) : null}
