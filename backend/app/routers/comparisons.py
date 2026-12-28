@@ -6,12 +6,20 @@ from sqlmodel import Session, col, select
 from app.analytics import Visit, get_visit, record_event
 from app.auth import get_current_user, get_current_user_optional
 from app.db import begin_write, get_session
-from app.guest_votes import GUEST_VOTE_LIMIT, MAX_HELD_VOTES, Voter, get_voter, held_summary, hold_vote
-from app.models import Comparison, User
+from app.guest_votes import (
+    GUEST_VOTE_LIMIT,
+    MAX_HELD_VOTES,
+    Voter,
+    get_voter,
+    held_summary,
+    hold_vote,
+    latest_held_vote,
+)
+from app.models import SUBMITTED, Comparison, Profile, User
 from app.pairing import compared_pairs, pick_pair, votable_profiles
 from app.profile_views import to_card
 from app.schemas import ComparisonCreate, ComparisonPair, HeldVoteRead
-from app.voting import check_vote, record_vote
+from app.voting import UNDO_WINDOW, VoteRejected, check_vote, latest_vote, record_vote, undo_vote
 
 router = APIRouter(prefix="/comparisons", tags=["comparisons"])
 
@@ -39,10 +47,17 @@ def get_next_comparison(
     session.commit()  # get_voter may have linked the guest to the account
     subject, opponent = pair
     profile_a, profile_b = (subject, opponent) if random.random() < 0.5 else (opponent, subject)
+    return _pair_read(session, voter, profile_a, profile_b, subject.id, held_votes, held_for_review)
+
+
+def _pair_read(
+    session: Session, voter: Voter, profile_a: Profile, profile_b: Profile, subject_id: str,
+    held_votes: int | None, held_for_review: bool,
+) -> ComparisonPair:
     return ComparisonPair(
         profile_a=to_card(profile_a, session),
         profile_b=to_card(profile_b, session),
-        subject_id=subject.id,
+        subject_id=subject_id,
         voter_karma=voter.user.karma if voter.user is not None else 0,
         held_votes=held_votes,
         max_held_votes=MAX_HELD_VOTES if voter.held else None,
@@ -96,6 +111,45 @@ def create_comparison(
     session.commit()
     session.refresh(comparison)
     return comparison
+
+
+@router.post("/undo", response_model=ComparisonPair)
+def undo_last_vote(
+    session: Session = Depends(get_session),
+    current_user: User | None = Depends(get_current_user_optional),
+    x_guest_token: str | None = Header(default=None),
+    visit: Visit = Depends(get_visit),
+):
+    """Take back the voter's most recent vote, cast in the last UNDO_WINDOW,
+    and get its pair back to vote on again, in the order it was shown. 404
+    if there's no such vote; 409 if it can no longer be taken back (someone
+    has voted on one of the profiles since, or one is gone)."""
+    begin_write(session)
+    voter = get_voter(session, current_user, x_guest_token)
+    nothing = HTTPException(status_code=404, detail="There's no recent vote to undo")
+    if voter.held:
+        vote = latest_held_vote(session, voter.guest.id, UNDO_WINDOW) if voter.guest is not None else None
+        if vote is None:
+            raise nothing
+        winner, loser = session.get(Profile, vote.winner_id), session.get(Profile, vote.loser_id)
+        if winner is None or loser is None or winner.status != SUBMITTED or loser.status != SUBMITTED:
+            raise VoteRejected(status_code=409, detail="One of those profiles is gone, so that vote can't be undone")
+        session.delete(vote)
+        draw, subject_id, shown_first_id = vote.draw, vote.subject_id, vote.shown_first_id
+    else:
+        comparison = latest_vote(session, voter.user.id)
+        if comparison is None:
+            raise nothing
+        winner, loser = undo_vote(session, voter.user, comparison)
+        draw, subject_id, shown_first_id = comparison.draw, comparison.subject_id, comparison.shown_first_id
+    record_event(
+        session, visit, "vote_undone", voter.user.id if voter.user is not None else None,
+        draw=draw, held=voter.held,
+    )
+    session.commit()
+    held_votes, held_for_review = held_summary(session, voter) if voter.held else (None, False)
+    profile_a, profile_b = (loser, winner) if shown_first_id == loser.id else (winner, loser)
+    return _pair_read(session, voter, profile_a, profile_b, subject_id or winner.id, held_votes, held_for_review)
 
 
 @router.get("", response_model=list[Comparison])

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { pairNames, pickLabel, seeOtherFirst, swipeHint, swipeOutcome, tabLabel } from "./flip";
+import { pairNames, pickLabel, pickedLine, seeOtherFirst, swipeHint, swipeOutcome, tabLabel } from "./flip";
 
 const named = (display_name: string) => ({ display_name });
 
@@ -32,4 +32,10 @@ test("a drag counts only past the threshold", () => {
   expect(swipeOutcome(120, 90)).toBe("right");
   expect(swipeOutcome(89, 90)).toBeNull();
   expect(swipeOutcome(-30, 90)).toBeNull();
+});
+
+test("the line after a vote says what was picked", () => {
+  expect(pickedLine(["Sam", "Alex"], 1)).toBe("You picked Alex");
+  expect(pickedLine(null, 0)).toBe("You picked the first one");
+  expect(pickedLine(["Sam", "Alex"], null)).toBe("You couldn't decide");
 });

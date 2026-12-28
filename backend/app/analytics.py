@@ -30,6 +30,8 @@ ServerEventName = Literal[
     "profile_submitted",
     "profile_deleted",
     "vote",
+    # A voter took back their latest vote (POST /comparisons/undo).
+    "vote_undone",
     # The fake-door credit store (docs/design/karma-store.md): clicking
     # "Continue to payment", and asking to be emailed once credits are on sale.
     "purchase_intent",

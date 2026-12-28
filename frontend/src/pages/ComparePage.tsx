@@ -28,6 +28,7 @@ import {
   getMyFeedback,
   getNextComparison,
   submitComparison,
+  undoComparison,
 } from "../api";
 import { track } from "../analytics";
 import { dropGuestToken } from "../guest";
@@ -35,7 +36,7 @@ import AuthImage from "../components/AuthImage";
 import FeedbackDialog from "../components/FeedbackDialog";
 import ProfileCard from "../components/ProfileCard";
 import SwipeCard, { type SwipeCardHandle } from "../components/SwipeCard";
-import { pairNames, pickLabel, seeOtherFirst, swipeHint, tabLabel } from "../flip";
+import { pairNames, pickLabel, pickedLine, seeOtherFirst, swipeHint, tabLabel } from "../flip";
 
 type LoadState =
   | { status: "loading" }
@@ -56,6 +57,14 @@ function nudgeDismissed(): boolean {
     return false;
   }
 }
+
+// How long the Undo after a vote stays. The server allows a little longer
+// (app.voting.UNDO_WINDOW), so a late tap still works.
+const UNDO_SHOWN_MS = 60_000;
+
+/** The line after a vote: what was picked, with an Undo, or why it
+ *  couldn't be undone. */
+type LastVote = { line: string } | { error: string };
 
 /** The heart's color, and the look of the round buttons under a card. */
 const HEART = "#ff4f81";
@@ -97,24 +106,40 @@ export default function ComparePage() {
   const header = useRef<HTMLDivElement | null>(null);
   const swipers = useRef<(SwipeCardHandle | null)[]>([]);
   const canVote = !oneAtATime || flipped;
+  const [lastVote, setLastVote] = useState<LastVote | null>(null);
+
+  // Gone after a while, or replaced by the next vote's.
+  useEffect(() => {
+    if (lastVote === null) return;
+    const timer = window.setTimeout(() => setLastVote(null), UNDO_SHOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [lastVote]);
+
+  // seenBoth: a pair given back by Undo, already looked at.
+  const showPair = useCallback(
+    (pair: ComparisonPair, seenBoth = false) => {
+      if (user) setKarma(pair.voter_karma);
+      shownAt.current = performance.now();
+      setMyFeedback({});
+      setShown(0);
+      setFlipped(seenBoth);
+      setTooEarly(false);
+      setState({ status: "ready", pair });
+      if (!user) return;
+      getMyFeedback([pair.profile_a.id, pair.profile_b.id])
+        .then((entries) => setMyFeedback(Object.fromEntries(entries.map((e) => [e.profile_id, e]))))
+        .catch(() => {});
+    },
+    // Not `user`: setKarma changes it, so every pair would load another.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user?.id, setKarma],
+  );
 
   const loadNextPair = useCallback(
     (retried = false) => {
       setState({ status: "loading" });
       getNextComparison(asGuest)
-        .then((pair) => {
-          if (user) setKarma(pair.voter_karma);
-          shownAt.current = performance.now();
-          setMyFeedback({});
-          setShown(0);
-          setFlipped(false);
-          setTooEarly(false);
-          setState({ status: "ready", pair });
-          if (!user) return;
-          getMyFeedback([pair.profile_a.id, pair.profile_b.id])
-            .then((entries) => setMyFeedback(Object.fromEntries(entries.map((e) => [e.profile_id, e]))))
-            .catch(() => {});
-        })
+        .then((pair) => showPair(pair))
         .catch((error) => {
           if (error instanceof ApiError && error.status === 409 && error.message === GUEST_TOKEN_TAKEN && !retried) {
             // This browser's held votes are someone else's: start afresh.
@@ -129,9 +154,7 @@ export default function ComparePage() {
           }
         });
     },
-    // Not `user`: setKarma changes it, so every pair would load another.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [asGuest, user?.id, setKarma],
+    [asGuest, showPair],
   );
 
   useEffect(() => {
@@ -151,8 +174,10 @@ export default function ComparePage() {
 
   const signUp = () => navigate("/login", { state: SIGNUP_STATE });
 
-  const handlePick = async (pair: ComparisonPair, winnerId: string, loserId: string, draw = false) => {
+  // line: what the vote was, for the Undo beside it.
+  const handlePick = async (pair: ComparisonPair, winnerId: string, loserId: string, line: string, draw = false) => {
     setSubmitting(true);
+    setLastVote(null);
     try {
       await submitComparison(
         winnerId,
@@ -165,6 +190,7 @@ export default function ComparePage() {
         },
         asGuest,
       );
+      setLastVote({ line });
       loadNextPair();
     } catch (error) {
       if (error instanceof ApiError && error.status === 403 && error.message === GUEST_VOTE_LIMIT) {
@@ -176,6 +202,23 @@ export default function ComparePage() {
         loadNextPair();
       } else {
         setState({ status: "error", message: "Failed to submit your pick" });
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const undo = async () => {
+    setSubmitting(true);
+    try {
+      const pair = await undoComparison(asGuest);
+      setLastVote(null);
+      showPair(pair, true);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        setLastVote({ error: error.status === 404 ? "Too late to undo that one" : error.message });
+      } else {
+        setLastVote({ error: "Couldn't undo that. Please try again." });
       }
     } finally {
       setSubmitting(false);
@@ -223,9 +266,13 @@ export default function ComparePage() {
   const held = pair.held_votes;
   const showNudge = !user && !nudgeHidden && held !== null && held >= NUDGE_AFTER;
   const names = pairNames(profile_a, profile_b);
-  const pick = (index: 0 | 1) =>
-    index === 0 ? handlePick(pair, profile_a.id, profile_b.id) : handlePick(pair, profile_b.id, profile_a.id);
-  const tie = () => handlePick(pair, profile_a.id, profile_b.id, true);
+  const pick = (index: 0 | 1) => {
+    const line = pickedLine(names, index);
+    return index === 0
+      ? handlePick(pair, profile_a.id, profile_b.id, line)
+      : handlePick(pair, profile_b.id, profile_a.id, line);
+  };
+  const tie = () => handlePick(pair, profile_a.id, profile_b.id, pickedLine(names, null), true);
 
   const nudge = showNudge && (
     <Paper variant="outlined" sx={{ p: 2, maxWidth: 640, mx: "auto" }}>
@@ -288,6 +335,30 @@ export default function ComparePage() {
                     </Link>
                   </>
                 )}
+              </>
+            )}
+          </Typography>
+        )}
+        {lastVote && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} aria-live="polite" data-testid="last-vote">
+            {"error" in lastVote ? (
+              lastVote.error
+            ) : (
+              <>
+                {lastVote.line}
+                {" · "}
+                <Link
+                  component="button"
+                  type="button"
+                  variant="body2"
+                  underline="hover"
+                  disabled={submitting}
+                  data-track="vote_undo"
+                  onClick={undo}
+                  sx={{ fontWeight: 500, verticalAlign: "baseline" }}
+                >
+                  Undo
+                </Link>
               </>
             )}
           </Typography>

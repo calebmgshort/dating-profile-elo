@@ -499,6 +499,13 @@ export function submitComparison(
   );
 }
 
+// Take back your latest vote, cast in the last couple of minutes, and get
+// its pair back, in the order it was shown. 404 when there's nothing to
+// undo; 409 when it's too late (someone else has voted on one of them since).
+export function undoComparison(asGuest = false): Promise<ComparisonPair> {
+  return request<ComparisonPair>("/comparisons/undo", { method: "POST" }, asGuest ? guestToken() : null);
+}
+
 // ---- contact ----
 
 export interface ContactMessage {

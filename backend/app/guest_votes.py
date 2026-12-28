@@ -227,6 +227,18 @@ def hold_vote(
     return vote, held_count(session, guest.id)
 
 
+def latest_held_vote(session: Session, guest_id: str, window: timedelta) -> HeldVote | None:
+    """The guest's most recent held vote, if it was cast within window:
+    the one they can take back (app.routers.comparisons.undo_last_vote).
+    Taking it back is just deleting it: it hasn't changed anything yet."""
+    vote = session.exec(
+        select(HeldVote).where(HeldVote.guest_id == guest_id).order_by(col(HeldVote.cast_at).desc())
+    ).first()
+    if vote is None or datetime.now(timezone.utc) - _utc(vote.cast_at) > window:
+        return None
+    return vote
+
+
 # ---- linking a guest to an account ----
 
 

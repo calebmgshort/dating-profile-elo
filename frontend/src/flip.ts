@@ -36,6 +36,13 @@ export function seeOtherFirst(names: [string, string] | null, index: 0 | 1): str
   return names ? `See ${names[index === 0 ? 1 : 0]} first` : "See the other one first";
 }
 
+/** The line after a vote, beside its Undo: `picked` is the index of the
+ *  profile picked, or null for "can't decide". */
+export function pickedLine(names: [string, string] | null, picked: 0 | 1 | null): string {
+  if (picked === null) return "You couldn't decide";
+  return names ? `You picked ${names[picked]}` : `You picked the ${picked === 0 ? "first" : "second"} one`;
+}
+
 /** What letting go of a drag `dx` pixels sideways does. */
 export function swipeOutcome(dx: number, threshold: number): "left" | "right" | null {
   if (dx <= -threshold) return "left";

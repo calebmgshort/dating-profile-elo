@@ -126,3 +126,28 @@ def settle_vote(
         subject.funding = None
     session.add(subject)
     return (cost, 0) if currency == KARMA else (0, cost)
+
+
+def refund_vote(session: Session, subject: Profile, karma_charged: int, credits_charged: int) -> None:
+    """Give back what settle_vote charged the subject for a vote that was
+    taken back (app.voting.undo_vote): to its allocation, as if the vote had
+    never happened, or to its owner's wallet if the allocation has since
+    switched currency or karma can't fund it again (KARMA_TEST_LIMIT)."""
+    if karma_charged:
+        currency, cost = KARMA, karma_charged
+    elif credits_charged:
+        currency, cost = CREDITS, credits_charged
+    else:
+        return
+    owner = session.get(User, subject.owner_id)
+    back_to_allocation = subject.status == SUBMITTED and subject.funding in (None, currency)
+    if back_to_allocation and subject.funding is None and currency == KARMA and KARMA_TEST_LIMIT is not None:
+        others = [p for p in karma_tests(session, owner) if p.id != subject.id]
+        back_to_allocation = len(others) < KARMA_TEST_LIMIT
+    if back_to_allocation:
+        subject.funding = currency
+        subject.allocation_remaining += cost
+        session.add(subject)
+    else:
+        _add(owner, currency, cost)
+        session.add(owner)
