@@ -397,20 +397,6 @@ export default function ComparePage() {
               {!user ? "Sign up to give feedback" : myFeedback[profile.id] ? "Edit your feedback" : "Give feedback"}
             </Link>
           );
-          const heart = (
-            <Tooltip title={oneAtATime ? "" : "Pick this profile"}>
-              <IconButton
-                aria-label={pickLabel(names, index)}
-                disabled={submitting}
-                data-track={canVote ? "vote_pick" : "vote_pick_early"}
-                data-track-side={side}
-                onClick={() => (oneAtATime ? swipers.current[index]?.swipe("right") : pick(index))}
-                sx={{ ...ROUND, width: 72, height: 72, color: HEART, opacity: canVote ? 1 : 0.55 }}
-              >
-                <FavoriteIcon sx={{ fontSize: 36 }} />
-              </IconButton>
-            </Tooltip>
-          );
           return (
             <Stack
               key={profile.id}
@@ -472,7 +458,17 @@ export default function ComparePage() {
                       >
                         <SwapHorizIcon sx={{ fontSize: 28 }} />
                       </IconButton>
-                      {heart}
+                      {/* The button version of a swipe right. */}
+                      <IconButton
+                        aria-label={pickLabel(names, index)}
+                        disabled={submitting}
+                        data-track={canVote ? "vote_pick" : "vote_pick_early"}
+                        data-track-side={side}
+                        onClick={() => swipers.current[index]?.swipe("right")}
+                        sx={{ ...ROUND, width: 72, height: 72, color: HEART, opacity: canVote ? 1 : 0.55 }}
+                      >
+                        <FavoriteIcon sx={{ fontSize: 36 }} />
+                      </IconButton>
                     </Stack>
                     <Typography variant="body2" color={tooEarly ? "text.primary" : "text.secondary"} aria-live="polite">
                       {tooEarly ? seeOtherFirst(names, index) : swipeHint(names, index, flipped)}
@@ -498,7 +494,20 @@ export default function ComparePage() {
               ) : (
                 <>
                   <ProfileCard profile={profile} reportable={!!user} onReported={() => loadNextPair()} />
-                  {heart}
+                  {/* No swipe to go with it here, so it says what it does. */}
+                  <Button
+                    variant="contained"
+                    size="large"
+                    fullWidth
+                    disabled={submitting}
+                    startIcon={<FavoriteIcon />}
+                    data-track="vote_pick"
+                    data-track-side={side}
+                    onClick={() => pick(index)}
+                    sx={{ textTransform: "none" }}
+                  >
+                    {pickLabel(names, index)}
+                  </Button>
                   {feedbackLink}
                 </>
               )}
