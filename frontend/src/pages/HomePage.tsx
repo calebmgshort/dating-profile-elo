@@ -435,6 +435,7 @@ export default function HomePage() {
                   disabled={creating}
                   data-track="home_new"
                   onClick={openNew}
+                  sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
                 >
                   New profile
                 </Button>

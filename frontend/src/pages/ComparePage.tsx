@@ -587,6 +587,7 @@ export default function ComparePage() {
                   {/* No swipe to go with it here, so it says what it does. */}
                   <Button
                     variant="contained"
+                    color="secondary"
                     size="large"
                     fullWidth
                     disabled={submitting}
@@ -594,7 +595,6 @@ export default function ComparePage() {
                     data-track="vote_pick"
                     data-track-side={side}
                     onClick={() => pick(index)}
-                    sx={{ textTransform: "none" }}
                   >
                     {pickLabel(names, index)}
                   </Button>
