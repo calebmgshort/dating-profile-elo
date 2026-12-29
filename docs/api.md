@@ -33,7 +33,8 @@ API sits under `/api` (`/api/auth/me` and so on).
 | `POST /contact` | optional | `{message, contact_email?, page?}` — saved, then emailed to `CONTACT_EMAIL_TO`; 429 after 5 an hour per user (per IP when logged out) |
 | `GET /feedback/next` | required | the next profile in the feedback queue (`card`, `owner_username` if public); 404 when none is left |
 | `POST /feedback/skip` | required | `{profile_id}`: not shown again for 7 days |
-| `POST /profiles/{id}/feedback` | required | `{text, source?}`: give feedback on someone else's submitted profile; 409 if you already have; 30 a day |
+| `DELETE /feedback/skip/{profile_id}` | required | take back a skip, so the queue can show it again; 204 even if it wasn't skipped |
+| `POST /profiles/{id}/feedback` | required | `{text, source?}`: give feedback on someone else's submitted profile; 409 if you already have; 30 a day. The owner is notified in the app at once, and by email no sooner than 2 minutes later, so deleting it before then means no email |
 | `PATCH /feedback/{id}` · `DELETE /feedback/{id}` | required, writer only | edit (marked "edited") or delete your entry |
 | `GET /profiles/{id}/feedback` | required, owner only | every entry on your submitted profile with its thread, newest activity first |
 | `GET /feedback/mine?profile_ids=` | required | your own feedback, if any, on up to 10 profiles (the voting page's pair) |

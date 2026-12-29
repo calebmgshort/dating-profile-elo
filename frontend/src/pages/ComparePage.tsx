@@ -25,6 +25,7 @@ import {
   type FeedbackEntry,
   GUEST_TOKEN_TAKEN,
   GUEST_VOTE_LIMIT,
+  deleteFeedback,
   getMyFeedback,
   getNextComparison,
   submitComparison,
@@ -37,6 +38,7 @@ import FeedbackDialog from "../components/FeedbackDialog";
 import ProfileCard from "../components/ProfileCard";
 import SwipeCard, { type SwipeCardHandle } from "../components/SwipeCard";
 import { pairNames, pickLabel, pickedLine, seeOtherFirst, swipeHint, tabLabel } from "../flip";
+import { useUndoable } from "../undo";
 
 type LoadState =
   | { status: "loading" }
@@ -57,10 +59,6 @@ function nudgeDismissed(): boolean {
     return false;
   }
 }
-
-// How long the Undo after a vote stays. The server allows a little longer
-// (app.voting.UNDO_WINDOW), so a late tap still works.
-const UNDO_SHOWN_MS = 60_000;
 
 /** The line after a vote: what was picked, with an Undo, or why it
  *  couldn't be undone. */
@@ -91,6 +89,11 @@ export default function ComparePage() {
   // The profile the feedback dialog is open for. Time spent writing counts
   // toward the vote's response time: it's time spent looking at the pair.
   const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
+  // What to start the dialog with: the text of feedback just taken back.
+  const [feedbackDraft, setFeedbackDraft] = useState("");
+  // Feedback just sent from the dialog, which its Undo takes back (deletes)
+  // before the owner is emailed, reopening the dialog with its text.
+  const [justSent, setJustSent] = useUndoable<FeedbackEntry>();
   // On a phone two cards don't fit side by side, so they're a deck of two:
   // swipe left (or the swap button) brings the other forward, swipe right
   // (or the heart) picks the one showing, once both have been seen. Both
@@ -106,14 +109,8 @@ export default function ComparePage() {
   const header = useRef<HTMLDivElement | null>(null);
   const swipers = useRef<(SwipeCardHandle | null)[]>([]);
   const canVote = !oneAtATime || flipped;
-  const [lastVote, setLastVote] = useState<LastVote | null>(null);
-
   // Gone after a while, or replaced by the next vote's.
-  useEffect(() => {
-    if (lastVote === null) return;
-    const timer = window.setTimeout(() => setLastVote(null), UNDO_SHOWN_MS);
-    return () => window.clearTimeout(timer);
-  }, [lastVote]);
+  const [lastVote, setLastVote] = useUndoable<LastVote>();
 
   // seenBoth: a pair given back by Undo, already looked at.
   const showPair = useCallback(
@@ -121,6 +118,7 @@ export default function ComparePage() {
       if (user) setKarma(pair.voter_karma);
       shownAt.current = performance.now();
       setMyFeedback({});
+      setJustSent(null);
       setShown(0);
       setFlipped(seenBoth);
       setTooEarly(false);
@@ -132,7 +130,7 @@ export default function ComparePage() {
     },
     // Not `user`: setKarma changes it, so every pair would load another.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.id, setKarma],
+    [user?.id, setKarma, setJustSent],
   );
 
   const loadNextPair = useCallback(
@@ -220,6 +218,26 @@ export default function ComparePage() {
       } else {
         setLastVote({ error: "Couldn't undo that. Please try again." });
       }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const unsendFeedback = async (entry: FeedbackEntry) => {
+    setSubmitting(true);
+    try {
+      await deleteFeedback(entry.id);
+      setJustSent(null);
+      setMyFeedback((mine) => {
+        const rest = { ...mine };
+        delete rest[entry.profile_id];
+        return rest;
+      });
+      setFeedbackDraft(entry.text ?? "");
+      setFeedbackFor(entry.profile_id);
+    } catch {
+      // Still sent; it can be edited or deleted from the Feedback page.
+      setJustSent(null);
     } finally {
       setSubmitting(false);
     }
@@ -436,7 +454,25 @@ export default function ComparePage() {
           const other = index === 0 ? 1 : 0;
           const side = index === 0 ? "first" : "second";
           const front = index === shown;
-          const feedbackLink = (
+          const sentHere = justSent?.profile_id === profile.id ? justSent : null;
+          const feedbackLink = sentHere ? (
+            <Typography variant="body2" color="text.secondary" aria-live="polite">
+              Feedback sent{" · "}
+              <Link
+                component="button"
+                type="button"
+                variant="body2"
+                underline="hover"
+                disabled={submitting}
+                data-track="compare_feedback_undo"
+                data-track-side={side}
+                onClick={() => unsendFeedback(sentHere)}
+                sx={{ fontWeight: 500, verticalAlign: "baseline" }}
+              >
+                Undo
+              </Link>
+            </Typography>
+          ) : (
             <Link
               component="button"
               type="button"
@@ -580,9 +616,15 @@ export default function ComparePage() {
       <FeedbackDialog
         profileId={feedbackFor}
         existing={feedbackFor ? (myFeedback[feedbackFor] ?? null) : null}
+        draft={feedbackDraft}
         onClose={(saved) => {
           // Back to the same pair.
-          if (saved) setMyFeedback((mine) => ({ ...mine, [saved.profile_id]: saved }));
+          if (saved) {
+            // New feedback (not an edit) can be taken back for a while.
+            if (!myFeedback[saved.profile_id]) setJustSent(saved);
+            setMyFeedback((mine) => ({ ...mine, [saved.profile_id]: saved }));
+          }
+          setFeedbackDraft("");
           setFeedbackFor(null);
         }}
       />

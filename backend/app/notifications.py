@@ -35,6 +35,9 @@ logger = logging.getLogger(__name__)
 
 # At most one notification email per person per this long.
 EMAIL_INTERVAL = timedelta(hours=1)
+# New feedback isn't emailed until it's this old, so its writer can still
+# take it back first (the Undo after sending it, which deletes it).
+FEEDBACK_EMAIL_DELAY = timedelta(minutes=2)
 # How often the server looks for digests that are due.
 SWEEP_INTERVAL = timedelta(minutes=5)
 # How much of a feedback entry or reply an email quotes.
@@ -157,7 +160,8 @@ def _digest_lines(session: Session, notification: Notification) -> list[str]:
 def send_due_emails(session: Session, now: datetime) -> int:
     """Email everyone who has unread, unsent feedback or replies, has email
     notifications on and a confirmed address, and hasn't been emailed in the last EMAIL_INTERVAL:
-    one email each, covering all of them. Returns how many were sent."""
+    one email each, covering all of them. New feedback waits until it's
+    FEEDBACK_EMAIL_DELAY old. Returns how many were sent."""
     pending = session.exec(
         select(Notification)
         .where(
@@ -167,6 +171,8 @@ def send_due_emails(session: Session, now: datetime) -> int:
         )
         .order_by(col(Notification.created_at))
     ).all()
+    too_new = now - FEEDBACK_EMAIL_DELAY
+    pending = [n for n in pending if n.kind != NOTIFY_FEEDBACK or _utc(n.created_at) <= too_new]
     by_user: dict[str, list[Notification]] = {}
     for notification in pending:
         by_user.setdefault(notification.user_id, []).append(notification)
@@ -214,7 +220,8 @@ def send_due_emails(session: Session, now: datetime) -> int:
 
 def send_due_emails_now(engine: Engine) -> None:
     """A background task after something new: the first notification in an
-    hour goes out at once, the rest wait for the sweep."""
+    hour goes out at once (new feedback after FEEDBACK_EMAIL_DELAY, with the
+    sweep), the rest wait for the sweep."""
     with Session(engine) as session:
         send_due_emails(session, datetime.now(timezone.utc))
 

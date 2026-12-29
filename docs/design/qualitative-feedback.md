@@ -271,7 +271,9 @@ notifications read, and read ones aren't emailed. An edit to feedback that
 hasn't been read yet doesn't add a second notification. The hourly digest
 is sent by a loop in the server (`app/notifications.py`): the first
 notification in an hour goes out at once, the rest together when the hour
-is up. The unsubscribe link needs no login and is signed so it can't be
+is up. New feedback waits 2 minutes before it can be emailed, so its writer
+can take it back first: the Undo shown after sending it deletes it, which
+also removes its notification. The unsubscribe link needs no login and is signed so it can't be
 used to log in.
 
 ## 6. Reporting and moderation

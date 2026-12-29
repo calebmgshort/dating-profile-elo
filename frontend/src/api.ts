@@ -649,6 +649,11 @@ export function skipFeedbackProfile(profileId: string): Promise<void> {
   return request<void>("/feedback/skip", jsonBody("POST", { profile_id: profileId }));
 }
 
+// The Undo after a skip: the queue can show the profile again.
+export function unskipFeedbackProfile(profileId: string): Promise<void> {
+  return request<void>(`/feedback/skip/${profileId}`, { method: "DELETE" });
+}
+
 export interface FeedbackReply {
   id: string;
   // null once removed (its author deleted their account).

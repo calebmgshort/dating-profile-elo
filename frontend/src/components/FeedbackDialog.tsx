@@ -20,11 +20,14 @@ export const FEEDBACK_PLACEHOLDER =
 export default function FeedbackDialog({
   profileId,
   existing,
+  draft = "",
   onClose,
 }: {
   // The profile to write about, or null when closed.
   profileId: string | null;
   existing: FeedbackEntry | null;
+  // Text to start new feedback with (feedback just taken back).
+  draft?: string;
   // saved: the entry as it now is, if it was sent or edited.
   onClose: (saved: FeedbackEntry | null) => void;
 }) {
@@ -34,10 +37,10 @@ export default function FeedbackDialog({
 
   useEffect(() => {
     if (profileId !== null) {
-      setText(existing?.text ?? "");
+      setText(existing?.text ?? draft);
       setError(null);
     }
-  }, [profileId, existing]);
+  }, [profileId, existing, draft]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

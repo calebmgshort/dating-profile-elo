@@ -1,12 +1,14 @@
 """The footer on every email to a user, and the List-Unsubscribe header on
 feedback emails (app.user_emails)."""
 import re
+from datetime import datetime, timezone
 
 import pytest
-from sqlmodel import select
+from sqlmodel import Session, select
 
 from app import email_verification, password_reset
 from app.models import Event, User
+from app.notifications import FEEDBACK_EMAIL_DELAY, send_due_emails
 from app.user_emails import unsubscribe_token, user_for_unsubscribe
 from tests.helpers import auth, create_profile, signup_body
 
@@ -24,6 +26,12 @@ def fresh_rate_limit():
     password_reset._windows.clear()
     yield
     password_reset._windows.clear()
+
+
+def _sweep_after_the_delay(engine) -> None:
+    """New feedback is emailed once it's FEEDBACK_EMAIL_DELAY old."""
+    with Session(engine) as session:
+        send_due_emails(session, datetime.now(timezone.utc) + FEEDBACK_EMAIL_DELAY)
 
 
 def _signup(client, email, **extra) -> str:
@@ -68,11 +76,12 @@ def test_account_emails_end_with_the_footer(anon_client, unverified, verificatio
         assert by_subject[subject]["headers"] is None
 
 
-def test_feedback_emails_carry_the_footer_and_the_one_click_header(anon_client, sent_emails):
+def test_feedback_emails_carry_the_footer_and_the_one_click_header(anon_client, engine, sent_emails):
     owner = _signup(anon_client, "owner@example.com")
     profile = create_profile(anon_client, token=owner)
     writer = _signup(anon_client, "writer@example.com")
     anon_client.post(f"/profiles/{profile['id']}/feedback", json={"text": "Nice."}, headers=auth(writer))
+    _sweep_after_the_delay(engine)
 
     [digest] = [e for e in sent_emails if e["to"] == "owner@example.com"]
     owner_id = _user_id(anon_client, owner)
@@ -86,12 +95,13 @@ def test_feedback_emails_carry_the_footer_and_the_one_click_header(anon_client, 
     }
 
 
-def test_the_api_address_can_be_set_apart_from_the_site(anon_client, sent_emails, monkeypatch):
+def test_the_api_address_can_be_set_apart_from_the_site(anon_client, engine, sent_emails, monkeypatch):
     monkeypatch.setenv("API_PUBLIC_URL", "http://localhost:8000/")
     owner = _signup(anon_client, "owner@example.com")
     profile = create_profile(anon_client, token=owner)
     writer = _signup(anon_client, "writer@example.com")
     anon_client.post(f"/profiles/{profile['id']}/feedback", json={"text": "Nice."}, headers=auth(writer))
+    _sweep_after_the_delay(engine)
     [digest] = [e for e in sent_emails if e["to"] == "owner@example.com"]
     assert digest["headers"]["List-Unsubscribe"].startswith("<http://localhost:8000/notifications/unsubscribe/")
 

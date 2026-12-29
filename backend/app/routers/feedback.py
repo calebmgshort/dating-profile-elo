@@ -179,6 +179,21 @@ def skip(
     return Response(status_code=204)
 
 
+@router.delete("/feedback/skip/{profile_id}", status_code=204)
+def unskip(
+    profile_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Take back a skip (the Undo after skipping): the queue can show the
+    profile again. Fine to call for one that isn't skipped."""
+    row = session.get(FeedbackSkip, (current_user.id, profile_id))
+    if row is not None:
+        session.delete(row)
+        session.commit()
+    return Response(status_code=204)
+
+
 # ---- writing ----
 
 
@@ -186,14 +201,15 @@ def skip(
 def give_feedback(
     profile_id: str,
     body: FeedbackCreate,
-    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_ready_user),
     visit: Visit = Depends(get_visit),
 ):
     """Give feedback on someone else's submitted profile: one entry per
     person per profile (409 if you already have; edit it instead). The owner
-    is notified."""
+    is notified in the app at once, and by email once it's
+    FEEDBACK_EMAIL_DELAY old (app.notifications), so the writer can take it
+    back (delete it) before then."""
     text = _clean(body.text)
     profile = _feedbackable(session, profile_id, current_user)
     existing = session.exec(
@@ -216,7 +232,6 @@ def give_feedback(
     record_event(session, visit, "feedback_sent", current_user.id, source=body.source)
     session.commit()
     session.refresh(feedback)
-    background_tasks.add_task(send_due_emails_now, session.get_bind())
     return feedback_read(session, feedback)
 
 

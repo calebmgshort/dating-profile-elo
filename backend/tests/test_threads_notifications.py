@@ -6,7 +6,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.models import FeedbackReply, Notification, User
-from app.notifications import EMAIL_INTERVAL, send_due_emails
+from app.notifications import EMAIL_INTERVAL, FEEDBACK_EMAIL_DELAY, send_due_emails
 from app.user_emails import unsubscribe_token
 from tests.helpers import auth, create_profile, signup, signup_body
 
@@ -194,7 +194,12 @@ def _digests(sent_emails, to):
     return [e for e in sent_emails if e["to"] == to and "Report" not in e["subject"]]
 
 
-def test_the_first_notification_is_emailed_at_once_then_at_most_hourly(anon_client, engine, pair, sent_emails):
+def test_new_feedback_is_emailed_after_a_short_wait_then_at_most_hourly(anon_client, engine, pair, sent_emails):
+    # Not at once: its writer can still take it back.
+    assert _digests(sent_emails, "owner@example.com") == []
+    with Session(engine) as session:
+        assert send_due_emails(session, datetime.now(timezone.utc) + timedelta(seconds=30)) == 0
+        assert send_due_emails(session, datetime.now(timezone.utc) + FEEDBACK_EMAIL_DELAY) == 1
     [first] = _digests(sent_emails, "owner@example.com")
     assert "gave feedback" in first["subject"]
     assert "> Lead with the beach photo." in first["body"]
@@ -207,15 +212,30 @@ def test_the_first_notification_is_emailed_at_once_then_at_most_hourly(anon_clie
     _reply(anon_client, pair["writer"], pair["entry"]["id"], "Also, crop the group shot.")
     assert len(_digests(sent_emails, "owner@example.com")) == 1
 
-    # An hour on, the sweep sends both in one email.
+    # An hour after that one, the sweep sends both in one email.
     with Session(engine) as session:
-        assert send_due_emails(session, datetime.now(timezone.utc) + EMAIL_INTERVAL) == 1
+        assert send_due_emails(session, datetime.now(timezone.utc) + FEEDBACK_EMAIL_DELAY + EMAIL_INTERVAL) == 1
     second = _digests(sent_emails, "owner@example.com")[1]
     assert "2 new things" in second["subject"]
     assert "> Smile!" in second["body"] and "> Also, crop the group shot." in second["body"]
     # Nothing's left to send.
     with Session(engine) as session:
         assert send_due_emails(session, datetime.now(timezone.utc) + 3 * EMAIL_INTERVAL) == 0
+
+
+def test_a_reply_is_emailed_at_once(anon_client, pair, sent_emails):
+    _reply(anon_client, pair["owner"], pair["entry"]["id"])
+    [email] = _digests(sent_emails, "writer@example.com")
+    assert "replied" in email["subject"]
+
+
+def test_feedback_taken_back_in_time_is_never_emailed(anon_client, engine, pair, sent_emails):
+    response = anon_client.delete(f"/feedback/{pair['entry']['id']}", headers=auth(pair["writer"]))
+    assert response.status_code == 204
+    assert _notifications(anon_client, pair["owner"])["unread"] == 0
+    with Session(engine) as session:
+        assert send_due_emails(session, datetime.now(timezone.utc) + 2 * EMAIL_INTERVAL) == 0
+    assert _digests(sent_emails, "owner@example.com") == []
 
 
 def test_read_notifications_and_edits_arent_emailed(anon_client, engine, pair, sent_emails):

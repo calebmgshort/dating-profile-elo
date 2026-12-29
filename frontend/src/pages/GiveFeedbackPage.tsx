@@ -14,18 +14,27 @@ import {
   FEEDBACK_MAX_LENGTH,
   FEEDBACK_RULE,
   type FeedbackQueueItem,
+  deleteFeedback,
   getNextFeedbackProfile,
   giveFeedback,
   skipFeedbackProfile,
+  unskipFeedbackProfile,
 } from "../api";
 import { FEEDBACK_PLACEHOLDER } from "../components/FeedbackDialog";
 import ProfileCard from "../components/ProfileCard";
+import { useUndoable } from "../undo";
 
 type LoadState =
   | { status: "loading" }
   | { status: "ready"; item: FeedbackQueueItem }
   | { status: "empty" }
   | { status: "error"; message: string };
+
+/** What the Undo after the last profile takes back: feedback sent (deleted,
+ *  before its owner is emailed, with its text put back), or a skip. */
+type Undoable =
+  | { kind: "sent"; item: FeedbackQueueItem; feedbackId: string; text: string }
+  | { kind: "skipped"; item: FeedbackQueueItem };
 
 /** /give-feedback: one profile at a time, with the feedback form beside it
  *  (below on phones). Which profile comes next is the server's
@@ -36,6 +45,7 @@ export default function GiveFeedbackPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentCount, setSentCount] = useState(0);
+  const [last, setLast] = useUndoable<Undoable>();
 
   const loadNext = useCallback(() => {
     setState({ status: "loading" });
@@ -79,13 +89,15 @@ export default function GiveFeedbackPage() {
 
   const { card, owner_username, owner_is_public } = state.item;
 
-  const act = async (fn: () => Promise<unknown>, after?: () => void) => {
+  const item = state.item;
+
+  // next: move on to the next profile once it's done.
+  const act = async (fn: () => Promise<unknown>, next = true) => {
     setBusy(true);
     setError(null);
     try {
       await fn();
-      after?.();
-      loadNext();
+      if (next) loadNext();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
     } finally {
@@ -95,8 +107,33 @@ export default function GiveFeedbackPage() {
 
   const send = (event: FormEvent) => {
     event.preventDefault();
-    act(() => giveFeedback(card.id, text), () => setSentCount((n) => n + 1));
+    act(async () => {
+      const sent = await giveFeedback(card.id, text);
+      setSentCount((n) => n + 1);
+      setLast({ kind: "sent", item, feedbackId: sent.id, text });
+    });
   };
+
+  const skip = () =>
+    act(async () => {
+      await skipFeedbackProfile(card.id);
+      setLast({ kind: "skipped", item });
+    });
+
+  // Back to the profile just left, as it was.
+  const undo = (undoing: Undoable) =>
+    act(async () => {
+      if (undoing.kind === "sent") {
+        await deleteFeedback(undoing.feedbackId);
+        setSentCount((n) => n - 1);
+        setText(undoing.text);
+      } else {
+        await unskipFeedbackProfile(undoing.item.card.id);
+        setText("");
+      }
+      setLast(null);
+      setState({ status: "ready", item: undoing.item });
+    }, false);
 
   return (
     <Stack spacing={3}>
@@ -105,6 +142,24 @@ export default function GiveFeedbackPage() {
         <Typography variant="body2" color="text.secondary">
           Only the profile's owner will read what you write. {FEEDBACK_RULE}
         </Typography>
+        {last && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} aria-live="polite">
+            {last.kind === "sent" ? "Feedback sent" : "Skipped"}
+            {" · "}
+            <Link
+              component="button"
+              type="button"
+              variant="body2"
+              underline="hover"
+              disabled={busy}
+              data-track={last.kind === "sent" ? "feedback_undo_send" : "feedback_undo_skip"}
+              onClick={() => undo(last)}
+              sx={{ fontWeight: 500, verticalAlign: "baseline" }}
+            >
+              Undo
+            </Link>
+          </Typography>
+        )}
       </Box>
       <Stack
         direction={{ xs: "column", md: "row" }}
@@ -157,7 +212,7 @@ export default function GiveFeedbackPage() {
               size="large"
               disabled={busy}
               data-track="feedback_skip"
-              onClick={() => act(() => skipFeedbackProfile(card.id))}
+              onClick={skip}
             >
               Skip
             </Button>

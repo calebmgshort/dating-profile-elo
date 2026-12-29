@@ -213,6 +213,18 @@ def test_the_owners_profile_with_least_feedback_comes_first(anon_client):
     assert _next(anon_client, giver).json()["card"]["id"] == quiet["id"]
 
 
+def test_a_skip_can_be_taken_back(anon_client):
+    giver = fresh_token(anon_client)
+    profile = create_profile(anon_client)
+    anon_client.post("/feedback/skip", json={"profile_id": profile["id"]}, headers=auth(giver))
+    assert _next(anon_client, giver).status_code == 404
+
+    assert anon_client.delete(f"/feedback/skip/{profile['id']}", headers=auth(giver)).status_code == 204
+    assert _next(anon_client, giver).json()["card"]["id"] == profile["id"]
+    # Again, or for a profile that was never skipped: nothing to do.
+    assert anon_client.delete(f"/feedback/skip/{profile['id']}", headers=auth(giver)).status_code == 204
+
+
 def test_the_queue_leaves_out_own_given_skipped_and_suspended(anon_client, session):
     giver = fresh_token(anon_client)
     create_profile(anon_client, token=giver)
