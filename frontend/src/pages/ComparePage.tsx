@@ -12,6 +12,7 @@ import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import CheckIcon from "@mui/icons-material/Check";
+import DragHandleIcon from "@mui/icons-material/DragHandle";
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
@@ -537,7 +538,7 @@ export default function ComparePage() {
                   </Box>
                   {/* Only the front card's buttons, even while the one behind shows. */}
                   <Stack spacing={1.5} alignItems="center" sx={{ visibility: front ? "visible" : "hidden" }}>
-                    <Stack direction="row" spacing={4} alignItems="center">
+                    <Stack direction="row" spacing={3} alignItems="center">
                       <IconButton
                         aria-label={`See ${tabLabel(names, other)}`}
                         disabled={submitting}
@@ -547,6 +548,26 @@ export default function ComparePage() {
                         sx={{ ...ROUND, width: 56, height: 56 }}
                       >
                         <SwapHorizIcon sx={{ fontSize: 28 }} />
+                      </IconButton>
+                      {/* An equals sign over "Tie". Like the heart, it needs both seen. */}
+                      <IconButton
+                        aria-label="Tie, can't decide"
+                        disabled={submitting}
+                        data-track={canVote ? "vote_tie" : "vote_tie_early"}
+                        onClick={() => (canVote ? tie() : setTooEarly(true))}
+                        sx={{
+                          ...ROUND,
+                          width: 64,
+                          height: 64,
+                          flexDirection: "column",
+                          color: "primary.main",
+                          opacity: canVote ? 1 : 0.55,
+                        }}
+                      >
+                        <DragHandleIcon sx={{ fontSize: 30, mt: -0.5 }} />
+                        <Box component="span" sx={{ fontSize: 13, fontWeight: 700, lineHeight: 1, mt: -0.5 }}>
+                          Tie
+                        </Box>
                       </IconButton>
                       {/* The button version of a swipe right. */}
                       <IconButton
@@ -563,22 +584,7 @@ export default function ComparePage() {
                     <Typography variant="body2" color={tooEarly ? "text.primary" : "text.secondary"} aria-live="polite">
                       {tooEarly ? seeOtherFirst(names, index) : swipeHint(names, index, flipped)}
                     </Typography>
-                    <Stack direction="row" spacing={3} justifyContent="center">
-                      <Link
-                        component="button"
-                        type="button"
-                        variant="body2"
-                        underline="hover"
-                        color="text.secondary"
-                        disabled={submitting || !canVote}
-                        data-track="vote_tie"
-                        onClick={tie}
-                        sx={{ "&:disabled": { opacity: 0.5, cursor: "default", textDecoration: "none" } }}
-                      >
-                        Can't decide
-                      </Link>
-                      {feedbackLink}
-                    </Stack>
+                    {feedbackLink}
                   </Stack>
                 </>
               ) : (
@@ -607,7 +613,14 @@ export default function ComparePage() {
       </Box>
       {!oneAtATime && (
         <Box display="flex" justifyContent="center">
-          <Button disabled={submitting} data-track="vote_tie" onClick={tie}>
+          <Button
+            variant="outlined"
+            size="large"
+            disabled={submitting}
+            startIcon={<DragHandleIcon />}
+            data-track="vote_tie"
+            onClick={tie}
+          >
             Tie / can't decide
           </Button>
         </Box>
