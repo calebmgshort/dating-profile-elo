@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { finishAlbumHint, useAlbumHint } from "../albumHint";
 import { GENDER_LABELS, type ProfileCardData } from "../api";
 import { type HeightUnit, formatHeight, useHeightUnit } from "../height";
+import { profileHeading } from "../pairLabels";
 import AuthImage, { preloadPhotos } from "./AuthImage";
 import ReportButton from "./ReportDialog";
 
@@ -43,15 +44,17 @@ function infoChips(profile: ProfileCardData, heightUnit: HeightUnit) {
 
 /** The card exactly as a voter sees it. `reportable` adds a flag button over
  *  the photo to report the profile; `onReported` is called once a report
- *  is sent. */
+ *  is sent. `fill` drops the card's frame, for filling a phone's screen. */
 export default function ProfileCard({
   profile,
   reportable = false,
   onReported,
+  fill = false,
 }: {
   profile: ProfileCardData;
   reportable?: boolean;
   onReported?: () => void;
+  fill?: boolean;
 }) {
   const photos = profile.photos;
   const [index, setIndex] = useState(0);
@@ -71,18 +74,15 @@ export default function ProfileCard({
   };
 
   const chips = infoChips(profile, heightUnit);
-  const name = profile.display_name || "Unnamed";
-  const heading = profile.age ? `${name}, ${profile.age}` : name;
+  const heading = profileHeading(profile);
 
   return (
     <Box
       sx={{
         width: "100%",
-        maxWidth: 380,
-        borderRadius: 4,
         overflow: "hidden",
         bgcolor: "background.paper",
-        boxShadow: "0 12px 40px rgba(0,0,0,0.18)",
+        ...(!fill && { maxWidth: 380, borderRadius: 4, boxShadow: "0 12px 40px rgba(0,0,0,0.18)" }),
       }}
     >
       <Box sx={{ position: "relative", aspectRatio: "3 / 4", bgcolor: "grey.900" }}>

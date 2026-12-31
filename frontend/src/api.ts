@@ -198,6 +198,10 @@ export interface HeldVote {
   held_votes: number;
 }
 
+/** The server's message (backend/app/routers/comparisons.py) when there's no
+ *  pair left for this voter. */
+export const ALL_PAIRS_COMPARED = "You've already compared every available profile pair";
+
 // The server's answers that the page handles itself (guest voting).
 export const GUEST_VOTE_LIMIT = "guest_vote_limit";
 export const GUEST_TOKEN_TAKEN = "guest_token_taken";
