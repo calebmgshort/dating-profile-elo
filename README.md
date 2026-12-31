@@ -28,9 +28,11 @@ and find out which one works best.
   a name, an age of 18+ and at least one photo before it can be submitted.
 - **Compare**: anyone is shown two submitted profiles at a time,
   exactly as cards look on a dating app (tap a photo's left/right half to page
-  through the album), and picks one. On a phone only one card shows at a time:
-  swipe left (or tap the swap button) to see the other, and swipe right (or
-  tap the heart) to pick the one showing, once both have been seen. You are never shown your own profiles, nor
+  through the album), and picks one. On a phone the two are small and side
+  by side, as A and B, each with its own vote button and one for a tie
+  under both; tapping one opens it
+  full screen, with a switch to the other, and after a vote the pair stays up
+  (with an Undo) until "Next pair". You are never shown your own profiles, nor
   the same pair twice; other voters can still be shown a pair you've compared.
   Votes only count from an account that has confirmed its email and given its
   gender and birth date. Until then (no account, or not confirmed yet) they're
@@ -101,8 +103,8 @@ and find out which one works best.
   its owner sees every version side by side on the profile's page.
 - **Feedback**: anyone logged in can write feedback (1-2000 characters) on
   someone else's submitted profile, one entry each, from `/give-feedback`
-  or from a "Give feedback" link under each card on the voting page (a
-  dialog that never shows whose profile it is).
+  or from a "Give feedback" link under each card on the voting page (on a
+  phone, under the card once it's open full screen; a dialog that never shows whose profile it is).
   The queue shows one profile at a time, ordered by a hidden give-to-get
   standing (`app/feedback.py`, docs/design/feedback-reputation.md): owners
   who give feedback, especially feedback marked helpful, get theirs sooner.
