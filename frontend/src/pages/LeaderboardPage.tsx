@@ -45,7 +45,7 @@ export default function LeaderboardPage() {
       </Typography>
 
       {visibleProfiles.length === 0 ? (
-        <Typography>No profiles have been submitted for rating yet.</Typography>
+        <Typography>No profiles have made the leaderboard yet.</Typography>
       ) : (
         <Grid container spacing={2}>
           {visibleProfiles.map((profile) => (

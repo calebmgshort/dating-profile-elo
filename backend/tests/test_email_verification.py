@@ -11,7 +11,7 @@ from app import email_verification
 from app.auth import ALGORITHM
 from app.models import User
 from app.notifications import EMAIL_INTERVAL, send_due_emails
-from tests.helpers import auth, create_draft, create_profile, signup_body
+from tests.helpers import auth, create_draft, create_profile, fresh_token, signup_body
 
 
 @pytest.fixture(autouse=True)
@@ -105,7 +105,8 @@ def test_resending_is_rate_limited(anon_client, unverified, verification_emails,
 
 
 def test_unconfirmed_accounts_votes_are_held_until_confirmed(anon_client, auto_verify, verification_emails):
-    winner = create_profile(anon_client)
+    owner = fresh_token(anon_client)
+    winner = create_profile(anon_client, token=owner)
     loser = create_profile(anon_client)
     auto_verify["on"] = False
     guest = {"X-Guest-Token": "a" * 32}
@@ -119,7 +120,7 @@ def test_unconfirmed_accounts_votes_are_held_until_confirmed(anon_client, auto_v
     response = anon_client.post("/comparisons", json=vote, headers=headers)
     assert response.status_code == 200
     assert response.json() == {"held": True, "held_votes": 1}
-    assert anon_client.get(f"/profiles/{winner['id']}").json()["games_played"] == 0
+    assert anon_client.get(f"/profiles/{winner['id']}", headers=auth(owner)).json()["games_played"] == 0
 
     confirmed = _verify(anon_client, _link_token(verification_emails[-1])).json()
     assert confirmed["held_votes"] == {"applied": 1, "dropped": 0, "in_review": 0}

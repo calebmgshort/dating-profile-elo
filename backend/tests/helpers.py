@@ -91,3 +91,15 @@ def create_profile(client, *, token: str | None = None, **fields) -> dict:
     response = client.post(f"/profiles/{draft['id']}/submit", headers=auth(token))
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def win_a_vote(client, profile: dict) -> None:
+    """One vote for a submitted profile, over a new opponent. Profiles
+    without a vote stay off the leaderboard and hidden from other people."""
+    opponent = create_profile(client)
+    response = client.post(
+        "/comparisons",
+        json={"winner_id": profile["id"], "loser_id": opponent["id"]},
+        headers=auth(fresh_token(client)),
+    )
+    assert response.status_code == 200, response.text

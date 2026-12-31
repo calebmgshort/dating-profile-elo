@@ -6,7 +6,7 @@ from sqlmodel import Session
 
 import app.pairing
 from app.models import KARMA_PER_VOTE_CAST, STARTING_KARMA, VOTE_COST, User
-from tests.helpers import auth, create_draft, create_profile, fresh_token
+from tests.helpers import auth, create_draft, create_profile, fresh_token, win_a_vote
 
 KARMA_COST = VOTE_COST["karma"]
 
@@ -79,6 +79,7 @@ def test_allocating_karma_moves_it_from_the_wallet_to_the_profile(client):
 
 def test_allocation_is_private_to_the_owner(client):
     token, profile, _ = _owned_profile(client)
+    win_a_vote(client, profile)
     _allocate(client, token, profile, "karma", 1)
     seen = client.get(f"/profiles/{profile['id']}").json()
     assert (seen["funding"], seen["votes_remaining"]) == (None, 0)

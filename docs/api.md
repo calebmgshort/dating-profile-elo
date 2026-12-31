@@ -18,7 +18,7 @@ API sits under `/api` (`/api/auth/me` and so on).
 | `GET /photos` | required | your library (archived photos excluded) |
 | `DELETE /photos/{id}` | required, owner only | removes it from your library and your drafts; if a submitted profile uses it, it's archived instead of deleted |
 | `GET /photos/{id}/image` | optional | owner always; others only via a submitted profile (anyone, logged in or not), never once an admin suspended its owner; admins see any photo on a submitted profile |
-| `GET /profiles` | optional | leaderboard: top-half submitted profiles of public accounts, plus your own |
+| `GET /profiles` | optional | leaderboard: top-half submitted profiles with at least one vote, of public accounts, plus your own |
 | `GET /profiles/mine` | required | all your profiles, drafts included (not deleted ones) |
 | `POST /profiles` | required | `{label?, ...card fields}` → new draft; no label names it "Profile N", and no age starts it at the owner's |
 | `GET /profiles/{id}` | optional | owner: any status but deleted; others: a public account's submitted profile in the top half only, unless its owner is suspended; admins: any submitted profile |

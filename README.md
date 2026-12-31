@@ -88,8 +88,8 @@ and find out which one works best.
   [backend/app/elo.py](backend/app/elo.py) for the full implementation, with
   each function's docstring cross-referenced to the paper's equations.
 - **Leaderboard**: the leaders only — submitted profiles of *public*
-  accounts in the top half of all rated profiles (the bottom 50% never
-  appear), ranked by rating, with a `~95%` confidence range shown as a bar
+  accounts in the top half of all rated profiles (the bottom 50%, and
+  profiles nobody has voted on yet, never appear), ranked by rating, with a `~95%` confidence range shown as a bar
   (`rating ± 1.96 × RD`). Accounts are public unless their owner chooses
   private on `/account`; a private account's profiles are still compared and
   rated, but only their owner sees where they rank. A private owner who has

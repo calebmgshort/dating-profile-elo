@@ -1,7 +1,7 @@
 from datetime import date
 
 from app.models import age_on
-from tests.helpers import auth, create_draft, create_profile, fresh_token, upload_photo
+from tests.helpers import auth, create_draft, create_profile, fresh_token, upload_photo, win_a_vote
 
 
 # ---- drafts ----
@@ -316,6 +316,7 @@ def test_deleted_profiles_photos_go_back_to_private(client):
 
 def test_only_the_owner_can_delete_a_submitted_profile(client):
     profile = create_profile(client)
+    win_a_vote(client, profile)
     assert client.delete(f"/profiles/{profile['id']}").status_code == 404
     assert client.get(f"/profiles/{profile['id']}").status_code == 200
 
@@ -336,6 +337,7 @@ def test_my_profiles_lists_every_status_and_nobody_elses(client):
 def test_leaderboard_shows_public_accounts_rated_profiles_without_labels(anon_client):
     owner = fresh_token(anon_client)
     public = create_profile(anon_client, token=owner, label="private nickname")
+    win_a_vote(anon_client, public)
     create_profile(anon_client, token=fresh_token(anon_client, is_public=False))
     create_draft(anon_client, owner)
 
@@ -349,6 +351,7 @@ def test_leaderboard_shows_public_accounts_rated_profiles_without_labels(anon_cl
 def test_owner_sees_own_private_profiles_on_the_leaderboard(client):
     token = fresh_token(client, is_public=False)
     private = create_profile(client, token=token)
+    win_a_vote(client, private)
     create_draft(client, token)
 
     own_view = client.get("/profiles", headers=auth(token)).json()
@@ -363,13 +366,14 @@ def test_private_profile_still_counts_toward_rank_of_public_profiles(client):
     public_a = create_profile(client, token=owner)
     public_b = create_profile(client, token=owner)
 
-    # The private profile beats public_a, so it has the highest elo of the
+    # The private profile beats both others, so it has the highest elo of the
     # three, but it should never be returned to another viewer. public_a,
     # last of three, is in the bottom half and off the leaderboard too.
-    response = client.post(
-        "/comparisons", json={"winner_id": private["id"], "loser_id": public_a["id"]}
-    )
-    assert response.status_code == 200
+    for winner, loser in [(private, public_a), (private, public_b), (public_b, public_a)]:
+        response = client.post(
+            "/comparisons", json={"winner_id": winner["id"], "loser_id": loser["id"]}
+        )
+        assert response.status_code == 200
 
     profiles = client.get("/profiles").json()
     assert [p["id"] for p in profiles] == [public_b["id"]]
@@ -377,6 +381,27 @@ def test_private_profile_still_counts_toward_rank_of_public_profiles(client):
     # and the visible profile can't claim rank #1 because of it.
     assert profiles[0]["ranking"]["total_profiles"] == 3
     assert profiles[0]["ranking"]["rank"] == 2
+
+
+def test_a_profile_without_votes_stays_off_the_leaderboard(client):
+    owner = fresh_token(client)
+    winner = create_profile(client, token=owner)
+    loser = create_profile(client, token=owner)
+    vote = {"winner_id": winner["id"], "loser_id": loser["id"]}
+    assert client.post("/comparisons", json=vote).status_code == 200
+
+    # Its starting rating puts it second of three, which is in the top half.
+    newcomer = create_profile(client, token=owner)
+    assert newcomer["ranking"]["rank"] == 2
+    assert [p["id"] for p in client.get("/profiles").json()] == [winner["id"]]
+    assert [p["id"] for p in client.get("/profiles", headers=auth(owner)).json()] == [winner["id"]]
+    assert client.get(f"/profiles/{newcomer['id']}").status_code == 404
+    assert client.get(f"/profiles/{newcomer['id']}", headers=auth(owner)).status_code == 200
+
+    # It joins once it has a vote and still ranks high enough.
+    vote = {"winner_id": newcomer["id"], "loser_id": loser["id"]}
+    assert client.post("/comparisons", json=vote).status_code == 200
+    assert {p["id"] for p in client.get("/profiles").json()} == {winner["id"], newcomer["id"]}
 
 
 def test_leaderboard_hides_the_bottom_half(client):

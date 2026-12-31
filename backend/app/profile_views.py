@@ -85,11 +85,17 @@ class RankContext:
         return min(sum(1 for elo in self.elos if elo > value) + 1, len(self.elos))
 
     def in_top_half(self, profile: Profile) -> bool:
-        """Whether a submitted profile ranks in the top half of every rated
-        profile - the only ones the leaderboard shows. With an odd count the
-        middle profile is included, so a lone profile is its own leader;
-        profiles tied at the cut-off share a rank and are all included."""
-        return profile.status == SUBMITTED and 2 * self._rank_for(profile.elo) <= len(self.elos) + 1
+        """Whether a submitted profile has been voted on and ranks in the top
+        half of every submitted profile - the only ones the leaderboard
+        shows. Without a vote its rating is only the starting one, which can
+        land in the top half by itself. With an odd count the middle profile
+        is included; profiles tied at the cut-off share a rank and are all
+        included, if they have votes."""
+        return (
+            profile.status == SUBMITTED
+            and profile.games_played > 0
+            and 2 * self._rank_for(profile.elo) <= len(self.elos) + 1
+        )
 
     def is_ready(self, profile: Profile) -> bool:
         """Whether a submitted profile's result is ready (app.pairing)."""

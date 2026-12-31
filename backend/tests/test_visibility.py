@@ -1,7 +1,7 @@
 """Public and private accounts, user pages, the top-half question and
 version history (docs/design/qualitative-feedback.md, section 2)."""
 from app.models import Profile, User
-from tests.helpers import account, auth, create_draft, create_profile, fresh_token, signup
+from tests.helpers import account, auth, create_draft, create_profile, fresh_token, signup, win_a_vote
 
 
 def _me(client, token):
@@ -41,6 +41,7 @@ def test_visibility_can_be_changed_and_records_the_choice(anon_client, session):
 def test_private_accounts_profiles_stay_off_the_leaderboard_and_profile_page(anon_client):
     token = fresh_token(anon_client, is_public=False)
     profile = create_profile(anon_client, token=token)
+    win_a_vote(anon_client, profile)
 
     assert anon_client.get("/profiles").json() == []
     assert anon_client.get(f"/profiles/{profile['id']}").status_code == 404
@@ -54,6 +55,7 @@ def test_private_accounts_profiles_stay_off_the_leaderboard_and_profile_page(ano
 def test_owner_username_is_shown_only_for_public_accounts_and_the_owner(anon_client):
     private_owner = fresh_token(anon_client, is_public=False)
     profile = create_profile(anon_client, token=private_owner)
+    win_a_vote(anon_client, profile)
 
     own = anon_client.get(f"/profiles/{profile['id']}", headers=auth(private_owner)).json()
     assert own["owner_username"] == _username(anon_client, private_owner)

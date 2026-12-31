@@ -97,7 +97,7 @@ def list_leaderboard(
 ):
     """The leaders: submitted profiles in the top half of every rated
     profile, limited to public accounts' plus the viewer's own. Nothing in
-    the bottom half appears, not even the viewer's own (they see those ranks
+    the bottom half or without a vote yet appears, not even the viewer's own (they see those ranks
     under /profiles/mine). Drafts and deleted profiles never appear here."""
     statement = (
         select(Profile)
