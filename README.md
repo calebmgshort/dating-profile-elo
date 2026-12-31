@@ -28,11 +28,11 @@ and find out which one works best.
   a name, an age of 18+ and at least one photo before it can be submitted.
 - **Compare**: anyone is shown two submitted profiles at a time,
   exactly as cards look on a dating app (tap a photo's left/right half to page
-  through the album), and picks one. On a phone the two are small and side
-  by side, as A and B, each with its own vote button and one for a tie
-  under both; tapping one opens it
-  full screen, with a switch to the other, and after a vote the pair stays up
-  (with an Undo) until "Next pair". You are never shown your own profiles, nor
+  through the album), and picks one. The two are labeled A and B, with
+  Vote A, Vote B and "It's a tie" under both, and after a vote the pair
+  stays up (with an Undo) until "Next pair". On a phone the two are small
+  and side by side; tapping one opens it full screen, with a switch to the
+  other. You are never shown your own profiles, nor
   the same pair twice; other voters can still be shown a pair you've compared.
   Votes only count from an account that has confirmed its email and given its
   gender and birth date. Until then (no account, or not confirmed yet) they're

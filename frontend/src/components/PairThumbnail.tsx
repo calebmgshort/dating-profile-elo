@@ -11,7 +11,6 @@ import AuthImage, { preloadPhotos } from "./AuthImage";
 
 const BADGE = {
   position: "absolute",
-  top: 8,
   width: 36,
   height: 36,
   borderRadius: "50%",
@@ -19,6 +18,42 @@ const BADGE = {
   alignItems: "center",
   justifyContent: "center",
 } as const;
+
+/** How one of the pair did in the vote, once there's been one. */
+export type PairResult = "picked" | "passed" | "tied" | null;
+
+/** The frame of one of the pair, small or full size: faded when the other
+ *  was picked, outlined in its letter's color when picked or tied. */
+export function pairFrameSx(index: 0 | 1, result: PairResult) {
+  const color = `${SIDE_COLORS[index]}.main`;
+  return {
+    borderRadius: 4,
+    opacity: result === "passed" ? 0.45 : 1,
+    outline: result === "picked" || result === "tied" ? "4px solid" : "none",
+    outlineColor: color,
+  } as const;
+}
+
+/** The letter over one of the pair's photos, and a tick once it's picked.
+ *  `top` clears whatever else is along the photo's top edge. */
+export function PairBadges({ index, result, top = 8 }: { index: 0 | 1; result: PairResult; top?: number }) {
+  const color = `${SIDE_COLORS[index]}.main`;
+  return (
+    <>
+      <Box
+        aria-hidden
+        sx={{ ...BADGE, top, left: 8, zIndex: 1, bgcolor: color, color: "common.white", typography: "h6", border: 2, borderColor: "common.white", pointerEvents: "none" }}
+      >
+        {LETTERS[index]}
+      </Box>
+      {result === "picked" && (
+        <Box aria-hidden sx={{ ...BADGE, top, left: 52, zIndex: 1, bgcolor: "common.white", color, pointerEvents: "none" }}>
+          <CheckIcon />
+        </Box>
+      )}
+    </>
+  );
+}
 
 /** One of the pair, small enough for both to fit across a phone. Tapping it
  *  opens the whole profile. `result` is set once they've voted. */
@@ -31,7 +66,7 @@ export default function PairThumbnail({
 }: {
   profile: ProfileCardData;
   index: 0 | 1;
-  result: "picked" | "passed" | "tied" | null;
+  result: PairResult;
   disabled: boolean;
   onOpen: () => void;
 }) {
@@ -57,26 +92,16 @@ export default function PairThumbnail({
         alignItems: "stretch",
         justifyContent: "flex-start",
         textAlign: "left",
-        borderRadius: 4,
+        ...pairFrameSx(index, result),
         overflow: "hidden",
         bgcolor: "background.paper",
         boxShadow: "0 4px 16px rgba(35,26,46,0.14)",
-        opacity: result === "passed" ? 0.45 : 1,
-        outline: result === "picked" || result === "tied" ? "4px solid" : "none",
-        outlineColor: color,
         "&.Mui-focusVisible": { outline: "3px solid", outlineColor: color, outlineOffset: 2 },
       }}
     >
       <Box sx={{ position: "relative", width: "100%", aspectRatio: "3 / 4", bgcolor: "grey.900" }}>
         {cover && <AuthImage photoId={cover.photo_id} sx={{ width: "100%", height: "100%" }} />}
-        <Box sx={{ ...BADGE, left: 8, bgcolor: color, color: "common.white", typography: "h6", border: 2, borderColor: "common.white" }}>
-          {LETTERS[index]}
-        </Box>
-        {result === "picked" && (
-          <Box sx={{ ...BADGE, right: 8, bgcolor: "common.white", color }}>
-            <CheckIcon />
-          </Box>
-        )}
+        <PairBadges index={index} result={result} />
       </Box>
       <Box sx={{ p: 1.25, flex: 1, display: "flex", flexDirection: "column" }}>
         <Typography noWrap sx={{ fontWeight: 700 }}>

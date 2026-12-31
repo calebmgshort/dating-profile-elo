@@ -1,8 +1,8 @@
 import type { ProfileCardData } from "./api";
 
-/** What the voting page calls the two profiles in a pair. On a phone, where
- *  they're small and side by side, they're A and B; the vote buttons, the
- *  switch in the full-screen view and the line after a vote all say so. */
+/** What the voting page calls the two profiles in a pair: A and B, on every
+ *  screen size. The vote buttons, the switch in the phone's full-screen view
+ *  and the line after a vote all say so. */
 
 type Named = Pick<ProfileCardData, "display_name">;
 
@@ -19,19 +19,11 @@ export function pairNames(a: Named, b: Named): [string, string] | null {
   return names;
 }
 
-/** The pick button under a full-size card. */
-export function pickLabel(names: [string, string] | null, index: 0 | 1): string {
-  return names ? `Pick ${names[index]}` : "Pick this one";
-}
-
-/** The line after a vote, beside its Undo: `picked` is the index of the
- *  profile picked, or null for a tie. `lettered`: the pair was
- *  shown as A and B. */
-export function pickedLine(names: [string, string] | null, picked: 0 | 1 | null, lettered = false): string {
-  if (picked === null) return lettered ? "You called it a tie" : "You couldn't decide";
-  if (names) return `You picked ${names[picked]}`;
-  if (lettered) return `You picked ${LETTERS[picked]}`;
-  return `You picked the ${picked === 0 ? "first" : "second"} one`;
+/** The line after a vote: `picked` is the index of the profile picked, or
+ *  null for a tie. */
+export function pickedLine(names: [string, string] | null, picked: 0 | 1 | null): string {
+  if (picked === null) return "You called it a tie";
+  return `You picked ${names ? names[picked] : LETTERS[picked]}`;
 }
 
 /** A card's heading: name and age. */
